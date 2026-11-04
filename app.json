@@ -58,7 +58,8 @@
           "resizeMode": "contain"
         }
       ],
-      "./plugins/withPodsMinDeploymentTarget"
+      "./plugins/withPodsMinDeploymentTarget",
+      "./plugins/withIosSceneLifecycle"
     ],
     "experiments": {
       "typedRoutes": true

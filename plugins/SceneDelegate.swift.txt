@@ -1,0 +1,39 @@
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    guard let windowScene = scene as? UIWindowScene,
+          let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+          let factory = appDelegate.reactNativeFactory else { return }
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    appDelegate.window = window
+    var launchOptions = appDelegate.savedLaunchOptions ?? [:]
+    if let context = options.urlContexts.first { launchOptions[.url] = context.url }
+    if let activity = options.userActivities.first {
+      launchOptions[.userActivityDictionary] = ["UIApplicationLaunchOptionsUserActivityKey": activity]
+    }
+    factory.startReactNative(withModuleName: "main", in: window, launchOptions: launchOptions)
+    for context in options.urlContexts { deliver(context) }
+    for activity in options.userActivities { deliver(activity) }
+  }
+
+  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+    for context in contexts { deliver(context) }
+  }
+
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) { deliver(userActivity) }
+
+  private func deliver(_ context: UIOpenURLContext) {
+    guard let delegate = UIApplication.shared.delegate else { return }
+    var options: [UIApplication.OpenURLOptionsKey: Any] = [.openInPlace: context.options.openInPlace]
+    if let source = context.options.sourceApplication { options[.sourceApplication] = source }
+    if let annotation = context.options.annotation { options[.annotation] = annotation }
+    _ = delegate.application?(UIApplication.shared, open: context.url, options: options)
+  }
+
+  private func deliver(_ activity: NSUserActivity) {
+    _ = UIApplication.shared.delegate?.application?(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+  }
+}
