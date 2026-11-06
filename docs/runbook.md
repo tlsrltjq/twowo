@@ -171,7 +171,7 @@ eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
 
 ## 8. 무료 Apple ID로 실기기 설치 (Apple Developer 가입 전)
 
-> 2026-11-04 작성. **아직 실제로 실행해 보지 않은 절차**다. 처음 설치할 때 확인하며 이 절을 고친다.
+> 2026-11-04 iPhone 17e에 Release 빌드 설치·로그인 화면을 확인했다. 2026-11-06에는 연결된 기기에 무선 재설치했다. 7일 경과 후 재설치는 아직 미검증이다.
 
 **제약**: 설치 후 7일이 지나면 앱이 열리지 않아 다시 설치해야 한다(데이터는 Firebase 에 남음). 무료 팀은 푸시 권한(aps-environment)을 쓸 수 없다. 기기마다 Mac 에 직접 연결해야 한다.
 

@@ -27,6 +27,20 @@ describe('joinByCode', () => {
     expect(db.has('invitations/VALID1')).toBe(false);
   });
 
+  it('[regression] 연결 성공 후 초대 코드 삭제 실패는 연결 실패로 표시하지 않는다', async () => {
+    seedValidScenario();
+    const firestore = require('firebase/firestore');
+    (firestore.deleteDoc as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    await expect(joinByCode('uid-b', 'VALID1')).resolves.toEqual({ coupleId: 'couple1' });
+    expect(getMockDb().get('users/uid-b').coupleId).toBe('couple1');
+  });
+
+  it('[regression] 사용 표시된 초대 코드는 삭제되지 않아도 재사용을 거부한다', async () => {
+    seedValidScenario();
+    seedMockDb('invitations/VALID1', { coupleId: 'couple1', createdBy: 'uid-a', expiresAt: FUTURE, usedBy: 'uid-c' });
+    await expect(joinByCode('uid-b', 'VALID1')).rejects.toMatchObject({ reason: 'not_found' });
+  });
+
   it('[BR-4] 24h 지난 코드 입력 → JoinError(expired)', async () => {
     seedMockDb('invitations/EXPIRED', { coupleId: 'couple1', createdBy: 'uid-a', expiresAt: PAST });
     seedMockDb('couples/couple1', { id: 'couple1', memberIds: ['uid-a'], status: 'active' });
@@ -52,6 +66,7 @@ describe('joinByCode', () => {
     seedMockDb('invitations/VALID2', { coupleId: 'couple1', createdBy: 'uid-a', expiresAt: FUTURE });
     seedMockDb('couples/couple1', { id: 'couple1', memberIds: ['uid-a'], status: 'active' });
     seedMockDb('users/uid-b', { id: 'uid-b', displayName: 'B', coupleId: 'existing-couple' });
+    seedMockDb('couples/existing-couple', { id: 'existing-couple', memberIds: ['uid-b'], status: 'active' });
 
     await expect(joinByCode('uid-b', 'VALID2')).rejects.toMatchObject({ reason: 'already_joined' });
   });

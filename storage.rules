@@ -19,8 +19,7 @@ rules_version = '2';
 //   'Firebase Rules Firestore Service Agent'(roles/firebaserules.firestoreServiceAgent)
 //   역할이 있어야 동작한다. 이 규칙을 처음 배포할 때 Firebase CLI/콘솔이 부여 여부를 묻는다.
 //   역할 없이 배포하면 모든 사진 요청이 거부되므로, 배포 순서는 docs/runbook.md 참고.
-//   판정 기준은 firestore.rules 의 isMyCouple 과 같다(멤버 여부만, status 미확인 —
-//   30일 해제 유예 중에도 기존 사진을 볼 수 있어야 함).
+//   판정 기준은 firestore.rules 의 isMyCouple 과 같다(활성 커플의 멤버만 접근).
 // =============================================================================
 
 service firebase.storage {
@@ -30,10 +29,12 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    // ADR-030: 커플 문서의 memberIds 로 멤버십 확인 (문서가 없으면 거부)
+    // 현재 사용자의 연결과 커플의 활성 상태·멤버십을 함께 확인한다.
     function isMyCouple(coupleId) {
       return isSignedIn()
-        && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.memberIds;
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.coupleId == coupleId
+        && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.memberIds
+        && firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.status == 'active';
     }
 
     function isImage() {

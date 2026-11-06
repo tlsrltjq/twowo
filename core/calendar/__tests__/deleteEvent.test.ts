@@ -28,8 +28,8 @@ describe('[BR-8] deleteEvent — 이벤트 삭제 시 photos + Storage 일괄 �
 
   test('사진 2장 이벤트 → Storage 4회 삭제 + photos 문서 2개 삭제 + calendarEvents 삭제', async () => {
     seedMockDb('calendarEvents/evt2', { title: '데이트', coupleId: 'c1' });
-    seedMockDb('photos/p1', { eventId: 'evt2', storagePath: 'couples/c1/photos/p1.jpg', thumbnailPath: 'couples/c1/photos/p1_thumb.jpg' });
-    seedMockDb('photos/p2', { eventId: 'evt2', storagePath: 'couples/c1/photos/p2.jpg', thumbnailPath: 'couples/c1/photos/p2_thumb.jpg' });
+    seedMockDb('photos/p1', { eventId: 'evt2', coupleId: 'c1', storagePath: 'couples/c1/photos/p1.jpg', thumbnailPath: 'couples/c1/photos/p1_thumb.jpg' });
+    seedMockDb('photos/p2', { eventId: 'evt2', coupleId: 'c1', storagePath: 'couples/c1/photos/p2.jpg', thumbnailPath: 'couples/c1/photos/p2_thumb.jpg' });
 
     await deleteEvent('evt2');
 
@@ -62,7 +62,7 @@ describe('[BR-8] deleteEvent — 이벤트 삭제 시 photos + Storage 일괄 �
   test('Storage 삭제 실패해도 (allSettled) calendarEvents 문서 삭제됨', async () => {
     (deleteObject as jest.Mock).mockRejectedValueOnce(new Error('storage error'));
     seedMockDb('calendarEvents/evt3', { title: '운동', coupleId: 'c1' });
-    seedMockDb('photos/p3', { eventId: 'evt3', storagePath: 'broken/path.jpg', thumbnailPath: 'broken/thumb.jpg' });
+    seedMockDb('photos/p3', { eventId: 'evt3', coupleId: 'c1', storagePath: 'broken/path.jpg', thumbnailPath: 'broken/thumb.jpg' });
 
     await expect(deleteEvent('evt3')).resolves.toBeUndefined();
 

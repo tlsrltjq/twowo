@@ -33,7 +33,10 @@ export default function DangerZonePage() {
             text: '네, 해제합니다', style: 'destructive',
             onPress: async () => {
               if (!user || !coupleId) return;
-              try { await disconnectCouple(user.uid, coupleId); }
+              try {
+                await disconnectCouple(user.uid, coupleId);
+                router.replace('/(auth)/couple-connect');
+              }
               catch { Alert.alert('오류', '해제 중 문제가 발생했습니다.'); }
             },
           },
@@ -83,7 +86,7 @@ export default function DangerZonePage() {
             <View style={styles.card}>
               <Text style={styles.desc}>
                 연결을 해제하면 상대방 앱에서도 즉시 연결이 끊깁니다.{'\n'}
-                기존에 입력한 데이터(일정, 사진 등)는 유지됩니다.
+                기존 데이터는 보관되며 새 연결로 이전되지 않습니다.
               </Text>
               <TouchableOpacity onPress={handleDisconnect} style={styles.dangerBtn}>
                 <Text style={styles.dangerBtnText}>커플 연결 해제</Text>

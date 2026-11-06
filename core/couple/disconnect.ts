@@ -10,12 +10,3 @@ export async function disconnectCouple(uid: string, coupleId: string): Promise<v
     disconnectedBy:  uid,
   });
 }
-
-// BR-D4: 재연결 — status:'active', disconnectedAt/By 제거
-export async function reconnectCouple(coupleId: string): Promise<void> {
-  await updateDoc(doc(db, 'couples', coupleId), {
-    status:          'active',
-    disconnectedAt:  null,
-    disconnectedBy:  null,
-  });
-}

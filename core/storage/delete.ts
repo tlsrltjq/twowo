@@ -1,16 +1,13 @@
-import { arrayRemove, collection, deleteDoc, doc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { arrayRemove, deleteDoc, doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { db, storage } from '../config/firebase';
 import { deletePhotoData } from '../photos';
 
 export async function deletePhoto(photoId: string): Promise<void> {
-  const snap = await getDocs(
-    query(collection(db, 'photos'), where('id', '==', photoId)),
-  );
-  if (snap.empty) return;
-
-  const photoDoc = snap.docs[0]!;
+  const photoRef = doc(db, 'photos', photoId);
+  const photoDoc = await getDoc(photoRef);
+  if (!photoDoc.exists()) return;
   const { originalUrl, storagePath, thumbnailPath, eventId } = photoDoc.data() as {
     originalUrl?: string;
     storagePath?: string;
@@ -25,7 +22,7 @@ export async function deletePhoto(photoId: string): Promise<void> {
       .filter((p): p is string => !!p)
       .map(p => deleteObject(ref(storage, p))),
   ]);
-  await deleteDoc(photoDoc.ref);
+  await deleteDoc(photoRef);
   await updateDoc(doc(db, 'calendarEvents', eventId), {
     photoIds:  arrayRemove(photoId),
     updatedAt: serverTimestamp(),

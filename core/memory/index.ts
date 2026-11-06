@@ -137,18 +137,18 @@ export function useEventThumbnails(events: CalendarEvent[]): Record<string, stri
   return thumbnails;
 }
 
-export function useEventPhotos(eventId: string | null): { photos: EventPhoto[]; loading: boolean } {
+export function useEventPhotos(eventId: string | null, coupleId: string | null): { photos: EventPhoto[]; loading: boolean } {
   const [photos, setPhotos]   = useState<EventPhoto[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!eventId) {
+    if (!eventId || !coupleId) {
       setPhotos([]);
       setLoading(false);
       return;
     }
     setLoading(true);
-    const q = query(collection(db, 'photos'), where('eventId', '==', eventId));
+    const q = query(collection(db, 'photos'), where('coupleId', '==', coupleId), where('eventId', '==', eventId));
     const unsub = onSnapshot(q, (snap) => {
       setPhotos(snap.docs.map(d => ({ id: d.id, ...d.data() } as EventPhoto)));
       setLoading(false);
@@ -157,7 +157,7 @@ export function useEventPhotos(eventId: string | null): { photos: EventPhoto[]; 
       setLoading(false);
     });
     return unsub;
-  }, [eventId]);
+  }, [eventId, coupleId]);
 
   return { photos, loading };
 }

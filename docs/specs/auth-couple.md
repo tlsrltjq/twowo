@@ -138,12 +138,12 @@ await runTransaction(db, async (tx) => {
 
 ## 다른 기능과의 연계
 - **2단계 이후 전부**: 모든 coupleId 기반 쿼리는 `core/couple/getCoupleId()` 한 곳에서 가져옴.
-- **6단계 (커플 해제)**: 같은 `couples` 문서의 `status: 'disconnected'` 로 전환. 재연결 30일 유예는 6단계에서.
+- **6단계 (커플 해제)**: 같은 `couples` 문서의 `status: 'disconnected'` 로 전환. 계정의 이전 연결 참조는 다음 연결 시 정리하고 새 초대로 연결한다. 기존 기록 자동 복원은 미구현.
 - **8단계 (공개 출시)**: Google 로그인 제공 시 **Sign in with Apple 의무 추가**(ADR-017-2). 인앱 **계정 삭제**(해제와 별개, Cloud Function purge)도 8단계. 신규 BR/매핑은 그때 보강.
 - **홈 화면**: 로그인 직후 BR-1 의 `ensureUserDoc` 이 끝난 뒤에만 진입.
 
 ## 테스트 (Jest)
-- `createInvite`: 기존 코드 무효화 + 새 코드 발급 (`writeBatch` 한 번에, BR-3 쿼리 제약으로 트랜잭션 불가).
+- `createInvite`: 남아 있는 기존 코드만 트랜잭션에서 무효화하고 새 코드 발급.
 - `joinByCode`: 정상 / 만료 / 본인 코드 / 이미 가입 / 정원 초과 5가지 시나리오.
 - Firebase 에뮬레이터 권장 (`firebase emulators:start --only firestore`).
 

@@ -1,9 +1,8 @@
 /**
  * [BR-D1] disconnectCouple — status:'disconnected' + 메타 필드 기록
- * [BR-D4] reconnectCouple — status:'active' + 메타 필드 제거
  */
 
-import { disconnectCouple, reconnectCouple } from './disconnect';
+import { disconnectCouple } from './disconnect';
 
 const mockUpdateDoc = jest.fn();
 const mockDoc       = jest.fn((_, col, id) => ({ col, id }));
@@ -34,19 +33,5 @@ describe('[BR-D1] disconnectCouple', () => {
   it('Firestore 에러 시 throw 전파', async () => {
     mockUpdateDoc.mockRejectedValue(new Error('firestore error'));
     await expect(disconnectCouple('uid-alice', 'couple-abc')).rejects.toThrow('firestore error');
-  });
-});
-
-describe('[BR-D4] reconnectCouple', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  it('status:active + disconnectedAt/By null 로 초기화', async () => {
-    mockUpdateDoc.mockResolvedValue(undefined);
-    await reconnectCouple('couple-abc');
-
-    const [, data] = mockUpdateDoc.mock.calls[0] as [unknown, Record<string, unknown>];
-    expect(data.status).toBe('active');
-    expect(data.disconnectedAt).toBeNull();
-    expect(data.disconnectedBy).toBeNull();
   });
 });

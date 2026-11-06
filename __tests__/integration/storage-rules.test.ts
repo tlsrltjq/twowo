@@ -51,6 +51,8 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'couples', COUPLE), { status: 'active', memberIds: ['alice', 'bob'] });
     await setDoc(doc(db, 'couples', OTHER), { status: 'active', memberIds: ['mallory', 'trent'] });
+    for (const uid of ['alice', 'bob']) await setDoc(doc(db, 'users', uid), { id: uid, coupleId: COUPLE });
+    for (const uid of ['mallory', 'trent']) await setDoc(doc(db, 'users', uid), { id: uid, coupleId: OTHER });
     await ctx.storage().ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).put(PHOTO, JPEG);
   });
 });
@@ -81,4 +83,19 @@ describe('[ADR-030] Storage — 커플 멤버만 접근', () => {
   it('이미지가 아닌 파일은 올릴 수 없다', async () => {
     await assertFails(storageAs('alice').ref(`couples/${COUPLE}/chat/x.txt`).put(PHOTO, { contentType: 'text/plain' }).then());
   });
+});
+
+it('연결 해제 후 이전 멤버의 사진 읽기와 쓰기를 차단한다', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'couples', COUPLE), { status: 'disconnected', memberIds: ['alice', 'bob'] });
+  });
+  await assertFails(storageAs('alice').ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
+  await assertFails(storageAs('bob').ref(`couples/${COUPLE}/food/f1.jpg`).put(PHOTO, JPEG).then());
+});
+
+it('이전 커플에서 빠진 계정은 예전 사진에 접근할 수 없다', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', 'alice'), { id: 'alice', coupleId: null });
+  });
+  await assertFails(storageAs('alice').ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
 });

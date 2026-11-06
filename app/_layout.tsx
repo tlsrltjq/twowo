@@ -3,7 +3,7 @@ import '../core/config/firebase';
 import NetInfo from '@react-native-community/netinfo';
 import * as Sentry from '@sentry/react-native';
 import { useFonts } from 'expo-font';
-import { Stack, useNavigationContainerRef } from 'expo-router';
+import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -41,6 +41,7 @@ NetInfo.configure({
 
 function RootLayout() {
   const ref = useNavigationContainerRef();
+  const router = useRouter();
   const [loaded] = useFonts({
     'Pretendard-Regular':  require('../assets/fonts/Pretendard-Regular.otf'),
     'Pretendard-Medium':   require('../assets/fonts/Pretendard-Medium.otf'),
@@ -54,9 +55,12 @@ function RootLayout() {
   useEffect(() => {
     if (!coupleId) return;
     return subscribeCouple(coupleId, (couple) => {
-      if (couple.status === 'disconnected') setCoupleId(null);
+      if (couple.status === 'disconnected') {
+        setCoupleId(null);
+        router.replace('/(auth)/couple-connect');
+      }
     });
-  }, [coupleId, setCoupleId]);
+  }, [coupleId, setCoupleId, router]);
 
   useEffect(() => {
     const unsub = subscribeAuthState(async (user) => {

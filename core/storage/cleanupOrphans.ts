@@ -25,7 +25,7 @@ export async function cleanupOrphans(coupleId: string): Promise<{ removed: numbe
       const photoId = match[1]!;
 
       const snap = await getDocs(
-        query(collection(db, 'photos'), where('id', '==', photoId)),
+        query(collection(db, 'photos'), where('coupleId', '==', coupleId), where('id', '==', photoId)),
       );
       if (snap.empty) {
         await deleteObject(item).catch(() => undefined);

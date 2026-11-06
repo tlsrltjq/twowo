@@ -59,15 +59,8 @@
 │   1차 → 2차 확인 → 해제        │
 └──────────────────────────────┘
 ```
-### 재연결 대기 (`disconnected.tsx`)
-```text
-┌─ 재연결 대기 ────────────────┐
-│ "28일 후 데이터 삭제" (경고)  │
-│ [상대와 재연결]  (Button pri) │
-│ [완전 삭제하기]  (Button danger)│
-└──────────────────────────────┘
-```
-- 위험 액션은 2단 확인 + 햅틱 warning. 해제 = status='disconnected'(문서 삭제 X).
+### 해제 후 연결
+해제한 쪽과 상대방 모두 커플 연결 화면으로 이동한다. 이전 기록은 보관하지만 접근을 차단하고 새 커플로 복사하지 않는다. 새 초대 코드로 다시 연결할 수 있다. 이전 기록을 복원하는 합의 절차는 미구현이다.
 
 ## 비즈니스 룰
 ### 실험실
@@ -81,21 +74,23 @@
 - **BR-S2**: 로그아웃 = Firebase Auth signOut + Zustand store 초기화 + 캐시 정리.
 
 ### 커플 해제 (위험 영역)
+
+D1~D4는 현재 흐름이다. D5~D7은 비용과 정책 결정이 필요한 이전 계획이며 운영 완료로 보지 않는다.
 - **BR-D1**: 해제 = `couples/{id}` 업데이트 — `status: 'disconnected'`, `disconnectedAt`, `disconnectedBy`. 문서 삭제 X.
-- **BR-D2**: 해제 직후 양쪽 앱은 자동으로 "재연결 대기 화면" 으로 전환 (`couples.status` 구독으로 감지).
-- **BR-D3**: 30일 카운트다운 동안 모든 데이터(events/photos/moodChecks/...)는 그대로. 단, 새로운 데이터 작성은 금지 (UI 차단 + 규칙은 멤버이므로 허용은 함).
-- **BR-D4**: 재연결 = `couples.status` 를 `'active'` 로 되돌리고 `disconnectedAt/By` 필드 제거. memberIds 는 그대로.
-- **BR-D5**: 30일 경과 후 Scheduled Function 이 일괄 정리 — `calendarEvents`, `photos`, `moodChecks`, `dateCandidates`, `voteSessions`, `bingoBoards`, `featureSettings`, `invitations` 의 해당 coupleId 문서 + Storage `couples/{coupleId}/` 폴더 전체.
-- **BR-D6**: D-3일에 양쪽에 로컬 알림 ("3일 후 데이터가 삭제됩니다").
-- **BR-D7**: "완전 삭제하기" 누르면 30일 유예 포기, 즉시 BR-D5 와 동일 처리.
+- **BR-D2**: 해제 직후 양쪽 앱은 자동으로 "커플 연결 화면" 으로 전환 (`couples.status` 구독으로 감지).
+- **BR-D3**: 기존 데이터는 삭제하지 않고 접근을 차단한다. 자동 삭제는 결제 계정 종료로 운영 미확인.
+- **BR-D4**: 새 초대로 새 커플을 만들 수 있다. 이전 연결의 일방적 재활성화와 과거 데이터 자동 복원은 허용하지 않는다.
+- **BR-D5 (계획·미검증)**: 30일 경과 후 Scheduled Function 이 일괄 정리 — `calendarEvents`, `photos`, `moodChecks`, `dateCandidates`, `voteSessions`, `bingoBoards`, `featureSettings`, `invitations` 의 해당 coupleId 문서 + Storage `couples/{coupleId}/` 폴더 전체.
+- **BR-D6 (계획·미검증)**: D-3일에 양쪽에 로컬 알림 ("3일 후 데이터가 삭제됩니다").
+- **BR-D7 (계획·미구현)**: "완전 삭제하기" 누르면 30일 유예 포기, 즉시 BR-D5 와 동일 처리.
 
 ## Edge case
 | 상황 | 동작 |
 |------|------|
 | 토글 ON 직후 네트워크 단절 | 오프라인 캐시 반영 → 복귀 시 동기화. 둘 다 동시 켜도 충돌 없음 |
 | 한쪽이 토글 ON 직후 상대방이 OFF | last-write-wins. 토스트 안내 "방금 OO 가 OFF 했어요" |
-| 해제 직후 상대방이 코드 새로 발급 시도 | `status: 'disconnected'` 라 차단. 재연결 흐름만 허용 |
-| 30일 유예 중 한쪽이 다른 사람과 새 커플 만들기 시도 | 본인 `users.coupleId` 가 여전히 살아있어 차단 (BR-7 of auth-couple) |
+| 해제 직후 상대방이 코드 새로 발급 시도 | 해제된 계정 참조를 정리한 뒤 새 코드 발급 가능 |
+| 30일 유예 중 한쪽이 다른 사람과 새 커플 만들기 시도 | 해제된 연결 참조를 정리하고 새 연결 가능 |
 | Scheduled Function 실행 실패 | 다음 자정 재시도. 무한 retry 방지를 위해 5회 후 알림 |
 | Storage 폴더 일괄 삭제 도중 실패 | 부분 삭제된 채로 종료 → 다음 실행에서 잔여 정리 |
 
@@ -110,8 +105,6 @@ export function subscribeFeatureSettings(coupleId: string, cb: (settings: Record
 export async function updateProfile(uid: string, patch: { displayName?: string }): Promise<void>
 export async function disconnectCouple(coupleId: string, byUid: string): Promise<void>
 //   - 트랜잭션: status='disconnected', disconnectedAt=now, disconnectedBy=byUid
-export async function reconnectCouple(coupleId: string): Promise<void>
-//   - 30일 이내, 양쪽 동의 흐름은 UI 책임. 함수는 단순 상태 복귀
 export async function purgeCoupleDataNow(coupleId: string): Promise<void>
 //   - "완전 삭제하기" 직접 호출 또는 Scheduled Function 이 호출
 ```
@@ -138,7 +131,7 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 
 ## 테스트 (Jest)
 - `setFeatureEnabled`: 양쪽 클라이언트 구독에서 동일 시각 ±1초 내 갱신.
-- `disconnectCouple` → `reconnectCouple`: 데이터 무손실, status 복귀.
+- `disconnectCouple` 이후 두 계정이 새 코드로 연결하고 과거 데이터 접근은 거부되는지 확인.
 - `purgeCoupleDataNow`: Firestore + Storage 모두 비어지는지 (에뮬레이터).
 - 권한: 멤버 아닌 사용자가 `disconnectCouple` 호출 → PERMISSION_DENIED.
 
@@ -151,10 +144,10 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR-L4 | 통합 | __tests__/integration/feature-hidden-data.test.ts | '[BR-L4] hidden 전환 시 데이터 보존' *(2차 에뮬레이터 필요)* |
 | BR-S1 | 통합 | __tests__/integration/security-rules.test.ts | '[BR-S1] 다른 사용자 닉네임 수정 → DENIED' |
 | BR-S2 | 단위 | core/auth/signOut.test.ts | '[BR-S2] signOut 후 Zustand store clear' ✅ |
-| BR-D1 | 통합 | __tests__/integration/disconnect-flow.test.ts | '[BR-D1] disconnect 트랜잭션 status/At/By' |
-| BR-D2 | 컴포넌트 | app/disconnected.test.tsx | '[BR-D2] 양쪽 화면 자동 전환' |
-| BR-D3 | 단위 | core/couple/disconnect.test.ts | '[BR-D3] disconnect 후 새 데이터 작성 UI 차단' |
-| BR-D4 | 통합 | __tests__/integration/reconnect-flow.test.ts | '[BR-D4] 재연결 시 status active, 데이터 그대로' |
+| BR-D1 | 통합 | __tests__/integration/couple-real-flow.test.ts | 두 계정 연결 후 해제 |
+| BR-D2 | 실기기 대체 | tasks/current.md | 두 시뮬레이터에서 양쪽 연결 화면 전환 확인 |
+| BR-D3 | 통합 | __tests__/integration/couple-privacy-flow.test.ts | 해제된 연결 데이터 접근 거부 |
+| BR-D4 | 통합 | __tests__/integration/couple-real-flow.test.ts | 해제 후 새 초대로 재연결 |
 | BR-D5 | 통합 | __tests__/integration/purge-couple.test.ts | '[BR-D5] purgeCoupleDataNow 후 컬렉션/Storage 비어있음' |
 | BR-D6 | 단위 | core/notifications/scheduleDelete.test.ts | '[BR-D6] D-3 로컬 알림 예약' |
 | BR-D7 | 단위 | core/couple/purgeCoupleDataNow.test.ts | '[BR-D7] 즉시 삭제 시 BR-D5 와 동일 결과' |

@@ -101,6 +101,8 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
         await testEnv.withSecurityRulesDisabled(async (ctx) => {
           const db = ctx.firestore();
           await setDoc(doc(db, 'couples', 'couple-p'), { id: 'couple-p', memberIds: ['uid-a', 'uid-b'], status: 'active', createdAt: new Date() });
+          await setDoc(doc(db, 'users', 'uid-a'), { id: 'uid-a', coupleId: 'couple-p' });
+          await setDoc(doc(db, 'users', 'uid-b'), { id: 'uid-b', coupleId: 'couple-p' });
           await setDoc(doc(db, 'couples/couple-p/photoData', 'existing'), { data: 'QUJD', width: 1, height: 1, createdBy: 'uid-a', createdAt: new Date() });
         });
       });
@@ -158,6 +160,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
         const db = ctx.firestore();
         await setDoc(doc(db, 'users', 'uid-a'), { id: 'uid-a', displayName: 'A', coupleId: 'couple-1' });
         await setDoc(doc(db, 'users', 'uid-b'), { id: 'uid-b', displayName: 'B', coupleId: 'couple-1' });
+        await setDoc(doc(db, 'couples', 'couple-1'), { id: 'couple-1', memberIds: ['uid-a', 'uid-b'], status: 'active', createdAt: new Date() });
       });
 
       // uid-a가 uid-b 문서 읽기 → 같은 커플이므로 허용

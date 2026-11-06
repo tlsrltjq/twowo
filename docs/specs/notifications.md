@@ -1,5 +1,7 @@
 # 원격 푸시 & 커플 해제 유예 — 기능 명세
 
+> 2026-11-06: 아래 커플 해제 복원·30일 정리는 이전 단계 계획이다. 운영에서 원격 함수는 결제 계정 종료로 동작하지 않으며, 현재 앱은 새 초대로 새 커플을 만든다. 이전 데이터의 복원·삭제 정책은 미결정이다.
+
 > Cloud Functions v2 (Blaze 플랜 필요). 배포: `firebase deploy --only functions`
 > 관련 ADR: ADR-024 (Cloud Functions 선택)
 

@@ -1,5 +1,4 @@
 import {
-  collection,
   deleteDoc,
   doc,
   getDoc,
@@ -8,7 +7,6 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
-  writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
@@ -37,40 +35,49 @@ export async function ensureUserDoc(uid: string, displayName: string): Promise<v
 // BR-0: 코드 발급 전 coupleId 확보. 이미 있으면 그대로 반환.
 export async function ensureCouple(uid: string): Promise<{ coupleId: string }> {
   const userRef = doc(db, 'users', uid);
-  const userSnap = await getDoc(userRef);
-  if (userSnap.exists() && userSnap.data()!.coupleId) {
-    return { coupleId: userSnap.data()!.coupleId as string };
-  }
   const coupleId = newDocId();
   const coupleRef = doc(db, 'couples', coupleId);
-  const batch = writeBatch(db);
-  batch.set(coupleRef, { id: coupleId, memberIds: [uid], createdAt: serverTimestamp(), status: 'active' });
-  batch.update(userRef, { coupleId });
-  await batch.commit();
-  return { coupleId };
+  return runTransaction(db, async (tx) => {
+    const user = await tx.get(userRef);
+    if (!user.exists()) throw new Error('사용자 정보를 찾을 수 없습니다');
+    const existing = user.data()!.coupleId as string | null;
+    if (existing) {
+      const oldCouple = await tx.get(doc(db, 'couples', existing));
+      if (oldCouple.exists() && oldCouple.data()!.status === 'active') return { coupleId: existing };
+      if (oldCouple.exists() && oldCouple.data()!.status !== 'disconnected') throw new Error('이전 연결 상태를 확인할 수 없습니다');
+    }
+    tx.set(coupleRef, { id: coupleId, memberIds: [uid], createdAt: serverTimestamp(), status: 'active' });
+    tx.update(userRef, { coupleId });
+    return { coupleId };
+  });
 }
 
-// BR-2, BR-3: 6자리 코드 발급. 기존 코드 무효화 후 재발급.
-// invitations allow list:false → LIST 쿼리 대신 users/{uid}.activeInviteCode(GET)로 이전 코드 삭제.
+// BR-2, BR-3: 6자리 코드 발급. 남아 있는 이전 코드만 트랜잭션에서 삭제.
 export async function createInvite(uid: string): Promise<{ code: string; expiresAt: Date; coupleId: string }> {
   const { coupleId } = await ensureCouple(uid);
   const userRef = doc(db, 'users', uid);
-  const userSnap = await getDoc(userRef);
-  const oldCode: string | undefined = userSnap.data()?.activeInviteCode;
-
-  const invRef = collection(db, 'invitations');
   const code = generateCode();
   const expiresAt = new Date(Date.now() + 24 * 3600 * 1000);
-  const batch = writeBatch(db);
-  if (oldCode) batch.delete(doc(invRef, oldCode));
-  batch.set(doc(invRef, code), {
-    coupleId,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-    expiresAt: Timestamp.fromDate(expiresAt),
+  const newInviteRef = doc(db, 'invitations', code);
+  await runTransaction(db, async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const coupleSnap = await tx.get(doc(db, 'couples', coupleId));
+    const members = coupleSnap.data()?.memberIds;
+    if (userSnap.data()?.coupleId !== coupleId || coupleSnap.data()?.status !== 'active' ||
+        !Array.isArray(members) || members.length !== 1 || members[0] !== uid) {
+      throw new Error('초대할 수 없는 연결 상태입니다');
+    }
+    const oldCode: string | undefined = userSnap.data()?.activeInviteCode;
+    const previous = oldCode ? await tx.get(doc(db, 'invitations', oldCode)) : null;
+    if (previous?.exists() && oldCode !== code) tx.delete(doc(db, 'invitations', oldCode!));
+    tx.set(newInviteRef, {
+      coupleId,
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      expiresAt: Timestamp.fromDate(expiresAt),
+    });
+    tx.update(userRef, { activeInviteCode: code });
   });
-  batch.update(userRef, { activeInviteCode: code });
-  await batch.commit();
   return { code, expiresAt, coupleId };
 }
 
@@ -78,11 +85,12 @@ export async function createInvite(uid: string): Promise<{ code: string; expires
 // 트랜잭션: couples + users 업데이트만 원자적 처리.
 // 초대 코드 삭제는 트랜잭션 완료 후 별도 deleteDoc (getAfter 교차오염 회피, ADR-020).
 export async function joinByCode(uid: string, code: string): Promise<{ coupleId: string }> {
+  await getUserCoupleId(uid);
   const invDocRef = doc(db, 'invitations', code);
   let resultCoupleId = '';
   await runTransaction(db, async (tx) => {
     const inv = await tx.get(invDocRef);
-    if (!inv.exists()) throw new JoinError('not_found');
+    if (!inv.exists() || inv.data()?.usedBy) throw new JoinError('not_found');
 
     const { coupleId, createdBy, expiresAt } = inv.data() as {
       coupleId: string;
@@ -98,6 +106,7 @@ export async function joinByCode(uid: string, code: string): Promise<{ coupleId:
 
     const coupleRef = doc(db, 'couples', coupleId);
     const couple = await tx.get(coupleRef);
+    if (!couple.exists() || couple.data()!.status !== 'active') throw new JoinError('not_found');
     const memberIds = couple.data()!.memberIds as string[];
     if (memberIds.length >= 2) throw new JoinError('couple_full');
 
@@ -107,13 +116,25 @@ export async function joinByCode(uid: string, code: string): Promise<{ coupleId:
     resultCoupleId = coupleId;
   });
   // 트랜잭션 완료 후 초대 코드 삭제: invitations.usedBy == uid 조건으로 허용.
-  await deleteDoc(invDocRef);
+  await deleteDoc(invDocRef).catch(() => {
+    // 연결은 이미 완료됐다. 사용 표시된 코드는 재사용할 수 없고 TTL이 정리한다.
+  });
   return { coupleId: resultCoupleId };
 }
 
 export async function getUserCoupleId(uid: string): Promise<string | null> {
-  const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? ((snap.data()!.coupleId as string | null) ?? null) : null;
+  return runTransaction(db, async (tx) => {
+    const userRef = doc(db, 'users', uid);
+    const snap = await tx.get(userRef);
+    const coupleId = snap.exists() ? ((snap.data()!.coupleId as string | null) ?? null) : null;
+    if (!coupleId) return null;
+    const couple = await tx.get(doc(db, 'couples', coupleId));
+    if (!couple.exists() || couple.data()!.status === 'disconnected') {
+      tx.update(userRef, { coupleId: null });
+      return null;
+    }
+    return coupleId;
+  });
 }
 
 export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void): () => void {
@@ -122,6 +143,6 @@ export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void):
   });
 }
 
-export { disconnectCouple, reconnectCouple } from './disconnect';
+export { disconnectCouple } from './disconnect';
 export type { Couple, JoinError, JoinErrorReason } from './types';
 export { usePartnerProfile } from './usePartnerProfile';

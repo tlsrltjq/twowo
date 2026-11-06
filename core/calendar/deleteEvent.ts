@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { db, storage } from '../config/firebase';
@@ -8,8 +8,10 @@ import { deletePhotoData } from '../photos';
 //   - ADR-032 이후: originalUrl 이 가리키는 photoData 문서 삭제 (썸네일은 photos 문서 안에 있음)
 //   - 이전 데이터: Storage 원본/썸네일 삭제 시도(결제 계정 종료로 실패할 수 있어 무시)
 export async function deleteEvent(eventId: string): Promise<void> {
+  const event = await getDoc(doc(db, 'calendarEvents', eventId));
+  if (!event.exists() || typeof event.data()?.coupleId !== 'string') throw new Error('일정을 찾을 수 없습니다');
   const photosSnap = await getDocs(
-    query(collection(db, 'photos'), where('eventId', '==', eventId)),
+    query(collection(db, 'photos'), where('coupleId', '==', event.data()!.coupleId), where('eventId', '==', eventId)),
   );
 
   await Promise.all(

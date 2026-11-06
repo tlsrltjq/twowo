@@ -56,12 +56,12 @@ export default function EventDetailScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { user } = useAuthStore();
+  const { user, coupleId } = useAuthStore();
   const [toast, setToast] = useState<ToastState>({ message: '', type: 'success', visible: false });
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const viewerRef = useRef<FlatList<EventPhoto>>(null);
 
-  const { photos } = useEventPhotos(id);
+  const { photos } = useEventPhotos(id, coupleId);
 
   const show = (message: string, type: ToastState['type']) =>
     setToast({ message, type, visible: true });
