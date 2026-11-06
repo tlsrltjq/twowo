@@ -65,6 +65,9 @@
 
 - **BR-9**: 관리자만 `users.accessDisabled`를 변경할 수 있다. 값이 true이면 기존 인증 토큰이 남아 있어도 Firestore·Storage 접근과 해당 계정의 초대 사용을 거부한다. 일반 사용자는 가입·프로필 수정·연결 과정에서 이 필드를 추가·변경·삭제할 수 없다.
 
+- **BR-10**: 로그인·재실행에서 활성 멤버가 2명인 커플만 메인으로 이동한다. 단독 초대 대기는 연결 화면에 머무른다.
+- **BR-11**: 두 사람이 모두 초대를 만든 경우 단독 발급자는 내 초대를 취소한 뒤 상대방 코드로 연결할 수 있다. 취소는 초대 삭제·대기 커플 해제·사용자 참조 정리를 원자적으로 처리하며 이미 두 명이 된 커플은 취소로 해제하지 않는다.
+
 ## Edge case
 | 상황 | 동작 |
 |------|------|
@@ -131,3 +134,4 @@ export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void):
 | 권한 | 통합 | __tests__/integration/security-rules.test.ts | '비멤버가 couples 문서 get → PERMISSION_DENIED' |
 | BR-3~8 서버 검증 | 통합 | __tests__/integration/regression-invite-authorization.test.ts | 초대 없는 합류, 만료·사용·재발급·발급자·대상 위조, 부분 쓰기, 동시 합류, 정상 연결 검증 |
 | BR-9 | 통합 | __tests__/integration/regression-invite-authorization.test.ts / storage-rules.test.ts | 기존 인증 상태에서 접근 차단·보호 필드 변경 거부·정상 상대방 접근 유지 |
+| BR-10/11 | 단위·통합 | core/couple/pendingInvite.test.ts / __tests__/integration/couple-real-flow.test.ts | 대기 상태 재진입·두 사람 모두 초대 후 취소/합류·완료된 커플 취소 거부 |

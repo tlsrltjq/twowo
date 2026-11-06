@@ -5,7 +5,7 @@ import { join } from 'path';
 
 let currentDb: ReturnType<ReturnType<RulesTestEnvironment['authenticatedContext']>['firestore']>;
 jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; } }));
-const { createInvite, ensureCouple, getUserCoupleId, joinByCode } = require('../../core/couple');
+const { cancelPendingInvite, createInvite, ensureCouple, getConnectedCoupleId, getUserCoupleId, joinByCode } = require('../../core/couple');
 const { disconnectCouple } = require('../../core/couple/disconnect');
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
 let env: RulesTestEnvironment;
@@ -75,4 +75,21 @@ test('concurrent initialization for the same account creates one shared couple',
   const [first, second] = await Promise.all([ensureCouple('alice'), ensureCouple('alice')]);
   expect(first.coupleId).toBe(second.coupleId);
   expect(await getUserCoupleId('alice')).toBe(first.coupleId);
+});
+
+test('[BR-10/11] 둘 다 초대를 만든 뒤 한쪽이 취소하면 상대방 코드로 연결된다', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    for (const uid of ['alice', 'bob']) await setDoc(doc(ctx.firestore(), 'users', uid), { id: uid, coupleId: null });
+  });
+  currentDb = env.authenticatedContext('alice').firestore();
+  const first = await createInvite('alice');
+  expect(await getConnectedCoupleId('alice')).toBeNull();
+  currentDb = env.authenticatedContext('bob').firestore();
+  const second = await createInvite('bob');
+  await expect(joinByCode('bob', first.code)).rejects.toMatchObject({ reason: 'already_joined' });
+  await cancelPendingInvite('bob');
+  expect((await getDoc(doc(currentDb, 'invitations', second.code))).exists()).toBe(false);
+  await joinByCode('bob', first.code);
+  expect(await getConnectedCoupleId('bob')).toBe(first.coupleId);
+  await expect(cancelPendingInvite('bob')).rejects.toThrow();
 });

@@ -163,7 +163,7 @@ service cloud.firestore {
                     && request.resource.data.coupleId == null
                     && (resource.data.coupleId == null
                       || !exists(/databases/$(database)/documents/couples/$(resource.data.coupleId))
-                      || get(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.status == 'disconnected');
+                      || getAfter(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.status == 'disconnected');
       // coupleId 신규 설정 — couples 문서에 uid 포함 증명(join 트랜잭션만 통과)
       allow update: if isMe(userId)
                     && request.resource.data.id == userId

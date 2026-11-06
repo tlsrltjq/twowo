@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 
 import { isAccountDeletionPending, signInWithEmail } from '../../core/auth';
 import { LoginInput,loginSchema } from '../../core/auth/schema';
-import { getUserCoupleId } from '../../core/couple';
+import { getConnectedCoupleId } from '../../core/couple';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { Button } from '../../design-system/Button';
 import { TextField } from '../../design-system/TextField';
@@ -41,7 +41,7 @@ export default function LoginScreen() {
         router.replace('/danger-zone');
         return;
       }
-      const coupleId = await getUserCoupleId(user.uid);
+      const coupleId = await getConnectedCoupleId(user.uid);
       useAuthStore.getState().setUser(user);
       useAuthStore.getState().setCoupleId(coupleId);
       router.replace(coupleId ? '/(tabs)' : '/(auth)/couple-connect');
@@ -53,6 +53,8 @@ export default function LoginScreen() {
         showError('올바른 이메일 형식이 아닙니다');
       } else if (code === 'auth/too-many-requests') {
         showError('로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요');
+      } else if (code === 'auth/user-disabled') {
+        showError('사용이 중지된 계정입니다. 다른 계정으로 로그인해주세요');
       } else {
         showError('로그인에 실패했습니다. 다시 시도해주세요');
       }

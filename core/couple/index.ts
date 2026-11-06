@@ -137,6 +137,36 @@ export async function getUserCoupleId(uid: string): Promise<string | null> {
   });
 }
 
+// 초대 대기 중인 1인 커플은 앱 재실행 후에도 연결 화면에 머무른다.
+export async function getConnectedCoupleId(uid: string): Promise<string | null> {
+  const coupleId = await getUserCoupleId(uid);
+  if (!coupleId) return null;
+  const couple = await getDoc(doc(db, 'couples', coupleId));
+  return couple.data()?.status === 'active' && couple.data()?.memberIds?.length === 2 ? coupleId : null;
+}
+
+// 둘 다 초대를 만든 경우, 내 대기 초대만 취소한 뒤 상대방 코드로 합류한다.
+// 상대방이 먼저 합류했다면 트랜잭션 재시도에서 정원을 확인해 연결을 끊지 않는다.
+export async function cancelPendingInvite(uid: string): Promise<void> {
+  await runTransaction(db, async tx => {
+    const userRef = doc(db, 'users', uid);
+    const user = await tx.get(userRef);
+    const coupleId = user.data()?.coupleId;
+    if (!coupleId) return;
+    const coupleRef = doc(db, 'couples', coupleId);
+    const couple = await tx.get(coupleRef);
+    if (couple.data()?.status !== 'active' || couple.data()?.memberIds?.length !== 1 || couple.data()?.memberIds[0] !== uid) {
+      throw new Error('대기 중인 내 초대만 취소할 수 있습니다');
+    }
+    const code = user.data()?.activeInviteCode;
+    const inviteRef = code ? doc(db, 'invitations', code) : null;
+    const invitation = inviteRef ? await tx.get(inviteRef) : null;
+    if (inviteRef && invitation?.exists()) tx.delete(inviteRef);
+    tx.update(coupleRef, { status: 'disconnected', disconnectedAt: serverTimestamp(), disconnectedBy: uid });
+    tx.update(userRef, { coupleId: null });
+  });
+}
+
 export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void): () => void {
   return onSnapshot(doc(db, 'couples', coupleId), (snap) => {
     if (snap.exists()) cb({ id: snap.id, ...snap.data() } as Couple);

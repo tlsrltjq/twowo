@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { isAccountDeletionPending, subscribeAuthState } from '../core/auth';
-import { ensureUserDoc, getUserCoupleId, subscribeCouple } from '../core/couple';
+import { ensureUserDoc, getConnectedCoupleId, subscribeCouple } from '../core/couple';
 import { ensurePermissionAndToken } from '../core/notifications';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useThemeStore } from '../core/stores/theme.store';
@@ -78,7 +78,7 @@ function RootLayout() {
             return;
           }
           await ensureUserDoc(user.uid, user.displayName ?? '');
-          const coupleId = await getUserCoupleId(user.uid);
+          const coupleId = await getConnectedCoupleId(user.uid);
           setCoupleId(coupleId);
           ensurePermissionAndToken(user.uid).catch(() => {});
         } else {
