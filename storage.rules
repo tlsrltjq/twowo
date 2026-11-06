@@ -32,6 +32,7 @@ service firebase.storage {
     // 현재 사용자의 연결과 커플의 활성 상태·멤버십을 함께 확인한다.
     function isMyCouple(coupleId) {
       return isSignedIn()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('accessDisabled', false) == false
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.coupleId == coupleId
         && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.memberIds
         && firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.status == 'active';

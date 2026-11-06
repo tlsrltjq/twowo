@@ -56,7 +56,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
         await setDoc(doc(db, 'couples', coupleId), {
           id: coupleId, memberIds: [uidA], status: 'active', createdAt: new Date(),
         });
-        await setDoc(doc(db, 'users', uidA), { id: uidA, displayName: 'A', coupleId });
+        await setDoc(doc(db, 'users', uidA), { id: uidA, displayName: 'A', coupleId, activeInviteCode: code });
         await setDoc(doc(db, 'users', uidB), { id: uidB, displayName: 'B', coupleId: null });
         await setDoc(doc(db, 'invitations', code), {
           coupleId, createdBy: uidA,

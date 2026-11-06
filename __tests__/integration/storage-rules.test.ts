@@ -99,3 +99,14 @@ it('이전 커플에서 빠진 계정은 예전 사진에 접근할 수 없다',
   });
   await assertFails(storageAs('alice').ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
 });
+
+it('[보안] 차단 계정은 기존 인증 상태에서도 사진 읽기와 쓰기가 거부된다', async () => {
+  const storage = storageAs('alice');
+  await assertSucceeds(storage.ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'users', 'alice'), { accessDisabled: true }, { merge: true });
+  });
+  await assertFails(storage.ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
+  await assertFails(storage.ref(`couples/${COUPLE}/food/blocked.jpg`).put(PHOTO, JPEG).then());
+  await assertSucceeds(storageAs('bob').ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
+});

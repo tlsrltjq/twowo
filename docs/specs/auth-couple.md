@@ -56,12 +56,14 @@
 - **BR-0**: 코드 발급 전 본인 `coupleId` 가 반드시 존재해야 한다. 최초 발급자는 `ensureCouple(uid)` 로 `couples/{id}`(`memberIds:[uid]`, `status:'active'`) 생성 + `users/{uid}.coupleId` 설정을 **먼저** 끝낸다. 이유: `firestore.rules` 의 invitations create 규칙이 `request.resource.data.coupleId == myCoupleId()` 를 요구하므로, coupleId 가 null 인 상태에서는 코드 발급 자체가 거부된다 (ADR-016-3 의 생성 순서와 연계).
 - **BR-1**: `users/{uid}` 문서는 로그인 직후 무조건 존재 (없으면 자동 생성, `coupleId: null`).
 - **BR-2**: 초대 코드는 6자리 영숫자(`A-Z0-9` 중 대문자만, 가독성 위해 `0OI1` 제외).
-- **BR-3**: 같은 사용자가 코드 발급을 반복 요청하면 기존 코드를 무효화하고 새 코드 발급. `invitations` 컬렉션에는 항상 본인 발급 코드 1개만 유효. **구현 주의**: Firestore 트랜잭션은 쿼리(`tx.get(query(...))`)를 지원하지 않으므로, 기존 코드 조회는 트랜잭션 **밖** `getDocs` 로 하고 삭제+생성은 `writeBatch` 로 묶는다 (아래 쓰기 패턴 참고).
+- **BR-3**: 재발급은 `users.activeInviteCode`로 이전 문서를 읽고, 이전 코드 삭제·새 코드 생성·현재 코드 포인터 갱신을 하나의 트랜잭션으로 처리한다. 서버는 발급자의 현재 코드만 합류에 허용한다.
 - **BR-4**: 초대 코드 TTL = 24시간 (`expiresAt = createdAt + 24h`). 만료된 코드 입력 시 거부.
-- **BR-5**: B가 코드 입력 시 트랜잭션으로 ① `couples/{coupleId}.memberIds` 에 본인 추가, ② `users/{B}.coupleId` 설정, ③ `invitations/{code}` 삭제 — 세 작업이 모두 성공해야 연결 완료.
+- **BR-5**: 합류 트랜잭션은 ① 멤버 추가, ② 가입자 `coupleId` 설정, ③ 초대 `usedBy` 표시를 원자적으로 처리한다. 서버가 현재 초대·발급자·대상 커플·미사용·서버 시각 기준 만료·가입자의 미연결 상태를 검증한다. 내부 커플 ID만 아는 직접 요청은 거부한다. 사용된 초대 삭제는 커밋 후 수행하며 삭제 실패가 연결 성공을 취소하지 않는다.
 - **BR-6**: 본인이 만든 코드를 본인이 입력하는 시도는 거부 (`createdBy == auth.uid` 이면 에러).
-- **BR-7**: 이미 다른 커플에 연결된 사용자(`coupleId != null`)가 새 코드를 입력하는 시도는 거부.
+- **BR-7**: 이미 다른 커플에 연결된 사용자(`coupleId != null`)가 새 코드를 입력하는 시도는 거부. 활성 연결의 사용자 참조만 지우는 직접 요청도 서버에서 거부한다.
 - **BR-8**: 커플 정원은 2명. memberIds.size == 2 인 커플에는 더 추가 불가.
+
+- **BR-9**: 관리자만 `users.accessDisabled`를 변경할 수 있다. 값이 true이면 기존 인증 토큰이 남아 있어도 Firestore·Storage 접근과 해당 계정의 초대 사용을 거부한다. 일반 사용자는 가입·프로필 수정·연결 과정에서 이 필드를 추가·변경·삭제할 수 없다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -95,46 +97,14 @@ export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void):
 > 모든 함수 시그니처는 `any` 금지. 에러는 명시적 union 타입으로.
 
 ## Firestore 쓰기 패턴
-```ts
-// 코드 생성 (BR-0 → BR-2 → BR-3)
-// ⚠️ Firestore 트랜잭션은 '쿼리'를 지원하지 않는다 (tx.get 은 DocumentReference 만).
-//    따라서 "기존 본인 코드 조회" 는 트랜잭션 밖 getDocs 로, 삭제+생성은 writeBatch 로 묶는다.
 
-// 0) 본인 coupleId 확보 — 최초 발급자는 여기서 커플 문서가 생성된다 (BR-0)
-const { coupleId } = await ensureCouple(uid);   // couples 생성 + users.coupleId 설정 (이미 있으면 그대로)
+구현 기준은 `core/couple/index.ts`의 `createInvite`·`joinByCode`이다.
 
-// 1) 기존 본인 코드 조회 (트랜잭션 밖 — 쿼리이므로)
-const prevSnap = await getDocs(query(invitations, where('createdBy', '==', uid)));
-
-// 2) 배치로 기존 무효화 + 새 코드 생성 (BR-3)
-const code = generateCode();                    // 6자리, BR-2
-const batch = writeBatch(db);
-prevSnap.forEach(d => batch.delete(d.ref));
-batch.set(doc(invitations, code), {
-  coupleId,                                     // BR-0 에서 확보한 본인 coupleId
-  createdBy: uid,
-  createdAt: serverTimestamp(),
-  expiresAt: Timestamp.fromMillis(Date.now() + 24*3600*1000),
-});
-await batch.commit();
-// 주의: getDocs(읽기)와 batch.commit(쓰기) 사이에 동시 발급이 끼어들 수 있으나,
-//   "본인이 본인 코드를 발급" 하는 단일 사용자 동작이라 실효 경합 없음 (honest-client, ADR-016).
-
-// 코드 입력 (B 입장)
-await runTransaction(db, async (tx) => {
-  const inv = await tx.get(doc(invitations, code));
-  if (!inv.exists()) throw new JoinError('not_found');
-  const { coupleId, createdBy, expiresAt } = inv.data();
-  if (expiresAt.toMillis() < Date.now()) throw new JoinError('expired');
-  if (createdBy === uid) throw new JoinError('self');
-  const couple = await tx.get(doc(couples, coupleId));
-  if (couple.data().memberIds.length >= 2) throw new JoinError('couple_full');
-  tx.update(doc(couples, coupleId), { memberIds: [...couple.data().memberIds, uid] });
-  tx.update(doc(users, uid), { coupleId });
-  tx.delete(doc(invitations, code));
-});
-```
-> `firestore.rules` 의 couples update 규칙(size 1→2, 본인이 두 번째) 과 위 트랜잭션이 정확히 일치해야 함.
+1. 발급자는 `ensureCouple`로 본인 연결을 확보한다.
+2. `createInvite`는 사용자와 커플을 읽어 단독 활성 멤버인지 확인한다. 이전 코드가 남아 있으면 삭제하고, 새 초대와 `activeInviteCode`를 같은 트랜잭션에 기록한다.
+3. `joinByCode`는 초대·사용자·커플을 읽은 뒤 멤버 추가·사용자 연결·초대 사용 표시를 같은 트랜잭션에 기록한다.
+4. Security Rules는 발급자의 현재 초대를 찾아 `get`의 미사용 상태와 `getAfter`의 가입자 사용 표시를 비교한다. 초대 업데이트도 반대로 커플·사용자의 합류 완료를 확인한다. 초대만 사용 처리하거나 멤버만 추가할 수 없다.
+5. 초대 삭제는 커밋 이후 정리 작업이다. 사용 표시는 지우기 전에도 재사용을 막는다.
 
 ## 다른 기능과의 연계
 - **2단계 이후 전부**: 모든 coupleId 기반 쿼리는 `core/couple/getCoupleId()` 한 곳에서 가져옴.
@@ -159,3 +129,5 @@ await runTransaction(db, async (tx) => {
 | BR-7 | 단위 | core/couple/joinByCode.test.ts | '[BR-7] 이미 coupleId 있는 사용자 거부 → JoinError(already_joined)' |
 | BR-8 | 단위 | core/couple/joinByCode.test.ts | '[BR-8] memberIds.size==2 시 JoinError(couple_full)' |
 | 권한 | 통합 | __tests__/integration/security-rules.test.ts | '비멤버가 couples 문서 get → PERMISSION_DENIED' |
+| BR-3~8 서버 검증 | 통합 | __tests__/integration/regression-invite-authorization.test.ts | 초대 없는 합류, 만료·사용·재발급·발급자·대상 위조, 부분 쓰기, 동시 합류, 정상 연결 검증 |
+| BR-9 | 통합 | __tests__/integration/regression-invite-authorization.test.ts / storage-rules.test.ts | 기존 인증 상태에서 접근 차단·보호 필드 변경 거부·정상 상대방 접근 유지 |

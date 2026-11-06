@@ -191,3 +191,18 @@ npx expo run:ios --device --configuration Release
 - 서명 오류가 푸시 권한 때문이면 무료 설치용으로만 `ios/app/app.entitlements` 의 `aps-environment` 를 빼고 빌드한다(`ios/` 는 git 무시 대상, prebuild 시 다시 생성됨).
 - Sentry 소스맵 업로드 단계가 실패하면 `SENTRY_DISABLE_AUTO_UPLOAD=true` 로 빌드한다.
 - 7일마다: 기기를 연결하고 위 설치 명령을 다시 실행한다.
+
+
+## 9. 노출 계정 차단
+
+비밀번호가 공개된 테스트 계정은 재사용하지 않는다. 데이터 삭제와 접근 차단을 구분한다.
+
+1. 공개 이력의 이메일과 Firebase Authentication의 UID를 대조해 대상을 확정한다. 비밀번호·토큰은 로그나 문서에 남기지 않는다.
+2. 관리자 권한으로 Firebase Auth 계정을 비활성화하고 refresh token을 폐기한다(`validSince` 갱신).
+3. 기존 ID 토큰이 만료되기 전 접근도 막도록 해당 `users/{uid}`의 `accessDisabled`를 true로 설정한다. 이 필드는 관리자 전용이며 다른 사용자 필드를 보존한다.
+4. Auth 비활성화와 Firestore 플래그를 다시 읽어 확인한다. Firestore·Storage 규칙의 차단 테스트를 함께 유지한다.
+5. 커플·사진·대화는 이 조치에서 삭제하지 않는다. 기기에 이미 내려받은 내용이나 외부로 복사된 데이터는 회수할 수 없다. 별도 발급된 Storage 다운로드 URL의 철회는 이 조치와 다르다.
+
+복구는 노출 원인을 해결한 뒤 별도 승인으로 수행한다. 단순히 플래그만 해제하지 않는다. 정상 실사용 계정은 차단하지 않는다.
+
+참고: [Firebase 세션 폐기](https://firebase.google.com/docs/auth/admin/manage-sessions).

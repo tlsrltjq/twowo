@@ -16,7 +16,11 @@ service cloud.firestore {
 
     // ---------- helpers ----------
     function isSignedIn() {
-      return request.auth != null;
+      // Auth 비활성화만으로는 기존 ID 토큰이 즉시 만료되지 않는다.
+      // 관리자 전용 필드로 이미 발급된 토큰의 데이터 접근도 차단한다.
+      return request.auth != null
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accessDisabled', false) == false);
     }
 
     function isMe(uid) {
@@ -77,6 +81,42 @@ service cloud.firestore {
           && request.resource.data.disconnectedBy == request.auth.uid;
     }
 
+    // 앱의 사전 검사와 별개로 서버가 유효한 현재 초대의 원자적 사용을 증명한다.
+    function hasValidJoinInvite(coupleId) {
+      let ownerId = resource.data.memberIds[0];
+      let owner = get(/databases/$(database)/documents/users/$(ownerId)).data;
+      let code = owner.activeInviteCode;
+      let invitation = get(/databases/$(database)/documents/invitations/$(code)).data;
+      let consumed = getAfter(/databases/$(database)/documents/invitations/$(code)).data;
+      return ownerId != request.auth.uid
+        && owner.get('accessDisabled', false) == false
+        && owner.coupleId == coupleId
+        && invitation.createdBy == ownerId
+        && invitation.coupleId == coupleId
+        && invitation.expiresAt > request.time
+        && !('usedBy' in invitation)
+        && consumed.usedBy == request.auth.uid
+        && myCoupleId() == null
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+    }
+
+    function consumesInviteWithJoin(inviteCode) {
+      let coupleId = resource.data.coupleId;
+      let before = get(/databases/$(database)/documents/couples/$(coupleId)).data;
+      let after = getAfter(/databases/$(database)/documents/couples/$(coupleId)).data;
+      let owner = get(/databases/$(database)/documents/users/$(resource.data.createdBy)).data;
+      return owner.activeInviteCode == inviteCode
+        && owner.coupleId == coupleId
+        && owner.get('accessDisabled', false) == false
+        && resource.data.expiresAt > request.time
+        && before.status == 'active'
+        && before.memberIds == [resource.data.createdBy]
+        && after.status == 'active'
+        && after.memberIds == [resource.data.createdBy, request.auth.uid]
+        && myCoupleId() == null
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+    }
+
     // ---------- users ----------
     match /users/{userId} {
       allow get: if isMe(userId) || shareCoupleWith(userId);
@@ -84,20 +124,27 @@ service cloud.firestore {
       // create 시 coupleId는 반드시 null — join/create 트랜잭션은 update 경로만 허용
       allow create: if isMe(userId)
                     && request.resource.data.id == userId
+                    && !('accessDisabled' in request.resource.data)
                     && (!('coupleId' in request.resource.data) || request.resource.data.coupleId == null);
       // coupleId 직접 변경 금지: 불변이거나, join 트랜잭션에서 getAfter()로 멤버십 증명해야 함
       // 주의: 에뮬레이터가 단일 allow 블록 내 || 를 완전 단락하지 않아 별개 블록으로 분리.
       // coupleId 변경 없음 — 일반 프로필 수정(displayName 등)
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled'])
                     && request.resource.data.coupleId == resource.data.coupleId;
-      // coupleId null 허용 — 해제 후 초기화 경로
+      // 해제된/없어진 연결만 초기화. 활성 연결을 지워 미연결자로 위장하지 못한다.
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
-                    && request.resource.data.coupleId == null;
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled'])
+                    && request.resource.data.coupleId == null
+                    && (resource.data.coupleId == null
+                      || !exists(/databases/$(database)/documents/couples/$(resource.data.coupleId))
+                      || get(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.status == 'disconnected');
       // coupleId 신규 설정 — couples 문서에 uid 포함 증명(join 트랜잭션만 통과)
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled'])
                     && request.resource.data.coupleId is string
                     && request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds;
       allow delete: if false;
@@ -114,7 +161,7 @@ service cloud.firestore {
     match /couples/{coupleId} {
       // 읽기: 멤버이거나, 합류 대기(멤버 1명) 커플일 때만.
       //   - 초대 코드 join 트랜잭션은 아직 멤버가 아닌 사람이 커플 문서를 읽어야 한다(core/couple joinByCode).
-      //     멤버 1명 커플은 아래 update 규칙상 이미 누구나 합류 가능하므로 읽기를 열어도 노출이 늘지 않는다.
+      //     읽기는 합류 권한이 아니다. 실제 합류는 유효한 현재 초대 사용을 함께 검증한다.
       //   - 두 명이 연결된 커플은 멤버만 읽는다(memberIds·기념일 등 보호).
       //   - 없는 문서 읽기는 허용(구독 중 삭제돼도 permission-denied 대신 빈 결과).
       //   규칙 안의 get()(isMyCouple 등)은 보안 규칙을 거치지 않으므로 이 조건의 영향을 받지 않는다.
@@ -143,6 +190,8 @@ service cloud.firestore {
           && resource.data.status == 'active'
           && request.resource.data.status == 'active'
           && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+          && hasValidJoinInvite(coupleId)
         )
         || (
           isMemberOf(resource.data)
@@ -200,11 +249,13 @@ service cloud.firestore {
       allow update: if isSignedIn()
                     && resource.data.createdBy != request.auth.uid
                     && !('usedBy' in resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
                     && request.resource.data.usedBy == request.auth.uid
                     && request.resource.data.coupleId == resource.data.coupleId
                     && request.resource.data.createdBy == resource.data.createdBy
                     && request.resource.data.createdAt == resource.data.createdAt
-                    && request.resource.data.expiresAt == resource.data.expiresAt;
+                    && request.resource.data.expiresAt == resource.data.expiresAt
+                    && consumesInviteWithJoin(inviteCode);
 
       // 발급자 본인 삭제 (재발급 시 이전 코드 정리)
       allow delete: if isSignedIn() && resource.data.createdBy == request.auth.uid;

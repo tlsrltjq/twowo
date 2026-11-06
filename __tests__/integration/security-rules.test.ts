@@ -206,6 +206,10 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore();
         await setDoc(doc(db, 'users', 'uid-b'), { id: 'uid-b', displayName: 'B', coupleId: null });
+        await setDoc(doc(db, 'users', 'uid-a'), { id: 'uid-a', coupleId: 'couple-x', activeInviteCode: 'JOIN23' });
+        await setDoc(doc(db, 'invitations', 'JOIN23'), {
+          coupleId: 'couple-x', createdBy: 'uid-a', createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000),
+        });
         await setDoc(doc(db, 'couples', 'couple-x'), { id: 'couple-x', memberIds: ['uid-a'], status: 'active', createdAt: new Date() });
       });
 
@@ -218,6 +222,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
           const coupleSnap = await tx.get(coupleRef);
           tx.update(coupleRef, { memberIds: [...(coupleSnap.data()!.memberIds as string[]), 'uid-b'] });
           tx.update(userRef, { coupleId: 'couple-x' });
+          tx.update(doc(uidBDb, 'invitations', 'JOIN23'), { usedBy: 'uid-b' });
         })
       );
     });

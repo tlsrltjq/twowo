@@ -48,14 +48,15 @@ createdAt: Timestamp
 expiresAt: Timestamp      // TTL (권장 24시간)
 ```
 > join 흐름: 상대방이 코드 입력 → `invitations/{code}` get 으로 coupleId 획득 →
-> 트랜잭션으로 `couples/{coupleId}.memberIds`에 본인 추가 + `invitations/{code}` 삭제.
+> 트랜잭션으로 멤버 추가 + 가입자 coupleId 설정 + 초대 usedBy 표시. 서버가 발급자의 현재 유효한 초대를 검증하고, 사용된 초대 삭제는 커밋 후 수행한다.
 
 ### users
 ```
 id: string
 coupleId: string | null   // null = 커플 미연결. create 시 반드시 null (rules 강제). join/create 트랜잭션의 update 경로로만 설정 가능
 displayName: string
-activeInviteCode?: string // 현재 유효한 초대 코드 (재발급 시 이전 코드 삭제용 GET 기반)
+activeInviteCode?: string // 현재 유효한 초대 코드 (재발급·서버 합류 검증용)
+accessDisabled?: boolean // 관리자 전용. true이면 기존 토큰의 Firestore·Storage 접근 차단
 ```
 > `expoPushToken`은 `userTokens` 컬렉션으로 분리 (ADR-022). `users/{uid}` 는 파트너가 읽을 수 있으므로 token 은 포함하지 않는다.
 
@@ -267,12 +268,14 @@ coupleId 있음? → 메인 화면
 ## Security Rules (요약)
 세부 규칙은 루트의 `firestore.rules`, `storage.rules` 파일이 진실 소스.
 
+모든 클라이언트 접근은 관리자 전용 `users.accessDisabled`를 확인한다. 필드가 없으면 기존 계정과 호환하며 true인 계정은 차단한다. Firestore 권한 평가에 사용자 문서 조회가 추가되며, Storage는 기존 사용자 조회 결과를 재사용한다.
+
 | 컬렉션 | read | write |
 |--------|------|-------|
 | users | 본인 + 같은 커플 상대방 | 본인. **create 시 coupleId==null 강제**. update 시 coupleId 변경은 `getAfter(couples).memberIds` 로 멤버십 증명 필수 (위조 차단) |
 | userTokens | 본인만 | 본인만 (파트너 접근 완전 차단) |
-| couples | memberIds 멤버 (또는 size==1 오픈 커플) | 초대 join(size 1→2) 또는 멤버가 **3가지 연산만**: `anniversaryDate` 변경 / disconnect / reconnect. `memberIds·createdAt` 불변 |
-| invitations | 인증된 사용자 누구나 (코드 자체가 비밀, list 금지) | 발급자 본인(create). 삭제는 발급자 **또는 `getAfter(couples).memberIds` 에 속하는 join 완료자** — 제3자 DoS 차단 |
+| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 기념일 변경·해제만 허용(일방적 복원 금지) |
+| invitations | 차단되지 않은 인증 사용자(코드 비밀, list 금지) | 생성은 발급자. usedBy 업데이트는 유효한 현재 초대와 커플·가입자 합류를 함께 검증. 삭제는 발급자 또는 usedBy 본인 |
 | calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
 | photos | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
 | featureSettings | 내 coupleId 와 일치 | 내 coupleId 와 일치 (delete 금지) |
