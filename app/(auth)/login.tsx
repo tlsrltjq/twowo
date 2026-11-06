@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { signInWithEmail } from '../../core/auth';
+import { isAccountDeletionPending, signInWithEmail } from '../../core/auth';
 import { LoginInput,loginSchema } from '../../core/auth/schema';
 import { getUserCoupleId } from '../../core/couple';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -33,6 +33,14 @@ export default function LoginScreen() {
   const onSubmit = async (data: LoginInput) => {
     try {
       const user = await signInWithEmail(data.email, data.password);
+      const pending = await isAccountDeletionPending(user.uid);
+      useAuthStore.getState().setAccountDeletionPending(pending);
+      if (pending) {
+        useAuthStore.getState().setUser(user);
+        useAuthStore.getState().setCoupleId(null);
+        router.replace('/danger-zone');
+        return;
+      }
       const coupleId = await getUserCoupleId(user.uid);
       useAuthStore.getState().setUser(user);
       useAuthStore.getState().setCoupleId(coupleId);

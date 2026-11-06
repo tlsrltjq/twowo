@@ -6,5 +6,11 @@
   "storage": {
     "bucket": "pair-38a4e.firebasestorage.app",
     "rules": "storage.rules"
+  },
+  "emulators": {
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 9099
+    }
   }
 }

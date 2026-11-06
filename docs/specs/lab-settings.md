@@ -6,35 +6,21 @@
 ## 개요
 - **실험실 탭**: Feature Registry 에 등록된 실험 기능을 커플 단위로 ON/OFF.
 - **설정 탭**: 커플 정보 / 프로필 / 로그아웃 / 커플 해제(30일 유예).
-> 참고: 여기 "커플 해제"(status=disconnected, 30일 유예)와 **개인 계정 삭제는 별개**. 개인 계정 삭제(즉시 영구, Apple 심사 필수)는 8단계에서 추가 — `tasks/stage-8.md`, ADR-017-1.
+> 커플 해제와 개인 계정 탈퇴는 별개다. 현재 탈퇴 정책은 **로그인 계정·프로필·푸시 토큰 삭제, 공유 기록 보관**이다(2026-11-06 사용자 선택). 30일 자동 삭제는 현재 운영 기능이 아니다.
 
 ## 사용자 스토리
 - **US-1**: 새로 만든 실험 기능을 실험실 탭에서 토글 켜면 즉시 메인 탭에 노출, 상대방 화면에도 동기화.
 - **US-2**: 재미없으면 토글 OFF — 해당 기능 화면 진입 차단, 데이터는 보존.
 - **US-3**: 설정에서 내 닉네임을 바꾸면 상대방 화면에도 즉시 반영.
-- **US-4**: 헤어졌을 때 "커플 연결 해제" → 30일간 데이터 보존. 그 안에 재연결하면 모든 데이터 그대로.
-- **US-5**: 30일이 지나면 자동으로 모든 데이터(사진 포함) 영구 삭제.
+- **US-4**: 커플 연결을 해제하면 양쪽의 기존 기록 접근이 차단된다. 새 연결로 기록이 자동 이전되지 않는다.
+- **US-5**: 회원 탈퇴 시 계정 삭제 범위와 공유 기록 보관을 확인하고 비밀번호로 본인을 확인한다. 중간 실패 시 삭제를 마무리할 수 있다.
 
 ## 화면 흐름
-```
-[실험실 탭]
-  └── feature-registry 에서 status: 'experimental' 인 항목 목록
-        ├── 토글 ON/OFF (Firestore featureSettings 즉시 반영, 양쪽 동기화)
-        └── ON 상태 → [기능 화면으로 이동] 링크
 
-[설정 탭]
-  ├── 커플 정보 (D+N일, 상대 닉네임)
-  ├── 내 프로필 (닉네임 수정)
-  ├── 기능 관리 (실험실과 동일 토글, 편의용 중복)
-  ├── 로그아웃
-  └── 커플 연결 해제 (위험 영역)
-        └── 1차 확인 → 2차 확인 → 해제 → "재연결 대기 화면"
-
-[재연결 대기 화면]
-  ├── 남은 일수 표시 ("28일 후 데이터가 삭제됩니다")
-  ├── [상대와 재연결] → 코드 입력 / 새 코드 생성
-  └── [완전 삭제하기] (즉시 영구 삭제 — 30일 유예 포기)
-```
+- 설정 또는 커플 연결 화면 → 계정 관리·탈퇴.
+- 커플 해제: 확인 → 해제 → 양쪽 커플 연결 화면.
+- 회원 탈퇴: 보관 범위 안내 → 비밀번호 확인 → 연결 해제·프로필/토큰/초대 정리 → 로그인 계정 삭제 → 로그인 화면.
+- 마지막 계정 삭제 실패: 계정 삭제 마무리 화면. 다음 로그인·재실행에도 이 화면으로 돌아오며 공유 기능은 사용할 수 없다.
 
 ## 와이어프레임 (화면별 레이아웃)
 ### 실험실 (`(tabs)/lab.tsx`)
@@ -83,6 +69,14 @@ D1~D4는 현재 흐름이다. D5~D7은 비용과 정책 결정이 필요한 이�
 - **BR-D5 (계획·미검증)**: 30일 경과 후 Scheduled Function 이 일괄 정리 — `calendarEvents`, `photos`, `moodChecks`, `dateCandidates`, `voteSessions`, `bingoBoards`, `featureSettings`, `invitations` 의 해당 coupleId 문서 + Storage `couples/{coupleId}/` 폴더 전체.
 - **BR-D6 (계획·미검증)**: D-3일에 양쪽에 로컬 알림 ("3일 후 데이터가 삭제됩니다").
 - **BR-D7 (계획·미구현)**: "완전 삭제하기" 누르면 30일 유예 포기, 즉시 BR-D5 와 동일 처리.
+
+### 회원 탈퇴
+
+- **BR-A1**: 비밀번호 재인증과 ID 토큰 갱신을 먼저 완료한다. 그 전에는 커플·프로필을 변경하지 않는다. 서버는 최근 5분 내 재인증을 요구한다.
+- **BR-A2**: 현재 연결 해제, 프로필 최소 표식으로 교체, 푸시 토큰·현재 초대 삭제를 하나의 트랜잭션으로 처리한다. 상대방 계정과 공유 사진·대화·일정은 삭제하지 않는다. 연결 없음·이미 해제·커플 문서 없음 상태에서도 처리할 수 있다.
+- **BR-A3**: Firebase Auth 계정 삭제는 마지막에 한다. 실패하면 마무리 재시도 상태를 표시하고, 다음 로그인·재실행에서도 이어갈 수 있다. 이미 정리한 데이터는 재처리하지 않는다.
+- **BR-A4**: 최소 탈퇴 표식은 `{id, coupleId:null, deletionRequestedAt}`만 남긴다. 이메일·닉네임·토큰은 포함하지 않는다. 기존 토큰은 공유 데이터에 접근하거나 프로필을 복원할 수 없다. 본인은 재시도용 표식만 읽을 수 있다. 예약 정리 코드도 탈퇴자가 포함된 공유 기록을 보존한다.
+- **BR-A5**: 탈퇴 안내·이용약관·개인정보 안내는 계정 삭제와 공유 기록 보관을 구분한다. 공유 기록은 해제 후 양쪽 앱에서 접근 불가, 새 연결로 자동 이전하지 않는다. 자동 삭제 기한은 없으며 별도 삭제 문의 경로를 표시한다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -151,3 +145,9 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR-D5 | 통합 | __tests__/integration/purge-couple.test.ts | '[BR-D5] purgeCoupleDataNow 후 컬렉션/Storage 비어있음' |
 | BR-D6 | 단위 | core/notifications/scheduleDelete.test.ts | '[BR-D6] D-3 로컬 알림 예약' |
 | BR-D7 | 단위 | core/couple/purgeCoupleDataNow.test.ts | '[BR-D7] 즉시 삭제 시 BR-D5 와 동일 결과' |
+
+| BR-A1 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / app/__tests__/DangerZone.test.tsx / __tests__/integration/account-deletion-auth.test.ts | 틀린 비밀번호의 무변경·최근 재인증 검사·정상 Auth 탈퇴 |
+| BR-A2 | 통합 | __tests__/integration/account-deletion.test.ts | 정리 원자성·개인 정보 제거·공유 기록 보존·다른 사람 탈퇴 금지 |
+| BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / app/__tests__/DangerZone.test.tsx / __tests__/integration/account-deletion.test.ts | 마지막 단계 실패 안내·재실행 후 멱등 재시도 |
+| BR-A4 | 통합 | __tests__/integration/account-deletion.test.ts / storage-rules.test.ts | 기존 토큰의 데이터 접근·프로필 복원 차단 |
+| BR-A5 | 화면 | app/__tests__/DangerZone.test.tsx | 공유 기록 보관 및 마무리 화면 안내 |

@@ -166,6 +166,7 @@ export default function CoupleConnectScreen() {
             size="lg"
           />
         </View>
+        <Button label="계정 관리 · 탈퇴" variant="ghost" onPress={() => router.push('/danger-zone')} />
       </ScrollView>
 
       <Toast

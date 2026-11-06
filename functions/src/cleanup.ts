@@ -85,6 +85,12 @@ export const scheduledCleanup = onSchedule(
 
     for (const doc of toDelete) {
       const memberIds: string[] = doc.data().memberIds ?? [];
+      // 계정 탈퇴는 공유 기록 삭제 동의가 아니다. 탈퇴 표식이 있으면 보존한다.
+      const members = await Promise.all(memberIds.map(uid => db().collection('users').doc(uid).get()));
+      if (members.some(member => member.data()?.deletionRequestedAt != null)) {
+        console.warn(`[cleanup] 공유 기록 보관 couple=${doc.id}`);
+        continue;
+      }
       await deleteCouple(doc.id, memberIds);
       console.warn(`[cleanup] couple ${doc.id} 삭제 완료`);
     }

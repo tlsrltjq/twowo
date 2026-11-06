@@ -6,8 +6,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { deleteAccount } from '../core/auth';
+import { AccountDeletionPendingError, deleteAccount, signOut } from '../core/auth';
 import { disconnectCouple } from '../core/couple';
+import { cancelMoodReminder } from '../core/notifications';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useColors } from '../design-system/ThemeContext';
 import { Colors } from '../design-system/themes';
@@ -16,7 +17,7 @@ import { radius, space, typography } from '../design-system/tokens';
 export default function DangerZonePage() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, coupleId } = useAuthStore();
+  const { user, coupleId, accountDeletionPending, setDeletingAccount, setAccountDeletionPending } = useAuthStore();
 
   const [deleteStep, setDeleteStep]         = useState<'idle' | 'confirm'>('idle');
   const [deletePassword, setDeletePassword] = useState('');
@@ -48,18 +49,26 @@ export default function DangerZonePage() {
   const handleDeleteAccount = async () => {
     if (!user) return;
     setDeleting(true);
+    setDeletingAccount(true);
     try {
-      if (coupleId) await disconnectCouple(user.uid, coupleId);
       await deleteAccount(deletePassword);
+      await cancelMoodReminder().catch(() => {});
+      setAccountDeletionPending(false);
+      router.replace('/(auth)/login');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : '';
-      if (msg.includes('wrong-password') || msg.includes('invalid-credential')) {
+      if (e instanceof AccountDeletionPendingError) {
+        setAccountDeletionPending(true);
+        await cancelMoodReminder().catch(() => {});
+        Alert.alert('계정 삭제를 마무리해주세요', e.message);
+      } else if (msg.includes('wrong-password') || msg.includes('invalid-credential')) {
         Alert.alert('오류', '비밀번호가 올바르지 않아요');
       } else {
         Alert.alert('오류', '탈퇴 중 문제가 발생했어요. 다시 시도해주세요');
       }
     } finally {
       setDeleting(false);
+      setDeletingAccount(false);
       setDeleteStep('idle');
       setDeletePassword('');
     }
@@ -71,36 +80,41 @@ export default function DangerZonePage() {
 
         {/* 헤더 */}
         <View style={styles.header}>
-          <TouchableOpacity testID="btn-back" onPress={() => router.back()} style={styles.backBtn} accessibilityLabel="뒤로가기">
-            <Text style={styles.backText}>‹</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>연결 해제 · 탈퇴</Text>
+          {!accountDeletionPending ? (
+            <TouchableOpacity testID="btn-back" disabled={deleting} onPress={() => router.back()} style={styles.backBtn} accessibilityLabel="뒤로가기">
+              <Text style={styles.backText}>‹</Text>
+            </TouchableOpacity>
+          ) : <View style={styles.backBtn} />}
+          <Text style={styles.title}>{accountDeletionPending ? '계정 삭제 마무리' : '연결 해제 · 탈퇴'}</Text>
           <View style={styles.backBtn} />
         </View>
 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
 
           {/* 커플 연결 해제 */}
-          <View style={styles.section}>
+          {!accountDeletionPending && coupleId && <View style={styles.section}>
             <Text style={styles.sectionTitle}>커플 연결 해제</Text>
             <View style={styles.card}>
               <Text style={styles.desc}>
                 연결을 해제하면 상대방 앱에서도 즉시 연결이 끊깁니다.{'\n'}
                 기존 데이터는 보관되며 새 연결로 이전되지 않습니다.
               </Text>
-              <TouchableOpacity onPress={handleDisconnect} style={styles.dangerBtn}>
+              <TouchableOpacity disabled={deleting} onPress={handleDisconnect} style={styles.dangerBtn}>
                 <Text style={styles.dangerBtnText}>커플 연결 해제</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </View>}
 
           {/* 회원 탈퇴 */}
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>회원 탈퇴</Text>
             <View style={styles.card}>
               <Text style={styles.desc}>
-                탈퇴 시 계정과 모든 데이터가 즉시 삭제되며{'\n'}
-                복구할 수 없습니다. 커플 연결도 함께 해제됩니다.
+                {accountDeletionPending
+                  ? '연결 해제와 프로필 정리는 완료됐습니다. 비밀번호를 입력해 로그인 계정 삭제를 마무리해주세요.'
+                  : '탈퇴하면 로그인 계정·프로필·알림 정보가 삭제되고 커플 연결이 해제됩니다.'}{'\n\n'}
+                두 사람이 공유한 사진·대화·일정은 보관되며, 해제 후에는 양쪽 모두 앱에서 볼 수 없습니다. 새 계정이나 새 연결로 이전되지 않습니다.{'\n\n'}
+                이전 로그인으로 다시 접근하지 못하도록 계정 식별자와 탈퇴 요청 시각만 남깁니다.
               </Text>
 
               {deleteStep === 'idle' && (
@@ -109,7 +123,7 @@ export default function DangerZonePage() {
                   onPress={() => setDeleteStep('confirm')}
                   style={[styles.dangerBtn, styles.dangerBtnOutline]}
                 >
-                  <Text style={[styles.dangerBtnText, { color: colors.status.danger }]}>회원 탈퇴</Text>
+                  <Text style={[styles.dangerBtnText, { color: colors.status.danger }]}>{accountDeletionPending ? '계정 삭제 마무리' : '회원 탈퇴'}</Text>
                 </TouchableOpacity>
               )}
 
@@ -117,6 +131,7 @@ export default function DangerZonePage() {
                 <View style={styles.reauthBox}>
                   <Text style={styles.reauthLabel}>비밀번호를 입력해 탈퇴를 확인하세요</Text>
                   <TextInput
+                    testID="input-delete-password"
                     style={styles.reauthInput}
                     value={deletePassword}
                     onChangeText={setDeletePassword}
@@ -128,11 +143,13 @@ export default function DangerZonePage() {
                   <View style={styles.btnRow}>
                     <TouchableOpacity
                       style={styles.cancelBtn}
+                      disabled={deleting}
                       onPress={() => { setDeleteStep('idle'); setDeletePassword(''); }}
                     >
                       <Text style={styles.cancelBtnText}>취소</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      testID="btn-confirm-delete"
                       style={[styles.dangerBtn, { flex: 1, marginTop: 0 }]}
                       onPress={handleDeleteAccount}
                       disabled={deleting || !deletePassword.trim()}
@@ -144,6 +161,19 @@ export default function DangerZonePage() {
               )}
             </View>
           </View>
+
+          {accountDeletionPending && (
+            <TouchableOpacity disabled={deleting} onPress={async () => {
+              try {
+                await signOut();
+                router.replace('/(auth)/login');
+              } catch {
+                Alert.alert('오류', '로그아웃하지 못했습니다. 다시 시도해주세요');
+              }
+            }} style={styles.cancelBtn}>
+              <Text style={styles.cancelBtnText}>로그아웃하고 나중에 마무리</Text>
+            </TouchableOpacity>
+          )}
 
         </ScrollView>
       </KeyboardAvoidingView>

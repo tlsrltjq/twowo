@@ -57,6 +57,7 @@ coupleId: string | null   // null = 커플 미연결. create 시 반드시 null 
 displayName: string
 activeInviteCode?: string // 현재 유효한 초대 코드 (재발급·서버 합류 검증용)
 accessDisabled?: boolean // 관리자 전용. true이면 기존 토큰의 Firestore·Storage 접근 차단
+deletionRequestedAt?: Timestamp // 탈퇴 표식: 이 값이 있으면 id/coupleId:null/요청시각만 남고 접근 차단
 ```
 > `expoPushToken`은 `userTokens` 컬렉션으로 분리 (ADR-022). `users/{uid}` 는 파트너가 읽을 수 있으므로 token 은 포함하지 않는다.
 
@@ -268,7 +269,7 @@ coupleId 있음? → 메인 화면
 ## Security Rules (요약)
 세부 규칙은 루트의 `firestore.rules`, `storage.rules` 파일이 진실 소스.
 
-모든 클라이언트 접근은 관리자 전용 `users.accessDisabled`를 확인한다. 필드가 없으면 기존 계정과 호환하며 true인 계정은 차단한다. Firestore 권한 평가에 사용자 문서 조회가 추가되며, Storage는 기존 사용자 조회 결과를 재사용한다.
+모든 클라이언트 접근은 관리자 전용 `users.accessDisabled`와 탈퇴 표식 `deletionRequestedAt`를 확인한다. 탈퇴 표식은 본인이 최근 재인증 후 연결·토큰·초대를 원자적으로 정리할 때만 만들 수 있고, 생성 후 수정·삭제할 수 없다. 본인은 마무리 재시도에 필요한 최소 표식만 읽을 수 있다. 필드가 없으면 기존 계정과 호환하며 true인 계정은 차단한다. Firestore 권한 평가에 사용자 문서 조회가 추가되며, Storage는 기존 사용자 조회 결과를 재사용한다.
 
 | 컬렉션 | read | write |
 |--------|------|-------|

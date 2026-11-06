@@ -33,6 +33,7 @@ service firebase.storage {
     function isMyCouple(coupleId) {
       return isSignedIn()
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('accessDisabled', false) == false
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('deletionRequestedAt', null) == null
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.coupleId == coupleId
         && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.memberIds
         && firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.status == 'active';

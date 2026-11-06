@@ -56,7 +56,7 @@ jobs:
       - name: 에뮬레이터 + 통합 테스트
         run: |
           firebase --config firebase.test.json emulators:exec \
-            --only firestore,storage \
+            --only auth,firestore,storage \
             --project demo-coupleapp \
             "npm run test:integration -- --ci"
         env:

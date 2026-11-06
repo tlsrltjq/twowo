@@ -9,7 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { subscribeAuthState } from '../core/auth';
+import { isAccountDeletionPending, subscribeAuthState } from '../core/auth';
 import { ensureUserDoc, getUserCoupleId, subscribeCouple } from '../core/couple';
 import { ensurePermissionAndToken } from '../core/notifications';
 import { useAuthStore } from '../core/stores/auth.store';
@@ -57,7 +57,9 @@ function RootLayout() {
     return subscribeCouple(coupleId, (couple) => {
       if (couple.status === 'disconnected') {
         setCoupleId(null);
-        router.replace('/(auth)/couple-connect');
+        if (!useAuthStore.getState().deletingAccount && !useAuthStore.getState().accountDeletionPending) {
+          router.replace('/(auth)/couple-connect');
+        }
       }
     });
   }, [coupleId, setCoupleId, router]);
@@ -68,11 +70,19 @@ function RootLayout() {
       setUser(user);
       try {
         if (user) {
+          const pending = await isAccountDeletionPending(user.uid);
+          useAuthStore.getState().setAccountDeletionPending(pending);
+          if (pending) {
+            setCoupleId(null);
+            router.replace('/danger-zone');
+            return;
+          }
           await ensureUserDoc(user.uid, user.displayName ?? '');
           const coupleId = await getUserCoupleId(user.uid);
           setCoupleId(coupleId);
           ensurePermissionAndToken(user.uid).catch(() => {});
         } else {
+          useAuthStore.getState().setAccountDeletionPending(false);
           setCoupleId(null);
         }
       } catch (e) {
@@ -83,7 +93,7 @@ function RootLayout() {
       }
     });
     return unsub;
-  }, [setUser, setCoupleId, setLoading]);
+  }, [setUser, setCoupleId, setLoading, router]);
 
   useEffect(() => {
     if (ref) routingInstrumentation.registerNavigationContainer(ref);

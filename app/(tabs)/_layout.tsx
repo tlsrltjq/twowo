@@ -62,7 +62,7 @@ const ALL_SIDEBAR_ITEMS: (SidebarItem & { featureId: string })[] = [
 export default function TabsLayout() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, coupleId } = useAuthStore();
+  const { user, coupleId, accountDeletionPending } = useAuthStore();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
 
@@ -87,6 +87,7 @@ export default function TabsLayout() {
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   if (!user) return <Redirect href="/(auth)/login" />;
+  if (accountDeletionPending) return <Redirect href="/danger-zone" />;
   if (!coupleId) return <Redirect href="/(auth)/couple-connect" />;
 
   const openSidebar = () => {

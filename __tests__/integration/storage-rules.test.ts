@@ -110,3 +110,11 @@ it('[보안] 차단 계정은 기존 인증 상태에서도 사진 읽기와 쓰
   await assertFails(storage.ref(`couples/${COUPLE}/food/blocked.jpg`).put(PHOTO, JPEG).then());
   await assertSucceeds(storageAs('bob').ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
 });
+
+it('[BR-A4] 탈퇴 표식이 있으면 남은 인증 토큰으로 사진을 읽을 수 없다', async () => {
+  const storage = storageAs('alice');
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'users', 'alice'), { deletionRequestedAt: new Date() }, { merge: true });
+  });
+  await assertFails(storage.ref(`couples/${COUPLE}/events/e1/p1_thumb.jpg`).getMetadata());
+});

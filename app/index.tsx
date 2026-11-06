@@ -8,7 +8,7 @@ import { useColors } from '../design-system/ThemeContext';
 import { Colors } from '../design-system/themes';
 
 export default function Index() {
-  const { user, coupleId, loading } = useAuthStore();
+  const { user, coupleId, loading, accountDeletionPending } = useAuthStore();
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -21,6 +21,7 @@ export default function Index() {
   }
 
   if (!user) return <Redirect href="/(auth)/login" />;
+  if (accountDeletionPending) return <Redirect href="/danger-zone" />;
   if (!coupleId) return <Redirect href="/(auth)/couple-connect" />;
   return <Redirect href="/(tabs)" />;
 }

@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "test": "jest --watchAll=false",
     "test:integration": "FIRESTORE_EMULATOR_HOST=localhost:8080 jest --config jest.config.integration.js --watchAll=false",
-    "test:integration:local": "firebase --config firebase.test.json emulators:exec --only firestore,storage --project demo-coupleapp \"npm run test:integration -- --ci\"",
+    "test:integration:local": "firebase --config firebase.test.json emulators:exec --only auth,firestore,storage --project demo-coupleapp \"npm run test:integration -- --ci\"",
     "lint": "eslint . --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
     "prepare": "husky"
