@@ -49,6 +49,7 @@ Expo Go 없이 독립 앱으로 설치. 무료 Apple ID로 가능하지만 **7�
 - [x] design-system 토큰만 사용 / accessibilityLabel 아이콘 버튼 5곳 이상 부여
 
 ### 빌드/배포 보조
+- [x] 무료 운영 수동 파일 내보내기·사진 누락 안내 — `docs/specs/record-export.md` (실제 iPhone 저장 확인 별도)
 - [x] husky + lint-staged 도입 — package.json + .husky/pre-commit 설정 완료
 - [ ] Sentry 도입 검토 (선택 사항 — 실 사용 후 필요 시 추가)
 - [x] `@react-native-community/netinfo` 오프라인 배너 — `design-system/OfflineBanner.tsx` + `_layout.tsx` 연결 완료

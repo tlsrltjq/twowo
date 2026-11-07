@@ -5,7 +5,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 // TextInput은 닉네임/기념일 편집에 사용
@@ -15,6 +15,8 @@ import appJson from '../../app.json';
 import { signOut } from '../../core/auth';
 import { db } from '../../core/config/firebase';
 import { usePartnerProfile } from '../../core/couple';
+import { buildCoupleExport } from '../../core/export/coupleExport';
+import { shareCoupleExport } from '../../core/export/shareExport';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useThemeStore } from '../../core/stores/theme.store';
 import { getDaysSince } from '../../core/utils/date';
@@ -51,13 +53,41 @@ export default function SettingsScreen() {
   const [notifGranted, setNotifGranted] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = () => Alert.alert('공유 기록 내보내기',
+    '현재 커플의 기록과 앱에 저장된 사진 데이터를 파일로 내보냅니다. 파일에는 별도 암호가 적용되지 않습니다. 자동 복원 기능은 아직 없으며, 내보낸 사본은 커플 해제 후에도 남습니다.', [
+      { text: '취소', style: 'cancel' },
+      { text: '파일 만들기', onPress: async () => {
+        if (!coupleId || !user || exporting) return;
+        setExporting(true);
+        try {
+          const backup = await buildCoupleExport(coupleId, user.uid);
+          if (backup.missingPhotos.length || backup.externalPhotos.length) {
+            const proceed = await new Promise<boolean>(resolve => Alert.alert('사진 일부는 원본이 포함되지 않습니다',
+              `찾을 수 없는 사진 ${backup.missingPhotos.length}개, 이전 저장소·외부 사진 ${backup.externalPhotos.length}개입니다. 파일에 누락 목록과 링크를 남깁니다.`, [
+                { text: '취소', style: 'cancel', onPress: () => resolve(false) },
+                { text: '현재 기록 내보내기', onPress: () => resolve(true) },
+              ], { cancelable: false }));
+            if (!proceed) return;
+          }
+          await shareCoupleExport(backup);
+        } catch (error) {
+          Alert.alert('내보내지 못했습니다', error instanceof Error ? error.message : '연결 상태와 저장 공간을 확인해주세요');
+        } finally { setExporting(false); }
+      } },
+    ]);
 
   useEffect(() => {
     if (user?.displayName) setNickname(user.displayName);
   }, [user?.displayName]);
 
   useEffect(() => {
-    Notifications.getPermissionsAsync().then(({ status }) => setNotifGranted(status === 'granted'));
+    const refresh = () => Notifications.getPermissionsAsync()
+      .then(({ status }) => setNotifGranted(status === 'granted')).catch(() => setNotifGranted(false));
+    void refresh();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => subscription.remove();
   }, []);
 
   const dDay = (() => {
@@ -99,16 +129,19 @@ export default function SettingsScreen() {
   };
 
   const handleNotifToggle = async () => {
-    if (notifGranted) {
-      Linking.openSettings();
-    } else {
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status === 'granted') {
-        setNotifGranted(true);
-      } else {
-        Linking.openSettings();
-      }
-    }
+    const openSettings = () => Linking.openSettings().catch(() => Alert.alert('설정을 열지 못했습니다', '아이폰 설정에서 알림 권한을 확인해주세요'));
+    if (notifGranted) { await openSettings(); return; }
+    Alert.alert('이 기기의 알림', '오늘의 컨디션 입력을 잊지 않도록 알림을 보낼 수 있습니다. 상대방의 새 메시지 알림은 아직 지원하지 않습니다.', [
+      { text: '취소', style: 'cancel' },
+      { text: '권한 확인', onPress: async () => {
+        try {
+          const permission = await Notifications.getPermissionsAsync();
+          if (!permission.canAskAgain) { await openSettings(); return; }
+          const { status } = await Notifications.requestPermissionsAsync();
+          setNotifGranted(status === 'granted');
+        } catch { Alert.alert('확인하지 못했습니다', '잠시 후 다시 시도해주세요'); }
+      } },
+    ]);
   };
 
   const handleSignOut = () => {
@@ -156,8 +189,8 @@ export default function SettingsScreen() {
       <Section title="알림" colors={colors}>
         <View style={styles.row}>
           <View style={styles.rowLabelGroup}>
-            <Text style={styles.rowLabel}>푸시 알림</Text>
-            <Text style={styles.rowSub}>{notifGranted ? '켜져 있어요' : '꺼져 있어요'}</Text>
+            <Text style={styles.rowLabel}>이 기기의 알림 권한</Text>
+            <Text style={styles.rowSub}>{notifGranted ? '허용됨 · 오늘의 컨디션 알림' : '허용되지 않음'}</Text>
           </View>
           <Switch
             value={notifGranted}
@@ -167,6 +200,7 @@ export default function SettingsScreen() {
             ios_backgroundColor={colors.border.subtle}
           />
         </View>
+        <Text style={styles.rowSub}>현재 상대방의 새 메시지·기록을 알려주는 원격 알림은 지원하지 않습니다.</Text>
       </Section>
 
       {/* ── 커플 정보 ── */}
@@ -225,6 +259,14 @@ export default function SettingsScreen() {
       </Section>
 
       {/* ── 앱 정보 ── */}
+      <Section title="기록 보관" colors={colors}>
+        <TouchableOpacity testID="btn-export-records" onPress={handleExport} disabled={exporting} style={styles.actionRow}>
+          <Text style={styles.actionText}>{exporting ? '기록을 모으고 있어요…' : '공유 기록 파일로 내보내기'}</Text>
+          {exporting && <ActivityIndicator color={colors.accent.primary} />}
+        </TouchableOpacity>
+        <Text style={styles.rowSub}>iPhone의 공유 화면에서 파일 저장 위치를 선택하세요. 기록·사진 용량이 크면 내보내기가 제한될 수 있습니다. 자동 백업·앱으로 가져오기는 아직 지원하지 않습니다.</Text>
+      </Section>
+
       <Section title="앱 정보" colors={colors}>
         <Row label="버전" value={APP_VERSION} styles={styles} />
         <NavRow testID="btn-contact"  label="문의하기"         onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=twowo 문의`)} styles={styles} />

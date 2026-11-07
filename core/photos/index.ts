@@ -62,6 +62,20 @@ function photoDataPath(ref: string): string | null {
   return coupleId && photoId ? `couples/${coupleId}/photoData/${photoId}` : null;
 }
 
+/** 메타데이터가 다른 커플의 원본을 가리키면 삭제를 중단한다. */
+export function photoDataRefForCouple(value: string | undefined, coupleId: string) {
+  if (!isPhotoRef(value)) return null;
+  const parts = value.slice(PHOTO_REF_PREFIX.length).split('/');
+  if (parts.length !== 2 || parts[0] !== coupleId || !parts[1]) {
+    throw new Error('사진 참조가 올바르지 않아 삭제하지 못했습니다');
+  }
+  return doc(db, `couples/${coupleId}/photoData`, parts[1]);
+}
+
+export function forgetPhoto(value: string | undefined): void {
+  if (value) resolved.delete(value);
+}
+
 /** 큰 이미지를 photoData 에 저장하고 참조를 돌려준다. createdBy 는 보안 규칙상 로그인한 본인이어야 한다. */
 export async function savePhotoData(coupleId: string, uid: string, photo: EncodedPhoto): Promise<string> {
   const ref = doc(collection(db, `couples/${coupleId}/photoData`));

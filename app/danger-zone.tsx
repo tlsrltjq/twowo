@@ -97,7 +97,7 @@ export default function DangerZonePage() {
             <View style={styles.card}>
               <Text style={styles.desc}>
                 연결을 해제하면 상대방 앱에서도 즉시 연결이 끊깁니다.{'\n'}
-                기존 데이터는 보관되며 새 연결로 이전되지 않습니다.
+                기존 데이터는 보관되며 새 연결로 이전되지 않습니다. 필요한 기록은 해제 전에 설정에서 파일로 내보내세요.
               </Text>
               <TouchableOpacity disabled={deleting} onPress={handleDisconnect} style={styles.dangerBtn}>
                 <Text style={styles.dangerBtnText}>커플 연결 해제</Text>
@@ -115,6 +115,7 @@ export default function DangerZonePage() {
                   : '탈퇴하면 로그인 계정·프로필·알림 정보가 삭제되고 커플 연결이 해제됩니다.'}{'\n\n'}
                 두 사람이 공유한 사진·대화·일정은 보관되며, 해제 후에는 양쪽 모두 앱에서 볼 수 없습니다. 새 계정이나 새 연결로 이전되지 않습니다.{'\n\n'}
                 이전 로그인으로 다시 접근하지 못하도록 계정 식별자와 탈퇴 요청 시각만 남깁니다.
+                {!accountDeletionPending && coupleId ? '\n\n필요한 기록은 탈퇴 전에 설정에서 파일로 내보내세요.' : ''}
               </Text>
 
               {deleteStep === 'idle' && (

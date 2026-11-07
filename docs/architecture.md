@@ -160,10 +160,15 @@ createdAt: Timestamp
 - 화면은 `core/photos` 의 `PhotoImage`(참조·data URL·http URL 모두 처리)로 그린다.
 
 ### 사진/이벤트 삭제 시 정리 규칙
-- **개별 사진 삭제 시**: `photos` 문서 + 참조된 `photoData` 문서 삭제 + 이벤트의 `photoIds` 배열에서 제거.
-- **이벤트 삭제 시**: 해당 이벤트의 `photoIds[]` 에 든 모든 `photos` 문서와 그 `photoData` 를 함께 삭제.
+- **개별 사진 삭제 시**: `photos` 문서 + 같은 커플의 참조된 `photoData` 문서 삭제 + 이벤트의 `photoIds` 배열 제거를 하나의 쓰기 묶음으로 처리한다. 서버가 하나라도 거부하면 모두 보존한다.
+- **이벤트 삭제 시**: `coupleId`와 `eventId`로 조회한 `photos` 문서와 그 `photoData`, 이벤트를 하나의 쓰기 묶음으로 삭제한다. 비정상적인 200장 초과는 실패 처리한다. 조회와 삭제 사이에 다른 기기가 업로드하는 경합은 별도 후속 검증 대상이다.
 - (구) Storage 객체 삭제는 ADR-032 이전 데이터에만 시도하며 실패해도 무시한다(결제 계정 종료로 접근 불가).
 - **커플 해제 30일 경과 시**: Scheduled Function(Blaze 필요)이 동작하지 않으므로 현재는 자동 정리 없음.
+
+### 수동 내보내기 형식 (v1)
+- 설정 → 기록 보관에서 현재 커플의 공유 기록을 JSON으로 내보낸다. 서버 컬렉션 추가 없음. 상세 동작은 [수동 내보내기 스펙](specs/record-export.md).
+- `format: twowo-couple-export`, `version: 1`, ISO UTC `exportedAt`, `coupleId`, 제한된 `couple` 정보, 컬렉션별 `records`, 참조별 `photoData`, `missingPhotos`, `externalPhotos`를 담는다.
+- users/userTokens/invitations/Auth는 제외. 외부 사진 파일·참조 없는 고아 원본은 제외한다. 현재 파일은 암호화·자동 복원·동일 시점 스냅샷을 제공하지 않는다.
 
 
 ## 캘린더 뷰 구조

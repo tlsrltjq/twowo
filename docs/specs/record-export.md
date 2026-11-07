@@ -1,0 +1,72 @@
+# 스펙: 공유 기록 수동 내보내기 (7단계)
+
+> 기준: 사용자 선택(2026-11-07), `tasks/stage-7.md`, `docs/architecture.md`의 내보내기 형식.
+
+## 개요
+무료 운영에서 현재 커플의 공유 기록과 읽을 수 있는 사진을 JSON 파일로 보관한다. 자동 백업이나 앱 복원 기능은 포함하지 않는다.
+
+## 사용자 스토리
+- **US-1**: 사용자는 연결 해제·탈퇴 전에 공유 기록의 사본을 직접 보관할 수 있다.
+- **US-2**: 사용자는 사진 원본이 빠지거나 기록 용량이 너무 큰 경우 이를 알고 선택할 수 있다.
+
+## 화면 흐름
+설정 → 기록 보관 → 설명·파일 만들기 → 서버 읽기 → 사진 누락 시 추가 확인 → iPhone 공유 시트 → 파일 저장/취소.
+
+## 와이어프레임
+```text
+설정 > 기록 보관 (기존 Section)
+  [공유 기록 파일로 내보내기] (TouchableOpacity)
+  저장 위치 선택·용량 제한·자동 백업/복원 미지원 안내 (Text)
+  처리 중: ActivityIndicator + “기록을 모으고 있어요…” / 버튼 비활성
+  빈 기록: 빈 배열이 포함된 정상 파일
+  오류: Alert로 실패 이유 표시, 버튼 다시 활성
+```
+별도 햅틱·애니메이션 없음. 연결 해제·탈퇴 화면에도 사전 내보내기를 안내한다.
+
+## 비즈니스 룰
+- **BR-1**: 현재 활성 커플 멤버만 서버에서 읽으며 시작·완료 시 연결을 확인한다. users/userTokens/invitations/Auth는 파일에 포함하지 않는다. 상대 커플 기록도 제외한다.
+- **BR-2**: 14개 공유 컬렉션과 messages를 문서 ID 순서로 페이지당 200개 읽는다. 기록에서 참조한 현재 커플의 photoData는 중복 없이 포함한다. 없는 원본·잘못된 참조는 missingPhotos, 이전 Storage/외부 URL은 externalPhotos에 기록하고 공유 전에 알린다. 서버 오류는 누락으로 숨기지 않고 전체 내보내기를 실패 처리한다.
+- **BR-3**: 종류별 1,000개, 직렬화한 JSON 8,000,000자 상한을 넘으면 오류를 반환한다. 일부 기록을 몰래 잘라 성공 처리하지 않는다.
+- **BR-4**: iOS에서 JSON 임시 파일을 만든 뒤 시스템 공유 시트로 저장 위치를 선택한다. 공유 취소는 저장 성공으로 표시하지 않는다. 성공·취소·실패 후 임시 파일 삭제를 시도한다. 별도 암호 없음·자동 복원 없음·해제 후에도 사본이 남는다는 점을 생성 전에 안내한다.
+
+## Edge case
+| 상황 | 동작 |
+| --- | --- |
+| 네트워크·서버 권한 오류 | 캐시를 완전한 백업처럼 사용하지 않고 실패 안내 |
+| 내보내는 도중 해제 | 마지막 연결 확인이 실패하면 공유하지 않음 |
+| 상대방이 기록 수정 | 여러 읽기가 하나의 시점으로 고정되지 않음. 내보내기 중 수정은 파일에 일부 반영될 수 있음 |
+| 사진 원본 없음·과거 저장소 URL | 누락/외부 사진 목록과 원래 링크 유지, 사용자 확인 후 공유 |
+| 저장 공간 부족·공유 취소 | 실패/취소 처리. 저장 완료 문구를 임의로 표시하지 않음 |
+| 임시 파일 삭제 실패·프로세스 강제 종료 | OS 캐시에 사본이 남을 수 있음. 완전 삭제 보장 아님 |
+| Android | 현재 내보내기 미지원 오류 |
+| 날짜·타임존 | exportedAt은 ISO UTC. Firestore Timestamp는 SDK JSON 형식 유지 |
+
+## API 시그니처
+```ts
+buildCoupleExport(coupleId: string, uid: string): Promise<CoupleExport>
+shareCoupleExport(backup: CoupleExport): Promise<boolean>
+```
+첫 함수는 권한·서버 읽기·개수·용량 오류를 던진다. 두 번째는 iOS/파일/공유 오류를 던지고 취소 시 false를 반환한다. true는 공유 시트의 완료 응답이며 대상 앱의 영구 보관 검증은 아니다.
+
+## Firestore / Storage 쓰기 패턴
+서버 쓰기는 없다. 기존 읽기 권한으로 서버 조회하며 Storage 다운로드는 하지 않는다. iOS cacheDirectory에 잠시 파일을 쓴다.
+
+## 데이터 모델
+새 서버 컬렉션 없음. 파일은 format, version, exportedAt, coupleId, couple(멤버 ID·시작일·기념일), records, photoData, missingPhotos, externalPhotos를 담는다. 형식은 `twowo-couple-export`, 버전 1이다. 썸네일/data URL은 원래 기록 안에 포함된다. 참조가 끊긴 고아 photoData는 목록 조회 권한이 없으므로 내보내지 않는다.
+
+## 보안 규칙
+기존 isMyCouple 접근 규칙 사용, 완화 없음. 내보낸 파일은 별도 암호화하지 않으므로 사용자가 저장 위치와 전달 대상을 선택한다.
+
+## 다른 기능과의 연계
+설정이 core/export를 호출한다. 사진·채팅·일정·실험 기능의 서버 문서를 읽되 features 모듈끼리 import하지 않는다. 이전 커플 기록 복원과 자동 백업은 별도 후속 범위다.
+
+## 테스트
+단위: 파일 생성·공유 취소·쓰기/공유 실패 시 정리. 통합: 서버 권한, 200개 넘는 페이지, 누락 사진, 개수·용량 상한. 화면: 누락 확인 취소·오류 후 재시도. 실제 iPhone 파일 저장은 아직 미확인이다.
+
+## BR ↔ 테스트 매핑
+| BR | 종류 | 위치 | 테스트 이름 |
+| --- | --- | --- | --- |
+| BR-1 | 통합 | __tests__/integration/export-and-photo-delete.test.ts | 페이지를 넘는 공유 기록·사진 / outsider·disabled·disconnected 거부 |
+| BR-2 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / app/__tests__/SettingsExport.test.tsx | 누락·잘못된 참조·외부 사진 / 사진 원본 누락 취소 |
+| BR-3 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / app/__tests__/SettingsExport.test.tsx | 1000개·용량 상한 / 실패 후 재시도 |
+| BR-4 | 단위·화면 | core/export/shareExport.test.ts / app/__tests__/SettingsExport.test.tsx | JSON 공유·취소·write/share 오류·임시 파일 정리 |

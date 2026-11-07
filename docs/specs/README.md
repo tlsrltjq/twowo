@@ -18,6 +18,7 @@
 | 3c 빙고 | [`bingo.md`](./bingo.md) | bingoBoards |
 | 4단계 홈/알림 | [`home.md`](./home.md) | (합성 view) |
 | 5+6단계 실험실/설정 | [`lab-settings.md`](./lab-settings.md) | featureSettings / couples |
+| 7단계 수동 기록 보관 | [`record-export.md`](./record-export.md) | 기존 공유 컬렉션 읽기 / JSON 파일 |
 | 신규 자기전 한마디 | [`night-message.md`](./night-message.md) | nightMessages |
 | 신규 칭찬 저금통 | [`compliment-jar.md`](./compliment-jar.md) | compliments |
 | 신규 오늘 뭐 먹었어 | [`daily-food.md`](./daily-food.md) | foodLogs |

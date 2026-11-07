@@ -5,6 +5,8 @@
 > Cloud Functions v2 (Blaze 플랜 필요). 배포: `firebase deploy --only functions`
 > 관련 ADR: ADR-024 (Cloud Functions 선택)
 
+> 2026-11-07 설정 화면: 기기의 알림 권한과 오늘의 컨디션 로컬 알림을 안내하고, 상대의 메시지·기록에 대한 원격 알림은 현재 미지원임을 표시한다. 권한 조회/요청/설정 열기 오류를 처리하며 설정 앱에서 돌아오면 권한을 다시 읽는다. 유료 서비스는 활성화하지 않았다.
+
 ## 범위
 1. **원격 푸시** — 파트너 메시지/일정 생성 시 상대방에게 Expo Push 알림
 2. **커플 해제 30일 유예** — `disconnectedAt` 기준 30일 후 Scheduled Function 이 모든 데이터 삭제

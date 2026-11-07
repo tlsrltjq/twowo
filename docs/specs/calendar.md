@@ -3,6 +3,8 @@
 > 짝 문서: `tasks/stage-2.md`, `architecture.md` (calendarEvents, photos 스키마),
 > `firestore.rules`, `storage.rules`.
 
+> 현재 사진 저장은 ADR-032의 Firestore 방식이다. 아래 Storage 업로드·고아 정리 예시는 과거 설계이며 현재 구현의 보장은 아니다. 삭제의 현재 기준은 BR-8과 architecture.md를 따른다. 압축 네이티브 실행·업로드 중단 복구·동시 업로드/삭제 경합은 별도 검증이 남아 있다.
+
 ## 개요
 하나의 `calendarEvents` 컬렉션에 모든 이벤트를 저장하고, **타입(date/exercise/general) 으로만 구분**한다.
 캘린더 탭은 4개의 "뷰"로 전환되지만 데이터는 동일하다. 사진은 이벤트에 첨부된다.
@@ -60,7 +62,7 @@
 - **BR-5**: 사진 첨부는 이벤트당 최대 20장. 21장 시도 시 UI 가드.
 - **BR-6**: 사진 원본은 긴 쪽 1440px 리사이즈 + quality 0.75. 썸네일 400px / quality 0.6.
 - **BR-7**: 사진 업로드 순서 — ① Storage 원본 ② Storage 썸네일 ③ Firestore `photos` 메타 ④ 이벤트의 `photoIds` 추가. ③ 까지 성공해야 UI 에 노출.
-- **BR-8**: 이벤트 삭제 = `photoIds` 의 모든 photos 문서 + Storage 객체(원본+썸네일) + 이벤트 문서. `core/calendar/deleteEvent.ts` 가 책임 (architecture.md "사진/이벤트 삭제 규칙").
+- **BR-8**: 이벤트 삭제는 같은 `coupleId`·`eventId`로 찾은 photos 메타·참조된 현재 커플의 photoData·이벤트를 하나의 쓰기 묶음으로 처리한다. 개별 사진 삭제도 원본·메타·이벤트 photoIds 변경을 함께 처리하며 서버가 거부하면 모두 보존한다. 비정상 참조와 이벤트당 200장 초과는 중단한다. 과거 Storage 객체 정리 실패만 별도로 허용한다.
 - **BR-9**: 캘린더 점 색상 — date=핑크, exercise=오렌지, general=회색. design-system 토큰 사용.
 - **BR-10**: 사진 뷰 그리드 정렬은 `event.date` desc (촬영일 아님).
 
@@ -164,6 +166,6 @@ await updateDoc(doc(calendarEvents, eventId), {                 // ④
 | BR-5 | 단위 | core/storage/upload.test.ts | '[BR-5] photoIds 20 초과 시 거부' |
 | BR-6 | 단위 | core/storage/upload.test.ts | '[BR-6] 1440px / quality 0.75 결과 검증' |
 | BR-7 | 통합 | __tests__/integration/photo-upload-order.test.ts | '[BR-7] Storage 원본→썸네일→메타→photoIds 순서' |
-| BR-8 | 통합 | __tests__/integration/event-delete-cascade.test.ts | '[BR-8] 이벤트 삭제 시 사진 메타 + Storage 정리' |
+| BR-8 | 단위·통합 | core/calendar/__tests__/deleteEvent.test.ts / core/storage/__tests__/delete.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 사진·이벤트 삭제와 서버 거부 시 원본·메타 보존 |
 | BR-9 | 수동 | qa-checklist | 캘린더 점 색상이 design-system 토큰과 일치 |
 | BR-10 | 단위 | core/calendar/__tests__/subscribeEvents.test.ts | '[BR-10] 사진 뷰 정렬 = event.date desc' ✅ |

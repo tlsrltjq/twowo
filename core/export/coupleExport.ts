@@ -1,0 +1,95 @@
+import {
+  collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy,
+  query, QueryConstraint, QueryDocumentSnapshot, startAfter, where,
+} from 'firebase/firestore';
+
+import { db } from '../config/firebase';
+
+const COLLECTIONS = [
+  'calendarEvents', 'photos', 'featureSettings', 'dateCandidates', 'moodChecks', 'bingoBoards',
+  'voteSessions', 'wishlistItems', 'firstMoments', 'foodLogs', 'compliments', 'nightMessages',
+  'gratitudeEntries', 'playlistSongs',
+] as const;
+const MAX_CHARS = 8_000_000;
+const MAX_RECORDS = 1000;
+const PAGE_SIZE = 200;
+
+export interface CoupleExport {
+  format: 'twowo-couple-export';
+  version: 1;
+  exportedAt: string;
+  coupleId: string;
+  couple: Record<string, unknown>;
+  records: Record<string, Record<string, unknown>[]>;
+  photoData: Record<string, Record<string, unknown>>;
+  missingPhotos: string[];
+  externalPhotos: string[];
+}
+
+/** 서버에서 읽은 현재 공유 기록의 휴대용 사본. 계정·토큰·초대는 포함하지 않는다. */
+export async function buildCoupleExport(coupleId: string, uid: string): Promise<CoupleExport> {
+  async function checkMembership() {
+    const user = await getDocFromServer(doc(db, 'users', uid));
+    const pair = await getDocFromServer(doc(db, 'couples', coupleId));
+    if (user.data()?.coupleId !== coupleId || pair.data()?.status !== 'active' || !pair.data()?.memberIds?.includes(uid)) {
+      throw new Error('현재 연결된 커플의 기록만 내보낼 수 있습니다');
+    }
+    return pair.data()!;
+  }
+  const pair = await checkMembership();
+  const result: CoupleExport = {
+    format: 'twowo-couple-export', version: 1, exportedAt: new Date().toISOString(), coupleId,
+    couple: { memberIds: pair.memberIds, createdAt: pair.createdAt ?? null, anniversaryDate: pair.anniversaryDate ?? null },
+    records: {}, photoData: {}, missingPhotos: [], externalPhotos: [],
+  };
+  let chars = 0;
+  const photoRefs = new Set<string>();
+  const external = new Set<string>();
+  function accountFor(data: unknown) {
+    chars += JSON.stringify(data).length;
+    if (chars > MAX_CHARS) throw new Error('기록 용량이 커서 한 파일로 내보낼 수 없습니다');
+  }
+  for (const name of [...COLLECTIONS, 'messages']) {
+    const path = name === 'messages' ? `couples/${coupleId}/messages` : name;
+    const rows: Record<string, unknown>[] = [];
+    let cursor: QueryDocumentSnapshot | undefined;
+    for (;;) {
+      const filters: QueryConstraint[] = name === 'messages' ? [] : [where('coupleId', '==', coupleId)];
+      filters.push(orderBy(documentId()), limit(PAGE_SIZE));
+      if (cursor) filters.push(startAfter(cursor));
+      const page = await getDocsFromServer(query(collection(db, path), ...filters));
+      for (const snapshot of page.docs) {
+        if (rows.length >= MAX_RECORDS) throw new Error('기록이 많아 한 번에 내보낼 수 없습니다');
+        const data = { ...snapshot.data(), id: snapshot.id };
+        accountFor(data);
+        rows.push(data);
+        for (const field of ['originalUrl', 'imageUrl', 'photoUrl']) {
+          const value = snapshot.data()[field];
+          if (typeof value !== 'string') continue;
+          if (value.startsWith('fsphoto:')) photoRefs.add(value);
+          else if (/^https?:\/\//.test(value)) external.add(value);
+        }
+      }
+      if (page.size < PAGE_SIZE) break;
+      cursor = page.docs[page.docs.length - 1];
+    }
+    result.records[name] = rows;
+  }
+  for (const reference of photoRefs) {
+    const parts = reference.slice('fsphoto:'.length).split('/');
+    if (parts.length !== 2 || parts[0] !== coupleId || !parts[1]) {
+      result.missingPhotos.push(reference);
+      continue;
+    }
+    const photo = await getDocFromServer(doc(db, 'couples', coupleId, 'photoData', parts[1]));
+    if (!photo.exists() || typeof photo.data().data !== 'string') result.missingPhotos.push(reference);
+    else {
+      accountFor(photo.data());
+      result.photoData[reference] = photo.data();
+    }
+  }
+  result.externalPhotos = [...external];
+  if (JSON.stringify(result).length > MAX_CHARS) throw new Error('기록 용량이 커서 한 파일로 내보낼 수 없습니다');
+  await checkMembership(); // 내보내는 중 해제/탈퇴된 연결의 파일 생성을 중단한다.
+  return result;
+}
