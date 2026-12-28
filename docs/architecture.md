@@ -37,7 +37,7 @@ disconnectedBy?: string             // 끊은 사람. 이 사람만 조건부로
 // 끊긴 커플의 기록은 두 사람 모두 볼 수 없고, 스스로 지워지지 않는다
 
 coverPhoto?: { ref, thumb, by, at } | null // 오늘 탭 맨 위 사진. ref=photoData 참조, thumb=data URL(12만 자 이하), by=건 사람
-pinnedMessageId?: string | null     // 채팅 위에 고정한 메시지
+pinnedMessageId?: string | null     // 채팅 위에 고정한 메시지 하나 (chat BR-13). 두 사람 모두 바꾼다
 ```
 > 초대 코드는 `couples` 안에 두지 않고 별도 `invitations` 컬렉션으로 분리 (ADR-007).
 > 이유: Security Rules에서 멤버가 아닌 사용자에게 couples 컬렉션 list 권한을 줄 수 없기 때문.
@@ -165,14 +165,16 @@ enabled: boolean          // 문서가 없으면 켜진 것으로 본다 (ADR-03
 
 ### couples/{coupleId}/messages (서브컬렉션)
 ```
-id: string                // 자동 생성 문서 ID
+id: string                // 보내기 전에 앱이 정한다. 다시 보내도 같은 ID 라 둘이 되지 않는다 (ADR-043)
 senderId: string          // 작성자 userId
 text: string              // 메시지 본문 (1~1000자). 사진 메시지는 빈 문자열
 imageUrl?: string         // 사진 참조 'fsphoto:{coupleId}/{photoId}' (ADR-032)
+thumb?: string            // 대화에 그리는 작은 사진 data URL (13만 자 이하). 2026-12-29 앞의 사진에는 없다
+reactions?: { [uid]: string } // 사람마다 하나. 지금은 '❤️'만 쓴다. 거두면 자기 칸을 지운다
 createdAt: Timestamp
 ```
 > 서브컬렉션으로 coupleId를 부모에서 상속. 최신 50개는 onSnapshot, 그 앞은 50개씩 조회.
-> Security Rule: isMyCouple(coupleId) + senderId == 본인 uid.
+> Security Rule: 만들기는 isMyCouple(coupleId) + senderId == 본인 uid + reactions 없음. 고치기는 reactions 의 자기 칸만. 지우기는 계정을 지우는 사람이 자기 것만.
 
 ### couples/{coupleId}/readStates (서브컬렉션)
 ```
@@ -272,7 +274,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 탭 | 화면 | 주요 기능 |
 |----|------|----------|
 | 오늘 | 커버와 하루 | 함께한 일수, 상대의 한 줄, 오늘 할 것, 다가오는 일정, 작년 오늘 |
-| 채팅 | 실시간 채팅 | 커플 메시지, 이미지 전송, 읽음 |
+| 채팅 | 실시간 채팅 | 글과 사진, 하트, 고정한 말 한 줄, 읽음 |
 | 캘린더 | 월·주 달력 | 유형 칩, 날짜 칸의 사진, 어디 갈까 한 줄, 일정·사진 만들고 고치기 |
 | 우리 | 모아 보기 | 사진 묶음, 쌓는 기록, 매일 남기는 것, 설정 톱니 |
 
@@ -328,6 +330,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | users | 본인 + 같은 커플 상대방 | 본인. **create 시 coupleId==null 강제**. update 시 coupleId 변경은 `getAfter(couples).memberIds` 로 멤버십 증명 필수 (위조 차단) |
 | userTokens | 본인만 | 본인만 (파트너 접근 완전 차단) |
 | couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 사귄 날·커버 사진·고정 메시지 변경과 끊기를 각각 따로 허용. 되돌리기는 끊은 사람이, 두 사람 모두 아직 이 커플을 가리킬 때만(ADR-040) |
+| messages | 동일 커플 멤버 | 만들기는 본인 이름으로. 그 뒤로는 `reactions`의 자기 칸만. 고치기와 지우기는 막혀 있다 |
 | invitations | 차단되지 않은 인증 사용자(코드 비밀, list 금지) | 생성은 발급자. usedBy 업데이트는 유효한 현재 초대와 커플·가입자 합류를 함께 검증. 삭제는 발급자 또는 usedBy 본인 |
 | calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
 | photos | 내 coupleId 와 일치 | 내 coupleId 와 일치 |

@@ -1,6 +1,6 @@
 import { Camera } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { PhotoEdit } from '../../core/photos/attached';
 import { choosePhoto } from '../../core/photos/pick';
@@ -27,7 +27,6 @@ export function PhotoSlot({ value, onChange, disabled = false }: { value: PhotoD
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const choose = async () => {
-    Keyboard.dismiss(); // 그대로 두면 사진을 고르고 돌아올 때 자판이 다시 올라온다.
     const picked = await choosePhoto({ removable: value.source !== null });
     if (picked === null) return;
     haptic.select();

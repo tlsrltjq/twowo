@@ -5,7 +5,11 @@ export interface Message {
   senderId: string;
   text: string;
   imageUrl?: string;
+  /** 대화에 그리는 작은 사진. 2026-12-29 앞에 보낸 사진에는 없다. */
+  thumb?: string;
   createdAt: Date | null;
+  /** 하트를 남긴 사람 */
+  hearts: string[];
   /** 아직 서버가 받지 않은 내 메시지 */
   pending?: boolean;
 }
@@ -17,19 +21,4 @@ export interface ChatPage {
   hasMore: boolean;
   /** 서버와 맞춰 보지 못한 결과. 비어 있어도 대화가 없다는 뜻이 아니다. */
   fromCache: boolean;
-}
-
-export interface PendingImage {
-  coupleId: string;
-  tempId: string;
-  senderId: string;
-  localUri: string;
-  status: 'uploading' | 'failed';
-}
-
-export interface FailedText {
-  coupleId: string;
-  tempId: string;
-  senderId: string;
-  text: string;
 }

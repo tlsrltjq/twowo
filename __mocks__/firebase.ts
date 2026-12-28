@@ -36,7 +36,26 @@ const emitDoc = (path: string) => {
   queryListeners.forEach(tell => tell());
 };
 
-export const resetMockDb = () => { store.clear(); listeners.clear(); queryListeners.clear(); _autoId = 1; };
+/**
+ * 서버의 답을 기다리는 쓰기. 실제 SDK 처럼 이 기기에는 바로 보이고, 답이 올 때까지 끝나지 않으며, 서버가 넣는 시각은 비어 있다.
+ * setMockHolding(true) 뒤의 setDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
+ */
+const held = new Map<string, { ok: () => void; no: (e: Error) => void }>();
+let mockHolding = false;
+export const setMockHolding = (on: boolean) => { mockHolding = on; };
+export const answerMockWrites = (accepted: boolean) => {
+  const all = [...held];
+  held.clear();
+  for (const [path, { ok, no }] of all) {
+    if (accepted) { ok(); emitDoc(path); continue; }
+    no(new Error('permission-denied'));
+    setImmediate(() => { store.delete(path); emitDoc(path); }); // 거절을 먼저 알리고, 그다음에 목록에서 빠진다
+  }
+};
+const stamped = new WeakSet<object>();
+const unstamped = (data: Record<string, any>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v && typeof v === 'object' && stamped.has(v) ? null : v]));
+
+export const resetMockDb = () => { store.clear(); listeners.clear(); queryListeners.clear(); held.clear(); mockHolding = false; _autoId = 1; };
 export const seedMockDb  = (path: string, data: Record<string, any>) => { store.set(path, data); emitDoc(path); };
 export const getMockDb   = () => new Map(store);
 
@@ -73,7 +92,9 @@ export const setDoc = jest.fn(async (ref: DocRef, data: Record<string, any>, opt
   } else {
     store.set(ref.path, data);
   }
+  const answer = mockHolding ? new Promise<void>((ok, no) => { held.set(ref.path, { ok, no }); }) : undefined;
   emitDoc(ref.path);
+  await answer;
 });
 
 /** 실제 SDK 처럼 'a.b' 는 안쪽 칸만 바꾸고, deleteField() 는 그 칸을 지운다. */
@@ -129,7 +150,11 @@ const runQuery = (ref: QueryRef) => {
     if (path.slice(0, slash) !== ref.__collection) continue;
     const id = path.slice(slash + 1);
     if (!filters.every(f => !Array.isArray(f) || compare(f[1], f[0] === '__name__' ? id : data[f[0]], f[2]))) continue;
-    docs.push({ data: () => read(data), id, metadata: noMeta, __raw: { ...data, __name__: id }, ref: { path } });
+    const waits = held.has(path);
+    docs.push({
+      data: (options?: { serverTimestamps?: 'estimate' }) => read(waits && !options?.serverTimestamps ? unstamped(data) : data),
+      id, metadata: { ...noMeta, hasPendingWrites: waits }, __raw: { ...data, __name__: id }, ref: { path },
+    });
   }
   docs.sort((a, b) => {
     for (const { __orderBy: field, __dir: dir } of orders) {
@@ -167,7 +192,7 @@ export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
   return () => { listeners.get(ref.path)?.delete(cb); };
 });
 
-export const serverTimestamp = jest.fn(() => new Date());
+export const serverTimestamp = jest.fn(() => { const now = new Date(); stamped.add(now); return now; });
 const stamp = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms), valueOf: () => ms });
 export const Timestamp = { now: () => stamp(Date.now()), fromDate: (d: Date) => stamp(d.getTime()), fromMillis: stamp };
 

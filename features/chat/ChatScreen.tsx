@@ -1,387 +1,257 @@
-import * as ImagePicker from 'expo-image-picker';
-import { ImageIcon, RefreshCw, Send } from 'lucide-react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { ArrowDown, Camera } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Keyboard, KeyboardAvoidingView, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
-import { PhotoImage } from '../../core/photos/PhotoImage';
+import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
+import { useNote } from '../../components/useNote';
+import { useLive } from '../../core/firestore-hooks';
+import { useMembers } from '../../core/members';
+import { choosePhotos, PickedPhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { useOffline } from '../../core/utils/useOffline';
 import { useTodayKST } from '../../core/utils/useToday';
+import { Avatar } from '../../design-system/Avatar';
+import { Composer } from '../../design-system/Composer';
+import { haptic } from '../../design-system/haptics';
+import { IconButton } from '../../design-system/IconButton';
+import { LoadFailed } from '../../design-system/LoadFailed';
+import { OfflineStrip } from '../../design-system/OfflineStrip';
+import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, radius, space, typography } from '../../design-system/tokens';
-import { formatDateLabel, getDateKey } from './helpers';
-import { FailedText, Message, PendingImage, sendImageMessage, sendMessage } from './index';
+import { hairline, radius, shadow, size, space, typography } from '../../design-system/tokens';
+import { Message, pinMessage, subscribeMessage, subscribeReadUpTo, TEXT_MAX } from './index';
+import { MessageRow, OutgoingRow } from './MessageRow';
+import { MessageSheet } from './MessageSheet';
+import { PinnedLine } from './PinnedLine';
+import { buildRows, ChatRow } from './rows';
 import { useChatMessages } from './useChatMessages';
+import { Outgoing, useOutbox } from './useOutbox';
 
-function formatTime(date: Date | null): string {
-  if (!date) return '';
-  return date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
+/** 한 번에 고를 수 있는 사진 */
+const PHOTOS_AT_ONCE = 10;
+/** 이만큼 올려 보고 있으면 맨 아래에 있지 않은 것으로 본다 */
+const AWAY = 120;
+const LIT_MS = 1600;
 
-// ─── list items ───────────────────────────────────────────────────────────────
+type Item = { key: string; row: ChatRow } | { key: string; outgoing: Outgoing; first: boolean; last: boolean };
 
-type MsgItem  = { type: 'msg';     key: string; data: Message };
-type SepItem  = { type: 'sep';     key: string; label: string };
-type PendItem = { type: 'pending'; key: string; data: PendingImage };
-type FailItem = { type: 'failed';  key: string; data: FailedText };
-type ListItem = MsgItem | SepItem | PendItem | FailItem;
-
-function buildItems(messages: Message[]): (MsgItem | SepItem)[] {
-  const items: (MsgItem | SepItem)[] = [];
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i]!;
-    items.push({ type: 'msg', key: msg.id, data: msg });
-
-    // After the last message in a date group, add a separator above that group
-    const isLastInGroup =
-      i === messages.length - 1 ||
-      getDateKey(msg.createdAt) !== getDateKey(messages[i + 1]!.createdAt);
-
-    if (isLastInGroup && msg.createdAt) {
-      items.push({
-        type: 'sep',
-        key: `sep-${getDateKey(msg.createdAt)}`,
-        label: formatDateLabel(msg.createdAt),
-      });
-    }
-  }
-  return items;
-}
-
-// ─── component ────────────────────────────────────────────────────────────────
-
-export default function ChatScreen() {
+/** 두 사람의 대화. status 는 머리말의 오늘 한 줄로, 다른 기능의 값이라 탭 화면이 넘겨준다. */
+export default function ChatScreen({ status = null }: { status?: string | null }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const uid = useAuthStore(s => s.user?.uid ?? null);
+  const coupleId = useAuthStore(s => s.coupleId);
+  const { me, partner, couple, loading: membersLoading } = useMembers();
+  const offline = useOffline();
+  const today = useTodayKST();
 
-  const { user, coupleId } = useAuthStore();
-  const { partnerName } = usePartnerProfile();
-  const today = useTodayKST(); // 자정이 지나면 '오늘' 구분선을 다시 그린다
-  const { messages, status, older, loadOlder, retry } = useChatMessages(coupleId);
-  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
-  const [failedTexts, setFailedTexts] = useState<FailedText[]>([]);
-  const [inputText, setInputText]     = useState('');
-  const draft = useRef('');
+  const chat = useChatMessages(coupleId);
+  const { items: outgoing, sendText, sendPhotos, resend, drop } = useOutbox(coupleId, uid, chat.messages);
+  const readUpTo = useLive<Date | null>(coupleId && partner.uid ? `chat:${coupleId}:read:${partner.uid}` : null, (next, fail) => subscribeReadUpTo(coupleId!, partner.uid, next, fail)).data ?? null;
+  const pinnedId = couple?.pinnedMessageId ?? null;
+  const pinned = useLive<Message | null>(coupleId && pinnedId ? `chat:${coupleId}:pinned:${pinnedId}` : null, (next, fail) => subscribeMessage(coupleId!, pinnedId!, next, fail)).data ?? null;
 
-  const changeDraft = useCallback((text: string) => {
-    draft.current = text;
-    setInputText(text);
+  const rows = useMemo(() => buildRows(chat.messages, { me: uid ?? '', today, readUpTo, whole: !chat.hasMore }), [chat.messages, chat.hasMore, uid, today, readUpTo]);
+  const data = useMemo<Item[]>(() => [
+    // 같은 상태로 이어진 사진은 한 묶음이다(최신순이라 다음 칸이 더 앞의 것)
+    ...outgoing.map((o, i) => ({ key: o.id, outgoing: o, first: outgoing[i + 1]?.status !== o.status, last: outgoing[i - 1]?.status !== o.status })),
+    ...rows.map(row => ({ key: row.message.id, row })),
+  ], [outgoing, rows]);
+  const photos = useMemo<ViewerPhoto[]>(() => chat.messages.filter(m => m.imageUrl)
+    .map(m => ({ id: m.id, source: m.imageUrl!, thumb: m.thumb ?? null, by: m.senderId, at: m.createdAt })).reverse(), [chat.messages]);
+
+  const list = useRef<FlatList<Item>>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ message: Message; whole: boolean } | null>(null);
+  const [note, tell] = useNote();
+
+  // ── 맨 아래에 있지 않을 때 ──
+  const [away, setAway] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const up = e.nativeEvent.contentOffset.y > AWAY;
+    setAway(up);
+    if (!up) setFresh(false);
   }, []);
+  const toLatest = useCallback(() => { list.current?.scrollToOffset({ offset: 0, animated: true }); }, []);
+  const newest = chat.messages[0];
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!newest) return;
+    if (seen.current !== null && seen.current !== newest.id && newest.senderId !== uid && away) setFresh(true);
+    seen.current = newest.id;
+  }, [newest, uid, away]);
 
-  // 텍스트 전송. 오프라인이면 서버 응답이 오지 않으므로 기다리지 않는다.
-  const submitText = useCallback((text: string) => {
-    if (!coupleId || !user) return;
-    sendMessage(coupleId, user.uid, text).catch(() => {
-      const tempId = `failed-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      setFailedTexts(prev => [{ tempId, coupleId, senderId: user.uid, text }, ...prev]);
-    });
-  }, [coupleId, user]);
-
-  const handleSend = useCallback(() => {
-    const text = draft.current.trim();
-    if (!text) return;
-    changeDraft('');
-    submitText(text);
-  }, [changeDraft, submitText]);
-
-  const handleResend = useCallback((failed: FailedText) => {
-    setFailedTexts(prev => prev.filter(f => f.tempId !== failed.tempId));
-    submitText(failed.text);
-  }, [submitText]);
-
-  // 이미지 선택 + 업로드
-  const handlePickImage = useCallback(async () => {
-    if (!coupleId || !user) return;
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('권한 필요', '사진 접근 권한이 필요해요');
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: false,
-      quality: 1,
-    });
-    if (result.canceled || !result.assets[0]) return;
-
-    const localUri = result.assets[0].uri;
-    const tempId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-    const addPending = (status: PendingImage['status']) =>
-      setPendingImages(prev => {
-        const next = prev.filter(p => p.tempId !== tempId);
-        return status === 'uploading'
-          ? [{ tempId, coupleId, senderId: user.uid, localUri, status }, ...next]
-          : [...next, { tempId, coupleId, senderId: user.uid, localUri, status }];
-      });
-
-    addPending('uploading');
+  // ── 고정한 말로 가기 ──
+  const [going, setGoing] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const tries = useRef(0);
+  const jump = useCallback((index: number, animated: boolean) => { list.current?.scrollToIndex({ index, viewPosition: 0.5, animated }); }, []);
+  useEffect(() => {
+    const index = target === null ? -1 : data.findIndex(item => item.key === target);
+    if (index < 0) return;
+    setTarget(null);
+    setLit(target);
+    tries.current = 8;
+    jump(index, true);
+  }, [target, data, jump]);
+  // 아직 그려 보지 않은 자리는 높이를 몰라 바로 갈 수 없다. 어림잡아 옮긴 뒤 그려지면 다시 맞춘다.
+  const onFar = useCallback(({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+    list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+    if (tries.current-- > 0) setTimeout(() => jump(index, false), 60);
+  }, [jump]);
+  useEffect(() => {
+    if (lit === null) return;
+    const timer = setTimeout(() => setLit(null), LIT_MS);
+    return () => clearTimeout(timer);
+  }, [lit]);
+  const goToPinned = async (message: Message) => {
+    setGoing(true);
     try {
-      await sendImageMessage(coupleId, user.uid, localUri, tempId);
-      setPendingImages(prev => prev.filter(p => p.tempId !== tempId));
-    } catch {
-      addPending('failed');
-    }
-  }, [coupleId, user]);
-
-  // 실패 이미지 재시도
-  const handleRetry = useCallback(async (pending: PendingImage) => {
-    if (!coupleId || !user || pending.coupleId !== coupleId || pending.senderId !== user.uid) return;
-    setPendingImages(prev =>
-      prev.map(p => p.tempId === pending.tempId ? { ...p, status: 'uploading' } : p)
-    );
-    try {
-      await sendImageMessage(coupleId, user.uid, pending.localUri, pending.tempId);
-      setPendingImages(prev => prev.filter(p => p.tempId !== pending.tempId));
-    } catch {
-      setPendingImages(prev =>
-        prev.map(p => p.tempId === pending.tempId ? { ...p, status: 'failed' } : p)
-      );
-    }
-  }, [coupleId, user]);
-
-  // FlatList data: 실패·전송 중인 것이 앞(= inverted 라 맨 아래), 그 뒤로 메시지와 구분선
-  const isMyDraft = (p: { coupleId: string; senderId: string }) => p.coupleId === coupleId && p.senderId === user?.uid;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const messageItems = useMemo(() => buildItems(messages), [messages, today]);
-  const listData: ListItem[] = [
-    ...failedTexts.filter(isMyDraft).map<FailItem>(f => ({ type: 'failed', key: f.tempId, data: f })),
-    ...pendingImages.filter(isMyDraft).map<PendItem>(p => ({ type: 'pending', key: p.tempId, data: p })),
-    ...messageItems,
-  ];
-
-  const renderItem = ({ item }: { item: ListItem }) => {
-    if (item.type === 'sep') {
-      return (
-        <View style={styles.separator}>
-          <View style={styles.separatorLine} />
-          <Text style={styles.separatorLabel}>{item.label}</Text>
-          <View style={styles.separatorLine} />
-        </View>
-      );
-    }
-
-    if (item.type === 'failed') {
-      return (
-        <View style={[styles.bubbleRow, styles.bubbleRowRight]}>
-          <View style={[styles.bubble, styles.bubbleMine, styles.dimmed]}>
-            <Text style={[styles.bubbleText, styles.bubbleTextMine]}>{item.data.text}</Text>
-          </View>
-          <TouchableOpacity style={styles.resendBtn} onPress={() => handleResend(item.data)} accessibilityRole="button">
-            <Text style={styles.resendText}>보내지 못했어요 · 다시 보내기</Text>
-          </TouchableOpacity>
-        </View>
-      );
-    }
-
-    if (item.type === 'pending') {
-      const p = item.data;
-      const isMine = p.senderId === user?.uid;
-      return (
-        <View style={[styles.bubbleRow, isMine ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-          <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubblePartner, styles.imageBubble]}>
-            <Image source={{ uri: p.localUri }} style={styles.chatImage} resizeMode="cover" />
-            <View style={styles.imageOverlay}>
-              {p.status === 'uploading' ? (
-                <ActivityIndicator color={colors.text.inverse} size="small" />
-              ) : (
-                <TouchableOpacity onPress={() => handleRetry(p)} style={styles.retryBtn}>
-                  <RefreshCw size={20} color={colors.text.inverse} />
-                  <Text style={styles.retryText}>재시도</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    const msg = item.data;
-    const isMine = msg.senderId === user?.uid;
-    return (
-      <View style={[styles.bubbleRow, isMine ? styles.bubbleRowRight : styles.bubbleRowLeft]}>
-        {!isMine && <Text style={styles.senderName}>{partnerName}</Text>}
-        {msg.imageUrl ? (
-          <View testID="chat-image-bubble" style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubblePartner, styles.imageBubble]}>
-            <PhotoImage source={msg.imageUrl} style={styles.chatImage} placeholderStyle={styles.chatImagePlaceholder} />
-          </View>
-        ) : (
-          <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubblePartner, msg.pending && styles.dimmed]}>
-            <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextPartner]}>
-              {msg.text}
-            </Text>
-          </View>
-        )}
-        <Text style={styles.timestamp}>{formatTime(msg.createdAt)}</Text>
-      </View>
-    );
+      if (await chat.reach(message)) setTarget(message.id);
+      else setMenu({ message, whole: true });
+    } catch (error) {
+      console.error('[chat] 고정한 말', error);
+      tell('그 말까지 불러오지 못했어요');
+    } finally { setGoing(false); }
   };
 
+  // ── 말 하나에 하는 일 ──
+  const openMenu = useCallback((message: Message) => { Keyboard.dismiss(); setMenu({ message, whole: false }); }, []);
+  const failed = (what: string, text: string) => (error: unknown) => { console.error(`[chat] ${what}`, error); haptic.warning(); tell(text); };
+  const act = (work: (message: Message) => void) => () => { const message = menu?.message; setMenu(null); if (message) work(message); };
+  const heart = act(message => {
+    haptic.light();
+    chat.toggleHeart(message, uid!).catch(failed('하트', '하트를 저장하지 못했어요'));
+  });
+  const copy = act(message => { void Clipboard.setStringAsync(message.text).then(() => tell('복사했어요')); });
+  const pin = act(message => { pinMessage(coupleId!, message.id === pinnedId ? null : message.id).catch(failed('고정', '고정을 바꾸지 못했어요')); });
+
+  // ── 보내기 ──
+  const say = useCallback((text: string) => { sendText(text); toLatest(); }, [sendText, toLatest]);
+  const showPhotos = useCallback((picked: PickedPhoto[]) => { if (picked.length > 0) { sendPhotos(picked); toLatest(); } }, [sendPhotos, toLatest]);
+
+  const renderItem = useCallback(({ item }: { item: Item }) => ('row' in item
+    ? <MessageRow row={item.row} name={partner.name} offline={offline} lit={item.key === lit} onMenu={openMenu} onPhoto={setViewing} />
+    : <OutgoingRow item={item.outgoing} first={item.first} last={item.last} onResend={resend} onDrop={drop} />
+  ), [partner.name, offline, lit, openMenu, resend, drop]);
 
   return (
-    <SafeAreaView testID="screen-chat" style={styles.safeArea} edges={['top']}>
+    <SafeAreaView testID="screen-chat" style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>{partnerName || '채팅'}</Text>
-      </View>
-
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
-        {listData.length === 0 ? (
-          <View style={styles.empty}>
-            {status === 'loading' && <View testID="chat-loading"><Spinner /></View>}
-            {status === 'ready' && <Text testID="chat-empty" style={styles.emptyText}>아직 주고받은 메시지가 없어요</Text>}
-            {status === 'offline' && <Text style={styles.emptyText}>인터넷에 연결되면 대화를 불러올게요</Text>}
-            {status === 'error' && (
-              <>
-                <Text style={styles.emptyText}>대화를 불러오지 못했어요</Text>
-                <TouchableOpacity style={styles.resendBtn} onPress={retry} accessibilityRole="button">
-                  <Text style={styles.resendText}>다시 시도</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        ) : (
-          <FlatList
-            testID="chat-list"
-            data={listData}
-            onEndReached={loadOlder}
-            onEndReachedThreshold={0.5}
-            ListFooterComponent={older === 'idle' ? null : (
-              <View style={styles.older}>
-                {older === 'loading' ? <Spinner /> : (
-                  <TouchableOpacity style={styles.resendBtn} onPress={loadOlder} accessibilityRole="button">
-                    <Text style={styles.resendText}>이전 대화 다시 불러오기</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-            keyExtractor={item => item.key}
-            renderItem={renderItem}
-            inverted
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        )}
-
-        <View style={styles.inputBar}>
-          <TouchableOpacity style={styles.imageBtn} onPress={handlePickImage} accessibilityRole="button" accessibilityLabel="사진 보내기">
-            <ImageIcon size={22} color={colors.text.muted} />
-          </TouchableOpacity>
-          <TextInput
-            testID="input-chat"
-            style={styles.input}
-            value={inputText}
-            onChangeText={changeDraft}
-            placeholder="메시지"
-            placeholderTextColor={colors.text.muted}
-            multiline
-            maxLength={1000}
-          />
-          <TouchableOpacity
-            testID="btn-chat-send"
-            style={[styles.sendBtn, !inputText.trim() && styles.sendBtnDisabled]}
-            onPress={handleSend}
-            disabled={!inputText.trim()}
-            accessibilityRole="button"
-            accessibilityLabel="보내기"
-          >
-            <Send size={20} color={inputText.trim() ? colors.text.inverse : colors.text.muted} />
-          </TouchableOpacity>
+        {membersLoading ? <Skeleton width={size.avatar.md} height={size.avatar.md} style={styles.round} /> : <Avatar person={partner} />}
+        <View style={styles.fill}>
+          {membersLoading ? <Skeleton width="30%" /> : <Text style={styles.name} numberOfLines={1} accessibilityRole="header">{partner.name}</Text>}
+          {status !== null && <Text style={styles.status} numberOfLines={1} testID="chat-status">{status}</Text>}
         </View>
+      </View>
+      <OfflineStrip />
+      {pinned && <PinnedLine message={pinned} busy={going} onPress={() => { void goToPinned(pinned); }} onMenu={() => openMenu(pinned)} />}
+
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.fill}>
+          {data.length > 0 ? (
+            <FlatList
+              ref={list} testID="chat-list" data={data} renderItem={renderItem} inverted
+              contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+              onScroll={onScroll} scrollEventThrottle={32} onScrollToIndexFailed={onFar}
+              // 올려 보는 동안 새 말이 와도 보던 자리를 지킨다. 맨 아래에 있었으면 새 말로 내려간다.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: AWAY }}
+              onEndReached={chat.loadOlder} onEndReachedThreshold={0.5}
+              ListFooterComponent={chat.older === 'loading' ? <View style={styles.older}><Spinner /></View>
+                : chat.older === 'failed' ? <LoadFailed message="이전 대화를 불러오지 못했어요" onRetry={chat.loadOlder} testID="older-failed" /> : null}
+            />
+          ) : chat.status === 'loading' ? <Waiting styles={styles} /> : (
+            <View style={styles.center}>
+              {chat.status === 'ready' && (
+                <>
+                  <Avatar person={partner} size="lg" />
+                  <Text style={styles.empty} testID="chat-empty">{partner.name}에게 첫 마디를 건네 볼까요</Text>
+                </>
+              )}
+              {chat.status === 'offline' && <Text style={styles.empty} testID="chat-offline">인터넷에 연결되면 대화를 불러올게요</Text>}
+              {chat.status === 'error' && <LoadFailed message="대화를 불러오지 못했어요" onRetry={chat.retry} testID="chat-failed" />}
+            </View>
+          )}
+
+          {away && (
+            <Pressable testID="btn-latest" onPress={toLatest} accessibilityRole="button" accessibilityLabel={fresh ? '새 메시지 보기' : '맨 아래로'} style={[styles.latest, fresh ? styles.latestNew : styles.latestQuiet]}>
+              {fresh && <Text style={styles.latestText}>새 메시지</Text>}
+              <ArrowDown size={size.icon.sm} color={fresh ? colors.text.inverse : colors.text.primary} strokeWidth={2} />
+            </Pressable>
+          )}
+          {note !== null && <View style={styles.note} pointerEvents="none"><Text style={styles.noteText} testID="chat-note">{note}</Text></View>}
+        </View>
+        <Say onText={say} onPhotos={showPhotos} />
       </KeyboardAvoidingView>
+
+      <MessageSheet
+        message={menu?.message ?? null} whole={menu?.whole ?? false} from={menu?.message.senderId === uid ? me.name : partner.name} today={today}
+        hearted={uid !== null && (menu?.message.hearts.includes(uid) ?? false)} pinned={menu !== null && menu.message.id === pinnedId}
+        onClose={() => setMenu(null)} onHeart={heart} onCopy={copy} onPin={pin}
+      />
+      <PhotoViewer photos={photos} startId={viewing} onClose={() => setViewing(null)} total={chat.hasMore ? null : photos.length} />
     </SafeAreaView>
   );
 }
 
+/** 아래에 고정한 입력. 적는 동안 대화 목록까지 다시 그리지 않게 따로 둔다. */
+function Say({ onText, onPhotos }: { onText: (text: string) => void; onPhotos: (picked: PickedPhoto[]) => void }) {
+  const [text, setText] = useState('');
+  // 다시 그려지기 전에 두 번 눌러도 한 번만 보낸다
+  const draft = useRef('');
+  const change = (next: string) => { draft.current = next; setText(next); };
+  const send = () => {
+    const said = draft.current.trim();
+    if (said === '') return;
+    change('');
+    onText(said);
+  };
+  const pick = async () => { onPhotos(await choosePhotos(PHOTOS_AT_ONCE)); };
+  return (
+    <Composer
+      testID="chat" value={text} onChange={change} onSubmit={send} placeholder="메시지" submitLabel="보내기" maxLength={TEXT_MAX} overTabs
+      left={<IconButton icon={Camera} label="사진 보내기" onPress={() => { void pick(); }} testID="btn-chat-photo" />}
+    />
+  );
+}
+
+const GHOSTS: [width: `${number}%`, mine: boolean][] = [['52%', false], ['36%', false], ['44%', true], ['60%', false], ['30%', true]];
+
+/** 첫 대화가 오기 전: 말풍선 모양의 회색 자리 */
+function Waiting({ styles }: { styles: ReturnType<typeof makeStyles> }) {
+  return (
+    <View style={styles.waiting} testID="chat-loading">
+      {GHOSTS.map(([width, mine], i) => <Skeleton key={i} width={width} height={size.thumb} style={mine ? styles.ghostMine : styles.ghost} />)}
+    </View>
+  );
+}
+
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  safeArea:          { flex: 1, backgroundColor: colors.bg.base },
-  flex:              { flex: 1 },
-
-  header:            {
-    paddingHorizontal: space[5],
-    paddingVertical: space[4],
-    borderBottomWidth: hairline,
-    borderBottomColor: colors.border.strong,
-  },
-  headerTitle:       { ...typography.title2, color: colors.text.primary },
-
-  listContent:       { padding: space[4], gap: space[3], paddingBottom: space[2] },
-
-  separator:         { flexDirection: 'row', alignItems: 'center', gap: space[3], marginVertical: space[2] },
-  separatorLine:     { flex: 1, height: hairline, backgroundColor: colors.border.subtle },
-  separatorLabel:    { ...typography.tiny, color: colors.text.muted },
-
-  bubbleRow:         { gap: 4 },
-  bubbleRowRight:    { alignItems: 'flex-end' },
-  bubbleRowLeft:     { alignItems: 'flex-start' },
-  senderName:        { ...typography.tiny, color: colors.text.muted, marginLeft: space[2] },
-
-  bubble:            { maxWidth: '75%', borderRadius: radius.lg, paddingHorizontal: space[4], paddingVertical: space[3] },
-  bubbleMine:        { backgroundColor: colors.text.primary, borderBottomRightRadius: radius.sm },
-  bubblePartner:     { backgroundColor: colors.bg.surface, borderBottomLeftRadius: radius.sm, borderWidth: hairline * 2, borderColor: colors.border.subtle },
-  bubbleText:        { ...typography.body, lineHeight: 22 },
-  bubbleTextMine:    { color: colors.text.inverse },
-  bubbleTextPartner: { color: colors.text.primary },
-  timestamp:         { ...typography.tiny, color: colors.text.muted, marginHorizontal: space[2] },
-
-  // bubble 의 paddingHorizontal/Vertical 을 직접 0 으로 덮는다 (padding 만 쓰면 더 구체적인 속성이 이긴다)
-  imageBubble:       { paddingHorizontal: 0, paddingVertical: 0, overflow: 'hidden' },
-  chatImage:         { width: 200, height: 200 },
-  chatImagePlaceholder: { backgroundColor: colors.bg.subtle },
-  imageOverlay:      { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  retryBtn:          { alignItems: 'center', gap: space[1] },
-  retryText:         { ...typography.tiny, color: colors.text.inverse },
-
-  dimmed:            { opacity: 0.5 },
-  resendBtn:         { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[2] },
-  resendText:        { ...typography.caption, color: colors.accent.ink },
-  older:             { alignItems: 'center', paddingVertical: space[2] },
-
-  empty:             { flex: 1, justifyContent: 'flex-end', padding: space[5] },
-  emptyText:         { ...typography.caption, color: colors.text.muted },
-
-  inputBar:          {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: space[4],
-    paddingVertical: space[3],
-    borderTopWidth: hairline,
-    borderTopColor: colors.border.strong,
-    backgroundColor: colors.bg.base,
-    gap: space[2],
-  },
-  imageBtn:          { padding: space[2], alignSelf: 'flex-end', marginBottom: 2 },
-  input:             {
-    flex: 1,
-    ...typography.body,
-    color: colors.text.primary,
-    backgroundColor: colors.bg.surface,
-    borderWidth: hairline * 2,
-    borderColor: colors.border.strong,
-    borderRadius: radius.lg,
-    paddingHorizontal: space[4],
-    paddingVertical: space[3],
-    maxHeight: 120,
-  },
-  sendBtn:           { width: 44, height: 44, borderRadius: radius.pill, backgroundColor: colors.text.primary, alignItems: 'center', justifyContent: 'center' },
-  sendBtnDisabled:   { backgroundColor: colors.bg.subtle },
+  screen:      { flex: 1, backgroundColor: colors.bg.base },
+  fill:        { flex: 1 },
+  header:      { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: size.row, paddingHorizontal: space[5], paddingBottom: space[2], borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
+  round:       { borderRadius: radius.pill },
+  name:        { ...typography.title3, color: colors.text.primary },
+  status:      { ...typography.caption, color: colors.text.muted },
+  list:        { paddingHorizontal: space[4], paddingVertical: space[2] },
+  older:       { alignItems: 'center', paddingVertical: space[3] },
+  center:      { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[3], paddingHorizontal: space[5] },
+  empty:       { ...typography.body, color: colors.text.secondary, textAlign: 'center' },
+  waiting:     { flex: 1, justifyContent: 'flex-end', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[4] },
+  ghost:       { borderRadius: radius.xl },
+  ghostMine:   { borderRadius: radius.xl, alignSelf: 'flex-end' },
+  latest:      { position: 'absolute', bottom: space[3], alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[1], minWidth: size.touch, height: size.touch, borderRadius: radius.pill, ...shadow.md },
+  latestNew:   { backgroundColor: colors.accent.primary, paddingHorizontal: space[4] },
+  latestQuiet: { backgroundColor: colors.bg.surface, borderWidth: hairline, borderColor: colors.border.strong },
+  latestText:  { ...typography.caption, color: colors.text.inverse },
+  // 내 말풍선과 헷갈리지 않게 위쪽에 밝은 색으로 둔다
+  note:        { position: 'absolute', top: space[3], alignSelf: 'center', backgroundColor: colors.bg.surface, borderRadius: radius.pill, borderWidth: hairline, borderColor: colors.border.strong, paddingHorizontal: space[4], paddingVertical: space[2], ...shadow.md },
+  noteText:    { ...typography.caption, color: colors.text.primary },
 });

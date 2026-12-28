@@ -109,7 +109,7 @@ function seedCouple() {
   const cover = photo(B.uid, at(-30, '12:00'));
   put(`couples/${COUPLE}`, {
     id: COUPLE, memberIds: [A.uid, B.uid], createdAt: at(-420, '20:00'), anniversaryDate: allDay(-412), status: 'active',
-    coverPhoto: { ref: cover.ref, thumb: cover.thumb, by: B.uid, at: at(-30, '12:00') },
+    coverPhoto: { ref: cover.ref, thumb: cover.thumb, by: B.uid, at: at(-30, '12:00') }, pinnedMessageId: `seed-${String(PINNED).padStart(4, '0')}`,
   });
   for (const featureId of ['couple-bingo', 'date-decision', 'night-message', 'compliment-jar', 'daily-food',
     'first-moments', 'gift-wishlist', 'daily-gratitude', 'our-playlist']) {
@@ -157,6 +157,9 @@ function seedEvents() {
   });
 }
 
+/** 고정한 말. 첫 화면(최신 50개)보다 앞에 두어, 눌렀을 때 거기까지 이어 읽는 것을 볼 수 있다. */
+const PINNED = 40;
+
 function seedChat() {
   const lines = ['오늘 뭐 먹을까?', '칼국수 어때', '좋아 거기 만두도 있지', '여섯 시쯤 끝날 것 같아', '천천히 와 기다릴게',
     '사진 봤어?', '너무 잘 나왔다', '주말에 비 온대', '그럼 전시 보러 갈까', '예매해 둘게', 'ㅋㅋㅋㅋ', '집에 잘 들어갔어?',
@@ -164,16 +167,20 @@ function seedChat() {
   const total = 130; // 한 쪽(50개)을 넘겨 이전 대화를 이어서 읽게 한다
   for (let i = 0; i < total; i++) {
     const day = -Math.floor((total - 1 - i) / 13);
-    const minute = (i % 13) * 7;
+    const minute = (i % 13) * 3;
     const time = `${String(9 + Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
     const createdAt = day === 0 ? Timestamp.fromMillis(Date.now() - (total - i) * 90_000) : at(day, time);
     const senderId = Math.floor(i / 2) % 2 ? B.uid : A.uid;
-    const image = i % 41 === 20 ? photo(senderId, createdAt).ref : null;
+    const image = [20, 61, 102, 123].includes(i) ? photo(senderId, createdAt) : null;
     put(`couples/${COUPLE}/messages/seed-${String(i).padStart(4, '0')}`, {
-      senderId, text: image ? '' : pick(lines, i), createdAt, ...(image ? { imageUrl: image } : {}),
+      senderId, text: image ? '' : i === PINNED ? '토요일 두 시, 미술관 정문 앞에서 봐. 비 오면 안쪽 카페로' : pick(lines, i), createdAt,
+      // 맨 앞의 사진은 예전 앱이 보낸 것처럼 작은 사진 없이 둔다
+      ...(image ? { imageUrl: image.ref, ...(i > 20 ? { thumb: image.thumb } : {}) } : {}),
+      ...(i === 118 || i === 123 ? { reactions: { [senderId === A.uid ? B.uid : A.uid]: '❤️' } } : {}),
     });
   }
   put(`couples/${COUPLE}/readStates/${A.uid}`, { chatReadAt: Timestamp.fromMillis(Date.now() - 4 * 90_000) });
+  put(`couples/${COUPLE}/readStates/${B.uid}`, { chatReadAt: Timestamp.now() });
 }
 
 function seedDaily() {

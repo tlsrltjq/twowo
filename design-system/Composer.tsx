@@ -22,22 +22,27 @@ interface ComposerProps {
   onCancel?: (() => void) | undefined;
   /** 입력 위에 두는 칩 같은 것 */
   above?: ReactNode;
+  /** 입력 왼쪽에 두는 버튼(채팅의 카메라) */
+  left?: ReactNode;
+  /** 탭 바 위에 놓인 화면. 홈 막대 자리는 탭 바가 이미 비워 두었다. */
+  overTabs?: boolean;
   autoFocus?: boolean;
   testID?: string;
 }
 
 /** 화면 아래에 고정하는 한 줄 입력. 화면은 이 위를 KeyboardAvoidingView 로 감싼다. */
-export function Composer({ value, onChange, onSubmit, placeholder, maxLength, submitLabel, busy = false, failed, onCancel, above, autoFocus = false, testID = 'composer' }: ComposerProps) {
+export function Composer({ value, onChange, onSubmit, placeholder, maxLength, submitLabel, busy = false, failed, onCancel, above, left, overTabs = false, autoFocus = false, testID = 'composer' }: ComposerProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const bottom = useBottomInset(space[3]);
+  const inset = useBottomInset(space[3]);
   const ready = value.trim().length > 0 && !busy;
 
   return (
-    <View style={[styles.wrap, { paddingBottom: bottom }]}>
+    <View style={[styles.wrap, { paddingBottom: overTabs ? space[2] : inset }, left !== undefined && styles.withLeft]}>
       {above}
       {failed ? <Text style={styles.failed} accessibilityLiveRegion="polite" testID={`${testID}-failed`}>{failed}</Text> : null}
       <View style={styles.row}>
+        {left}
         {onCancel && (
           <Pressable onPress={onCancel} disabled={busy} accessibilityRole="button" style={styles.cancel} testID={`${testID}-cancel`}>
             <Text style={styles.cancelText}>그만두기</Text>
@@ -72,6 +77,7 @@ export function Composer({ value, onChange, onSubmit, placeholder, maxLength, su
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   wrap:       { borderTopWidth: hairline, borderTopColor: colors.border.subtle, backgroundColor: colors.bg.base, paddingTop: space[2], paddingHorizontal: space[4], gap: space[2] },
+  withLeft:   { paddingLeft: space[1] },
   row:        { flexDirection: 'row', alignItems: 'flex-end', gap: space[1] },
   input:      { ...typography.body, lineHeight: undefined, flex: 1, minHeight: size.touch, maxHeight: size.touch * 2.5, color: colors.text.primary, backgroundColor: colors.bg.subtle, borderRadius: radius.xl, paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] },
   sendArea:   { width: size.touch, height: size.touch, alignItems: 'flex-end', justifyContent: 'center' },

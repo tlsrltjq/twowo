@@ -162,6 +162,16 @@ service cloud.firestore {
         && (data.get('photoUrl', null) == null || (data.photoUrl is string && data.photoUrl.split('/')[0] == 'fsphoto:' + data.coupleId));
     }
 
+    // 채팅의 반응: { 남긴 사람: '하트 글자' }
+    function changesOnlyMyReaction() {
+      let before = resource.data.get('reactions', {});
+      let after = request.resource.data.get('reactions', {});
+      let me = request.auth.uid;
+      return after is map
+        && after.diff(before).affectedKeys().hasOnly([me])
+        && (!(me in after) || (after[me] is string && after[me].size() <= 8));
+    }
+
     // 앱의 사전 검사와 별개로 서버가 유효한 현재 초대의 원자적 사용을 증명한다.
     function hasValidJoinInvite(coupleId) {
       let ownerId = resource.data.memberIds[0];
@@ -337,8 +347,13 @@ service cloud.firestore {
                       && (
                         request.resource.data.text.size() > 0
                         || ('imageUrl' in request.resource.data && request.resource.data.imageUrl is string)
-                      );
-        allow update: if false;
+                      )
+                      && shortText(request.resource.data, 'thumb', 130000)
+                      && !('reactions' in request.resource.data);
+        // 말과 사진은 고칠 수 없다. 반응만, 그것도 자기 것만 남기고 거둔다.
+        allow update: if isMyCouple(coupleId)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+                      && changesOnlyMyReaction();
         allow delete: if false;
         allow list, delete: if isLeavingAuthor(resource.data.senderId);
       }

@@ -1,7 +1,7 @@
-import { appendOlder, ChatHistory, mergeLive } from '../history';
+import { appendOlder, ChatHistory, mergeLive, withHeart } from '../history';
 import type { ChatPage, Message } from '../types';
 
-const msg = (n: number): Message => ({ id: `m${n}`, senderId: 'u2', text: `${n}`, createdAt: new Date(n * 1000) });
+const msg = (n: number): Message => ({ id: `m${n}`, senderId: 'u2', text: `${n}`, createdAt: new Date(n * 1000), hearts: [] });
 /** newest 부터 count 개 (최신순) */
 const page = (newest: number, count: number, hasMore: boolean): ChatPage => {
   const messages = Array.from({ length: count }, (_, i) => msg(newest - i));
@@ -52,4 +52,14 @@ describe('[BR-5] 대화 목록 합치기', () => {
     expect(h.hasMore).toBe(false);
     expect(h.cursor).toEqual({ id: 'm1' });
   });
+});
+
+it('[BR-12] 하트는 고른 말에만, 사람마다 하나씩 남기고 거둔다', () => {
+  let h: ChatHistory = mergeLive(null, page(3, 3, false));
+  const hearts = () => h.messages.map(m => m.hearts);
+  h = withHeart(withHeart(h, 'm2', 'u1', true), 'm2', 'u1', true);
+  h = withHeart(h, 'm2', 'u2', true);
+  expect(hearts()).toEqual([[], ['u1', 'u2'], []]);
+  h = withHeart(h, 'm2', 'u1', false);
+  expect(hearts()).toEqual([[], ['u2'], []]);
 });

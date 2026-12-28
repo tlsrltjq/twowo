@@ -25,6 +25,12 @@ describe('sendMessage', () => {
     expect(docs[0]![1].text).toBe('앞뒤 공백');
   });
 
+  it('[BR-9] 같은 ID 로 다시 보내면 둘이 되지 않는다', async () => {
+    await sendMessage('c1', 'u1', '한 번만', 'm1');
+    await sendMessage('c1', 'u1', '한 번만', 'm1');
+    expect([...getMockDb().keys()]).toEqual(['couples/c1/messages/m1']);
+  });
+
   it('senderId 필드 정확히 저장', async () => {
     await sendMessage('c1', 'uid-alice', '안녕');
     const db = getMockDb();

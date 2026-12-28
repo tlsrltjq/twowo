@@ -15,6 +15,7 @@ import { formatClock, toKSTTime, toKSTYMD } from '../core/utils/date';
 import { haptic } from '../design-system/haptics';
 import { IconButton, LucideIcon } from '../design-system/IconButton';
 import { black, radius, scrim, size, space, typography, white } from '../design-system/tokens';
+import { useNote } from './useNote';
 
 export interface ViewerPhoto {
   id: string;
@@ -41,8 +42,8 @@ interface PhotoViewerProps {
   onMakeCover?: (photo: ViewerPhoto) => Promise<void>;
   /** 화면마다 더하는 동작(다시 찍기, 하트) */
   actions?: (photo: ViewerPhoto) => ViewerAction[];
-  /** 나눠 읽는 목록: 전체 장수와, 읽어 둔 끝에 가까워졌을 때 더 읽기 */
-  total?: number;
+  /** 나눠 읽는 목록: 전체 장수와, 읽어 둔 끝에 가까워졌을 때 더 읽기. 전체를 알 수 없으면 null 이고 순서를 숨긴다. */
+  total?: number | null;
   onNearEnd?: () => void;
 }
 
@@ -80,18 +81,13 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
   const [chrome, setChrome] = useState(true);
   const [zoomed, setZoomed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useNote();
   const drag = useSharedValue(0);
   const at = Math.min(index, photos.length - 1);
   const photo = photos[at];
 
   // 마지막 한 장을 지웠거나 상대가 지워 볼 사진이 없으면 닫는다.
   useEffect(() => { if (photos.length === 0) onClose(); }, [photos.length, onClose]);
-  useEffect(() => {
-    if (note === null) return;
-    const timer = setTimeout(() => setNote(null), 2500);
-    return () => clearTimeout(timer);
-  }, [note]);
 
   const { uri } = usePhoto(photo?.source);
   const run = async (key: string, work: () => Promise<string | null>, failedText: string, done: () => void = haptic.success) => {
@@ -147,7 +143,7 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
         <>
           <View style={[styles.top, { paddingTop: insets.top }]} pointerEvents="box-none">
             <IconButton icon={X} label="닫기" onPress={onClose} color={white} size="lg" testID="btn-viewer-close" />
-            {photos.length > 1 && <Text style={styles.count} testID="viewer-count">{at + 1} / {Math.max(total, photos.length)}</Text>}
+            {photos.length > 1 && total !== null && <Text style={styles.count} testID="viewer-count">{at + 1} / {Math.max(total, photos.length)}</Text>}
             <View style={styles.side} />
           </View>
           <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, space[4]) }]}>

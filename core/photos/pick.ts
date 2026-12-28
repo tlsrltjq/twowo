@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { ActionSheetIOS, Alert, Linking, Platform } from 'react-native';
+import { ActionSheetIOS, Alert, Keyboard, Linking, Platform } from 'react-native';
 
 import { eulReul } from '../utils/josa';
 
@@ -36,7 +36,19 @@ export async function takePhoto({ square = false }: { square?: boolean } = {}): 
 type Source = 'album' | 'camera' | 'remove';
 const LABEL: Record<Source, string> = { album: '앨범에서 고르기', camera: '사진 찍기', remove: '사진 빼기' };
 
-function chooseSource(sources: Source[]): Promise<Source | null> {
+/** 자판을 내리고 이어 간다. 떠 있는 채로 시스템 창을 열면 그 창이 닫힐 때 자판이 다시 올라온다. */
+function hideKeyboard(): Promise<void> {
+  if (!Keyboard.isVisible()) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { hidden.remove(); clearTimeout(timer); resolve(); };
+    const hidden = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', done);
+    const timer = setTimeout(done, 500);
+    Keyboard.dismiss();
+  });
+}
+
+async function chooseSource(sources: Source[]): Promise<Source | null> {
+  await hideKeyboard();
   return new Promise(resolve => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions({

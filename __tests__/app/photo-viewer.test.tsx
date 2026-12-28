@@ -35,8 +35,11 @@ it('[BR-PV1] 고른 사진부터 보여 주고, 넘기면 순서와 올린 사�
   expect(screen.getByTestId('viewer-meta')).toHaveTextContent('민서 · 12월 28일 저녁 7:05');
 });
 
-it('[BR-PV1] 한 장이면 순서를 숨기고, 나눠 읽는 목록은 전체 장수를 보여 준다', async () => {
+it('[BR-PV1] 한 장이거나 전체 장수를 모르면 순서를 숨기고, 나눠 읽는 목록은 전체 장수를 보여 준다', async () => {
   await show({ photos: PHOTOS.slice(0, 1) });
+  expect(screen.queryByTestId('viewer-count')).toBeNull();
+  await screen.rerender(<></>);
+  await show({ total: null });
   expect(screen.queryByTestId('viewer-count')).toBeNull();
   await screen.rerender(<></>);
   await show({ total: 40 });

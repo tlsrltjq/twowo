@@ -74,6 +74,10 @@ export const settle = () => act(async () => { await new Promise(done => { setImm
 /** 앱을 다시 앞으로 가져온다 */
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
 export const setOnline = (online: boolean) => act(async () => { fake.setMockOffline(!online); mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
+/** 뒤의 저장을 서버가 답하지 않는 상태로 둔다. 이 기기에는 바로 보인다. */
+export const holdWrites = (on = true) => { fake.setMockHolding(on); };
+/** 기다리던 저장을 서버가 받아들이거나 거절한다 */
+export const answerWrites = async (accepted: boolean) => { await act(async () => { fake.answerMockWrites(accepted); }); await settle(); };
 /** 화면에 뜬 확인 창의 버튼을 누른다 */
 export const answerAlert = (alert: jest.SpyInstance, label: string) => act(async () => {
   const buttons = alert.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[];

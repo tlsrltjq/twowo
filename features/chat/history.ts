@@ -1,4 +1,4 @@
-import type { ChatPage } from './types';
+import type { ChatPage, Message } from './types';
 
 export type ChatHistory = Pick<ChatPage, 'messages' | 'cursor' | 'hasMore'>;
 
@@ -24,4 +24,10 @@ export function appendOlder(prev: ChatHistory, page: ChatPage): ChatHistory {
     cursor: page.cursor ?? prev.cursor,
     hasMore: page.hasMore,
   };
+}
+
+/** 하트만 바꾼다. 실시간 창(최신 50개) 밖의 말은 서버가 알려 주지 않으므로 여기서 바꾼다. */
+export function withHeart(prev: ChatHistory, id: string, uid: string, on: boolean): ChatHistory {
+  const hearts = (m: Message) => [...m.hearts.filter(u => u !== uid), ...(on ? [uid] : [])];
+  return { ...prev, messages: prev.messages.map(m => (m.id === id ? { ...m, hearts: hearts(m) } : m)) };
 }

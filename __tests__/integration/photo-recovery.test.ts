@@ -27,8 +27,8 @@ describe('사진 재시도·동시 작업', () => {
     await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'calendarEvents/e'), { title: 'event' }, { merge: true }));
   });
   it('같은 전송 ID로 재시도해도 메시지와 사진은 하나만 남는다', async () => {
-    await sendImageMessage('pair', 'a', 'file:///test.jpg', 'retry-1');
-    await sendImageMessage('pair', 'a', 'file:///test.jpg', 'retry-1');
+    await sendImageMessage('pair', 'a', { uri: 'file:///test.jpg' }, 'retry-1');
+    await sendImageMessage('pair', 'a', { uri: 'file:///test.jpg' }, 'retry-1');
     expect(await photoCount()).toBe(1);
     expect((await getDocs(collection(currentDb, 'couples/pair/messages'))).size).toBe(1);
   });
@@ -132,7 +132,7 @@ describe('[regression] interrupted photo writes', () => {
         await setDoc(doc(ctx.firestore(), 'couples/pair'), { status: 'active', memberIds: ['a', 'b'] });
       });
       currentDb = isolated.authenticatedContext('a').firestore() as unknown as Firestore;
-      await expect(sendImageMessage('pair', 'a', 'file:///test.jpg')).rejects.toThrow();
+      await expect(sendImageMessage('pair', 'a', { uri: 'file:///test.jpg' })).rejects.toThrow();
       await isolated.withSecurityRulesDisabled(async ctx => expect((await getDocs(collection(ctx.firestore(), 'couples/pair/photoData'))).size).toBe(0));
     } finally { await isolated.clearFirestore(); await isolated.cleanup(); }
   });
