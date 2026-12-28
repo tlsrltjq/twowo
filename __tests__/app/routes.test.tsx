@@ -1,15 +1,16 @@
 import '../../test-utils/mocks';
 
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { hideAsync } from 'expo-splash-screen';
 import { readdirSync } from 'fs';
 import { join } from 'path';
 
 import RootLayout from '../../app/_layout';
 import AuthLayout from '../../app/(auth)/_layout';
+import NotFoundScreen from '../../app/+not-found';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useDeviceStore } from '../../core/stores/device.store';
-import { resetApp, restoreApp } from '../../test-utils/app';
+import { resetApp, restoreApp, router } from '../../test-utils/app';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -44,7 +45,7 @@ afterEach(restoreApp);
 it.each(PLACES)('[BR-TB3] %s: 들어갈 수 있는 화면이 정해져 있다', async (_name, state, root, start) => {
   useAuthStore.setState(state);
   const view = await render(<RootLayout />);
-  expect(opened()).toEqual([...root, 'legal/[slug]']);
+  expect(opened()).toEqual([...root, 'legal/[slug]', '+not-found']);
   await view.unmount();
   await render(<AuthLayout />);
   expect(opened()).toEqual(start);
@@ -54,6 +55,18 @@ it('[BR-TB3] 이어진 뒤에는 시작 흐름을 뺀 모든 화면이 열리고
   await render(<RootLayout />);
   expect(opened()[0]).toBe('(tabs)');
   expect(opened().sort()).toEqual(files().filter(name => name !== 'index' && name !== '(auth)').sort());
+});
+
+it('[BR-TB3] 앱에 없는 주소로 열리면 우리말로 알리고, 돌아갈 곳이 없으면 지금 상태의 첫 화면으로 간다', async () => {
+  useAuthStore.setState({ ...signedIn, coupleId: 'c1' });
+  await render(<NotFoundScreen />);
+  expect(screen.getByText('앱에 없는 화면이에요')).toBeTruthy();
+  router.canGoBack.mockReturnValueOnce(false);
+  await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
+  expect(router.replace).toHaveBeenCalledWith('/(tabs)');
+  router.canGoBack.mockReturnValueOnce(true);
+  await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
+  expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 it('저장해 둔 설정을 읽기 전에는 그리지 않는다', async () => {

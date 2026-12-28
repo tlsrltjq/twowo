@@ -109,6 +109,7 @@ function RootLayout() {
           </Stack.Protected>
           {/* 가입하다가 열면 그 위에 덮는다. 밀어서 옮기면 적던 칸이 사라져 iOS 가 비밀번호를 저장할지 묻는다. */}
           <Stack.Screen name="legal/[slug]" options={{ presentation: place === 'welcome' ? 'modal' : 'card' }} />
+          <Stack.Screen name="+not-found" />
         </Stack>
         <Reminders />
         </MealUploadsProvider>
