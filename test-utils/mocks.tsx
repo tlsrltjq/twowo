@@ -16,6 +16,7 @@ export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
 jest.mock('../core/config/firebase', () => ({ db: {}, auth: {}, storage: {} }));
+jest.mock('react-native/Libraries/Settings/Settings', () => ({ __esModule: true, default: { get: () => undefined } }));
 jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);

@@ -1,0 +1,52 @@
+# 시작 흐름: 새 계정을 만들고, 이름을 적고, 초대 코드를 받고, 계정을 지운다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- runFlow: parts/sign-out.yaml
+- evalScript: ${output.email = 'e2e-' + Date.now() + '@example.com'}
+- tapOn:
+    id: "btn-start"
+- tapOn:
+    id: "input-email"
+- inputText: ${output.email}
+- tapOn:
+    id: "input-password"
+- inputText: "twowolocal"
+- tapOn:
+    id: "check-agree"
+- tapOn:
+    id: "btn-signup"
+- runFlow: parts/no-password-saving.yaml
+- extendedWaitUntil:
+    visible:
+      id: "screen-start-profile"
+    timeout: 20000
+- tapOn:
+    id: "input-profile-name"
+- inputText: "새별"
+- tapOn:
+    id: "btn-profile-save"
+- extendedWaitUntil:
+    visible:
+      id: "screen-connect"
+    timeout: 20000
+- tapOn:
+    id: "btn-make-code"
+- assertVisible:
+    id: "my-code"
+- tapOn:
+    id: "btn-account-menu"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-delete-account"
+- assertVisible:
+    id: "screen-delete-account"
+- tapOn:
+    id: "input-delete-password"
+- inputText: "twowolocal"
+- tapOn:
+    id: "btn-confirm-delete"
+- assertVisible: "계정을 지웠어요"
+- tapOn: "확인"
+- assertVisible:
+    id: "screen-welcome"

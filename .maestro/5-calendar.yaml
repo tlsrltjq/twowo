@@ -1,0 +1,43 @@
+# 캘린더: 일정을 만들고, 고치고, 지운다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-calendar"
+- tapOn:
+    id: "btn-new-event"
+- assertVisible:
+    id: "screen-event-form"
+- inputText: "점검용 산책"
+- tapOn:
+    id: "chip-type-exercise"
+- tapOn:
+    id: "btn-event-save"
+- assertNotVisible:
+    id: "screen-event-form"
+- tapOn: ".*점검용 산책.*"
+- assertVisible:
+    id: "screen-event-detail"
+- tapOn:
+    id: "btn-event-edit"
+- tapOn:
+    id: "input-event-title"
+- eraseText
+- inputText: "점검용 달리기"
+- tapOn:
+    id: "btn-event-save"
+- assertNotVisible:
+    id: "screen-event-form"
+- assertVisible: "점검용 달리기"
+- tapOn:
+    id: "btn-event-edit"
+- scrollUntilVisible:
+    element:
+      id: "btn-event-delete"
+- tapOn:
+    id: "btn-event-delete"
+- assertVisible: "이 일정을 지울까요?"
+- runFlow: parts/confirm-delete.yaml
+- assertVisible:
+    id: "screen-calendar"
+- assertNotVisible: ".*점검용 달리기.*"

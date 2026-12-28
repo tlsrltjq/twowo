@@ -1,0 +1,36 @@
+# 매일 남기는 것: 고마움을 적으면 그 자리에 남고, 밥과 한 마디 화면도 열린다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-us"
+- scrollUntilVisible:
+    element:
+      id: "daily-daily-gratitude"
+    centerElement: true
+- tapOn:
+    id: "daily-daily-gratitude"
+- tapOn:
+    id: "input-gratitude"
+- inputText: "점검용 고마움"
+- tapOn:
+    id: "btn-gratitude-save"
+- assertVisible:
+    id: "gratitude-mine"
+- assertVisible: "점검용 고마움"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "daily-daily-food"
+- assertVisible:
+    id: "screen-daily-food"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "daily-night-message"
+- assertVisible:
+    id: "screen-night-message"
+- tapOn:
+    id: "btn-back"
+- assertVisible:
+    id: "screen-us"

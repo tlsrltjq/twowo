@@ -1,0 +1,30 @@
+# 앱을 다시 켜고 가짜 계정 하늘의 오늘 탭에서 시작한다. 만들다 만 계정이 남아 있으면 나온다.
+# quietLogs: 개발 빌드의 경고 띠가 화면 아래의 버튼을 덮어 누름을 가로채지 않게 한다(app/_layout.tsx).
+appId: com.shingiseop.twowo
+---
+- launchApp:
+    stopApp: true
+    arguments:
+      quietLogs: "yes"
+- extendedWaitUntil:
+    visible:
+      id: "tab-today|btn-have-account|btn-account-menu"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "btn-account-menu"
+    commands:
+      - tapOn:
+          id: "btn-account-menu"
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "btn-signout"
+      - runFlow: confirm-sign-out.yaml
+- runFlow:
+    when:
+      visible:
+        id: "btn-have-account"
+    file: sign-in.yaml
+- assertVisible:
+    id: "screen-today"

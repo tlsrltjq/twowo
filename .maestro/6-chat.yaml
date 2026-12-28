@@ -1,0 +1,40 @@
+# 채팅: 말을 보내고, 하트를 남기고, 고정한다. 지난 고정 메시지로도 찾아간다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-chat"
+- assertVisible:
+    id: "chat-list"
+# 첫 화면(최신 50개)보다 앞에 있는 고정한 말까지 이어 읽는다
+- tapOn:
+    id: "pinned"
+- extendedWaitUntil:
+    visible:
+      id: "message-seed-0040"
+    timeout: 20000
+- tapOn:
+    id: "btn-latest"
+- tapOn:
+    id: "chat-input"
+- inputText: "점검용으로 보낸 말"
+- tapOn:
+    id: "chat-send"
+- assertVisible: ".*점검용으로 보낸 말.*"
+- longPressOn: ".*점검용으로 보낸 말.*"
+- assertVisible:
+    id: "message-sheet"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-heart"
+- assertNotVisible:
+    id: "message-sheet"
+- assertVisible:
+    id: "hearts-.*"
+- longPressOn: ".*점검용으로 보낸 말.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-pin"
+- assertVisible:
+    id: "pinned"
+    text: ".*점검용으로 보낸 말.*"

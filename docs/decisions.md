@@ -93,6 +93,7 @@
   - 핵심 위험(데이터 무결성, Security Rules, 트랜잭션)은 통합 테스트로 충분히 커버 가능.
   - UI 시각 검증은 매 빌드마다 수동 점검 1회로 사람이 보는 게 더 정확.
 - **강제 매트릭스**: `docs/testing.md` 의 표 참조 (`core/*` 데이터 모듈 YES, UI 강제 X).
+- **보충(2026-12-29)**: 로컬 에뮬레이터와 가짜 계정이 생겨 로그인 뒤의 흐름을 혼자 되풀이할 수 있게 됐다. 눌러서 되는지만 보는 Maestro 흐름을 `.maestro/`에 두고, 화면을 크게 바꾼 뒤 손으로 돌린다(`npm run e2e`, `docs/runbook.md` 11절). CI에 넣지 않고 의무도 아니다. 모양과 느낌은 지금처럼 사람이 본다.
 - **커버리지**: % 강제 안 함. 참고용으로만 CI 출력.
 - **CI**: GitHub Actions — static-checks → unit-tests → integration-tests 3단.
 - **스펙 추적**: 모든 스펙(`docs/specs/*.md`) 끝에 BR ↔ 테스트 매핑 표. BR 추가 시 매핑 동시 추가.

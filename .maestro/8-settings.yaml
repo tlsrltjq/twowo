@@ -1,0 +1,48 @@
+# 설정: 기능을 끄면 우리 탭에서 빠지고, 켜면 돌아온다. 화면 모드를 바꿔도 앱이 멈추지 않는다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-us"
+- tapOn:
+    id: "btn-settings"
+- tapOn: "어둡게"
+- tapOn:
+    id: "btn-features"
+- scrollUntilVisible:
+    element:
+      id: "switch-our-playlist"
+- tapOn:
+    id: "switch-our-playlist"
+- tapOn:
+    id: "btn-back"
+- tapOn: "기기 설정"
+- tapOn:
+    id: "btn-back"
+- scrollUntilVisible:
+    element:
+      id: "record-gift-wishlist"
+    centerElement: true
+- assertNotVisible:
+    id: "record-our-playlist"
+- scrollUntilVisible:
+    element:
+      id: "btn-settings"
+    direction: UP
+- tapOn:
+    id: "btn-settings"
+- tapOn:
+    id: "btn-features"
+- scrollUntilVisible:
+    element:
+      id: "switch-our-playlist"
+- tapOn:
+    id: "switch-our-playlist"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+- scrollUntilVisible:
+    element:
+      id: "record-our-playlist"
+    centerElement: true

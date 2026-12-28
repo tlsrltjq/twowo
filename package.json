@@ -13,6 +13,7 @@
     "test": "jest --watchAll=false",
     "test:integration": "FIRESTORE_EMULATOR_HOST=localhost:8080 jest --config jest.config.integration.js --watchAll=false",
     "test:integration:local": "firebase --config firebase.test.json emulators:exec --only auth,firestore,storage --project demo-coupleapp \"npm run test:integration -- --ci\"",
+    "e2e": "npm run emulator:seed && MAESTRO_CLI_NO_ANALYTICS=1 maestro test .maestro",
     "lint": "eslint . --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
     "prepare": "husky"

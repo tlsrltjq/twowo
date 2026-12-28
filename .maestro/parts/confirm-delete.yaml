@@ -1,0 +1,6 @@
+# 지울지 묻는 창에 "지우기"로 답한다. 뒤의 시트에도 같은 글자가 있어 자리로 고른다.
+appId: com.shingiseop.twowo
+---
+- tapOn:
+    text: "지우기"
+    rightOf: "그만두기"

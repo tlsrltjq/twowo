@@ -1,0 +1,11 @@
+# "로그아웃할까요?"에 답한다. 뒤 화면에도 같은 글자가 있어 자리로 고른다.
+appId: com.shingiseop.twowo
+---
+- assertVisible: "로그아웃할까요?"
+- tapOn:
+    text: "로그아웃"
+    rightOf: "취소"
+- extendedWaitUntil:
+    visible:
+      id: "screen-welcome"
+    timeout: 20000

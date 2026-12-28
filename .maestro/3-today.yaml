@@ -1,0 +1,36 @@
+# 오늘 탭: 내 상태를 남기고, 할 것에서 고르기로 가서 결과까지 본다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "btn-my-mood"
+- assertVisible:
+    id: "sheet-mood"
+- tapOn:
+    id: "btn-mood-good"
+- tapOn:
+    id: "input-mood-memo"
+- inputText: "점심 먹고 힘났어"
+- pressKey: Enter
+- tapOn:
+    id: "btn-mood-save"
+- assertNotVisible:
+    id: "sheet-mood"
+- assertVisible: "나, 점심 먹고 힘났어.*"
+- tapOn:
+    id: "todo-vote"
+- assertVisible:
+    id: "screen-date-decision"
+- tapOn:
+    id: "option-seed-candidate-3"
+- tapOn:
+    id: "btn-vote"
+- assertVisible:
+    id: "vote-result"
+- assertVisible: ".*전주.*"
+- tapOn:
+    id: "btn-back"
+- assertVisible:
+    id: "screen-today"
+- assertNotVisible:
+    id: "todo-vote"

@@ -7,6 +7,7 @@ import { Stack, useNavigationContainerRef } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { LogBox, Platform, Settings } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Reminders } from '../components/Reminders';
@@ -16,6 +17,9 @@ import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useDeviceStore, useIsDark } from '../core/stores/device.store';
 import { ThemeProvider } from '../design-system/ThemeContext';
+
+// 화면을 자동으로 누를 때(.maestro/parts/open.yaml)는 개발 빌드의 경고 띠를 띄우지 않는다. 아래쪽 버튼을 덮어 누름을 가로챈다.
+if (__DEV__ && Platform.OS === 'ios' && Settings.get('quietLogs')) LogBox.ignoreAllLogs();
 
 const routingInstrumentation = Sentry.reactNavigationIntegration();
 

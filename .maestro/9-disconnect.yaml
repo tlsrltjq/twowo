@@ -1,0 +1,35 @@
+# 연결 끊기와 되돌리기. 이름을 다 적어야 끊을 수 있고, 되돌리면 기록이 그대로 돌아온다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-us"
+- tapOn:
+    id: "btn-settings"
+- assertVisible:
+    id: "screen-settings"
+- scrollUntilVisible:
+    element:
+      id: "btn-disconnect"
+- tapOn:
+    id: "btn-disconnect"
+- assertVisible:
+    id: "screen-disconnect"
+- tapOn:
+    id: "input-partner-name"
+- inputText: "바다"
+- pressKey: Enter
+- tapOn:
+    id: "btn-confirm-disconnect"
+- extendedWaitUntil:
+    visible:
+      id: "screen-disconnected"
+    timeout: 20000
+- tapOn:
+    id: "btn-restore"
+- extendedWaitUntil:
+    visible:
+      id: "screen-today"
+    timeout: 20000
+- assertVisible:
+    id: "cover-days"

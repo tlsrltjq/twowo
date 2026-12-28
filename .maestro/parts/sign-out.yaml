@@ -1,0 +1,13 @@
+# 우리 탭의 설정에서 로그아웃한다.
+appId: com.shingiseop.twowo
+---
+- tapOn:
+    id: "tab-us"
+- tapOn:
+    id: "btn-settings"
+- scrollUntilVisible:
+    element:
+      id: "btn-signout"
+- tapOn:
+    id: "btn-signout"
+- runFlow: confirm-sign-out.yaml

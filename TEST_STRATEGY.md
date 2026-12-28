@@ -52,5 +52,6 @@
 ## 커버리지 / CI / 안 하는 것
 - 커버리지 % **강제 안 함** (참고 출력만). YES 모듈이 80% 미만이면 누락 BR 신호 → 매핑 표 점검.
 - CI(`.github/workflows/ci.yml`): tsc → eslint → jest(단위) → 에뮬레이터 통합. 실패 시 머지 차단.
-- E2E 자동화(Detox/Maestro)·시각 회귀·성능·변이 테스트 = **안 함** (`qa-checklist.md` 수동 대체).
+- 시각 회귀·성능·변이 테스트 = **안 함** (`qa-checklist.md` 수동 대체).
+- E2E는 **의무가 아니다**. 화면을 크게 바꾼 뒤 `.maestro/`의 흐름을 손으로 돌린다(`npm run e2e`, `docs/runbook.md` 11절). CI에는 넣지 않는다.
   → 분류별 디테일·package.json scripts·재검토 시점: **`testing.md`**

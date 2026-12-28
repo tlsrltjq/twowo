@@ -1,0 +1,21 @@
+# 첫 화면에서 가짜 계정 하늘로 들어간다. 계정은 scripts/seed-emulator.mjs 의 것이고 운영에는 없다.
+appId: com.shingiseop.twowo
+env:
+  EMAIL: haneul@example.com
+  PASSWORD: twowolocal
+---
+- tapOn:
+    id: "btn-have-account"
+- tapOn:
+    id: "input-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "input-password"
+- inputText: ${PASSWORD}
+- tapOn:
+    id: "btn-login"
+- runFlow: no-password-saving.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-today"
+    timeout: 20000

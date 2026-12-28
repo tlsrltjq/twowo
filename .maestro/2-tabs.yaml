@@ -1,0 +1,58 @@
+# 탭 네 개와 거기서 가는 화면이 모두 열리고 돌아온다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- assertVisible:
+    id: "cover-days"
+- tapOn:
+    id: "next-event"
+- assertVisible:
+    id: "screen-event-detail"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "tab-chat"
+- assertVisible:
+    id: "chat-list"
+- tapOn:
+    id: "tab-calendar"
+- assertVisible:
+    id: "screen-calendar"
+- tapOn: "주 보기"
+- assertVisible:
+    id: "week-today"
+- tapOn: "월 보기"
+- tapOn:
+    id: "tab-us"
+- assertVisible:
+    id: "album-week"
+- tapOn:
+    id: "album-week"
+- assertVisible:
+    id: "screen-album"
+- tapOn:
+    id: "album-photo-.*"
+    index: 0
+- assertVisible:
+    id: "photo-viewer"
+- tapOn:
+    id: "btn-viewer-close"
+- tapOn:
+    id: "btn-back"
+# 우리 탭의 기록과 매일 남기는 것
+- scrollUntilVisible:
+    element:
+      id: "record-couple-bingo"
+    centerElement: true
+- tapOn:
+    id: "record-couple-bingo"
+- assertVisible:
+    id: "bingo-board"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "record-first-moments"
+- assertVisible:
+    id: "screen-first-moments"
+- tapOn:
+    id: "btn-back"

@@ -1,0 +1,103 @@
+# 우리 탭의 기록: 적고, 열고, 지운다. 빙고 칸은 했어요를 눌렀다가 되돌린다.
+appId: com.shingiseop.twowo
+---
+- runFlow: parts/open.yaml
+- tapOn:
+    id: "tab-us"
+# 처음 한 것들
+- scrollUntilVisible:
+    element:
+      id: "record-first-moments"
+    centerElement: true
+- tapOn:
+    id: "record-first-moments"
+- tapOn:
+    id: "btn-add"
+- inputText: "점검용 첫 기록"
+- tapOn:
+    id: "btn-save"
+- assertVisible: ".*점검용 첫 기록.*"
+- tapOn: ".*점검용 첫 기록.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-delete"
+- runFlow: parts/confirm-delete.yaml
+- assertNotVisible: ".*점검용 첫 기록.*"
+- tapOn:
+    id: "btn-back"
+# 선물 위시리스트: 새 위시는 내 목록에 들어간다
+- scrollUntilVisible:
+    element:
+      id: "record-gift-wishlist"
+    centerElement: true
+- tapOn:
+    id: "record-gift-wishlist"
+- tapOn:
+    id: "btn-add"
+- inputText: "점검용 위시"
+- tapOn:
+    id: "btn-save"
+- assertVisible: ".*점검용 위시.*"
+- tapOn: ".*점검용 위시.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-delete"
+- runFlow: parts/confirm-delete.yaml
+- assertNotVisible: ".*점검용 위시.*"
+- tapOn:
+    id: "btn-back"
+# 플레이리스트
+- scrollUntilVisible:
+    element:
+      id: "record-our-playlist"
+    centerElement: true
+- tapOn:
+    id: "record-our-playlist"
+- tapOn:
+    id: "btn-add"
+- inputText: "점검용 노래"
+- tapOn:
+    id: "input-artist"
+- inputText: "점검용 가수"
+- tapOn:
+    id: "btn-save"
+- assertVisible: ".*점검용 노래.*"
+- tapOn: ".*점검용 노래.*"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-delete"
+- runFlow: parts/confirm-delete.yaml
+- assertNotVisible: ".*점검용 노래.*"
+- tapOn:
+    id: "btn-back"
+# 칭찬 저금통: 새로 온 칭찬을 연다
+- scrollUntilVisible:
+    element:
+      id: "record-compliment-jar"
+    centerElement: true
+- tapOn:
+    id: "record-compliment-jar"
+- assertVisible:
+    id: "screen-compliment-jar"
+- tapOn:
+    id: "btn-back"
+# 데이트 빙고: 처음 채운 데이터는 여덟 칸이 되어 있다
+- scrollUntilVisible:
+    element:
+      id: "record-couple-bingo"
+    centerElement: true
+- tapOn:
+    id: "record-couple-bingo"
+- assertVisible: "8 / 25.*"
+- tapOn:
+    id: "cell-9"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-done"
+- assertVisible: "9 / 25.*"
+- tapOn:
+    id: "cell-9"
+- waitForAnimationToEnd
+- tapOn:
+    id: "btn-undo"
+- assertVisible: "8 / 25.*"
