@@ -1,4 +1,4 @@
-export { listenDoc, listenQuery } from './listen';
+export { listenDoc, listenQuery, readEach } from './listen';
 export type { Growing } from './useGrowing';
 export { useGrowing } from './useGrowing';
 export type { Live } from './useLive';

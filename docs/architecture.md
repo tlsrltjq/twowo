@@ -329,11 +329,11 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 |--------|------|-------|
 | users | 본인 + 같은 커플 상대방 | 본인. **create 시 coupleId==null 강제**. update 시 coupleId 변경은 `getAfter(couples).memberIds` 로 멤버십 증명 필수 (위조 차단) |
 | userTokens | 본인만 | 본인만 (파트너 접근 완전 차단) |
-| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 사귄 날·커버 사진·고정 메시지 변경과 끊기를 각각 따로 허용. 되돌리기는 끊은 사람이, 두 사람 모두 아직 이 커플을 가리킬 때만(ADR-040) |
+| couples | 멤버 또는 합류 전 조회용 size==1 커플. 끊긴 뒤에는 아직 이 커플을 가리키는 멤버만 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 사귄 날·커버 사진·고정 메시지 변경과 끊기를 각각 따로 허용. 되돌리기는 끊은 사람이, 두 사람 모두 아직 이 커플을 가리킬 때만(ADR-040) |
 | messages | 동일 커플 멤버 | 만들기는 본인 이름으로. 그 뒤로는 `reactions`의 자기 칸만. 고치기와 지우기는 막혀 있다 |
 | invitations | 차단되지 않은 인증 사용자(코드 비밀, list 금지) | 생성은 발급자. usedBy 업데이트는 유효한 현재 초대와 커플·가입자 합류를 함께 검증. 삭제는 발급자 또는 usedBy 본인 |
-| calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
-| photos | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
+| calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치. 만든 사람은 바뀌지 않는다 |
+| photos | 내 coupleId 와 일치 | 만들기는 본인 이름으로. 고치기는 올린 사람만. 지우기는 둘 다 |
 | featureSettings | 내 coupleId 와 일치 | 내 coupleId 와 일치 (delete 금지) |
 | nightMessages | 내 coupleId 와 일치 | create: 본인 userId. update: **userId·coupleId·date·type 불변** (메타 위변조 금지) |
 | dateCandidates / voteSessions / moodChecks / bingoBoards | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
@@ -344,6 +344,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 그 외 모든 경로 | 차단 | 차단 |
 
 - moodChecks 는 본인 userId 문서만 create/update 가능.
+- 화면이 읽는 칸은 종류와 길이를, 하루에 하나씩인 기록과 쓰는 기능은 문서 ID까지 확인한다(ADR-044). 저장하는 칸을 더하면 규칙도 함께 고친다.
 - couples / featureSettings 는 클라이언트 delete 금지. moodChecks·messages·gratitudeEntries처럼 평소에 지울 수 없는 기록은 계정을 지우는 사람만 자기 것을 지울 수 있다.
 - Storage `couples/{coupleId}/...` 경로는 동일 coupleId 사용자만, 이미지 MIME + 10MB 이하.
 - `couples/{coupleId}/photoData` 는 동일 커플 멤버만 get/create/delete, update·list 금지, base64 크기 상한 (ADR-032).

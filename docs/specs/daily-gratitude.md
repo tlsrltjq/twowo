@@ -47,7 +47,7 @@
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
-| BR-1 | 단위 | features/daily-gratitude/\_\_tests\_\_/gratitude.test.ts | 오늘 날짜의 문서 하나, 다시 쓰면 글만 바뀜 |
+| BR-1 | 단위·통합 | features/daily-gratitude/\_\_tests\_\_/gratitude.test.ts, \_\_tests\_\_/integration/hostile-writes.test.ts | 오늘 날짜의 문서 하나, 다시 쓰면 글만 바뀜, 남의 자리에 쓰지 못함 |
 | BR-2 | 단위·화면 | gratitude.test.ts, \_\_tests\_\_/app/daily.test.tsx | 자정이 지나면 새 날에 씀, '[regression] 자정이 지나면 새 날의 빈 칸…' |
 | BR-3 | 단위 | features/daily-gratitude/\_\_tests\_\_/schema.test.ts, gratitude.test.ts | 1~100자 |
 | BR-4 | 단위·화면 | gratitude.test.ts, daily.test.tsx | 실시간, 가렸다가 적으면 열림 |

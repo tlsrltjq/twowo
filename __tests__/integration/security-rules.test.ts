@@ -21,6 +21,7 @@ import {
   getDocs,
   query,
   runTransaction,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
@@ -240,7 +241,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
       await assertSucceeds(
         updateDoc(doc(uidADb, 'couples', 'couple-1'), {
           status: 'disconnected',
-          disconnectedAt: new Date(),
+          disconnectedAt: serverTimestamp(),
           disconnectedBy: 'uid-a',
         })
       );
@@ -323,7 +324,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
         addDoc(collection(uidADb, 'couples', 'couple-1', 'messages'), {
           senderId:  'uid-a',
           text:      '정상 메시지',
-          createdAt: new Date(),
+          createdAt: serverTimestamp(),
         })
       );
     });
@@ -358,7 +359,7 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
           senderId:  'uid-a',
           text:      '',
           imageUrl:  'https://storage.example.com/img.jpg',
-          createdAt: new Date(),
+          createdAt: serverTimestamp(),
         })
       );
     });

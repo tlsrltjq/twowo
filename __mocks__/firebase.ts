@@ -31,6 +31,7 @@ const emitDoc = (path: string) => {
     exists: () => data !== undefined,
     data:   () => data,
     id:     path.split('/').pop(),
+    ref:    { path, id: path.split('/').pop() },
     metadata: noMeta,
   }));
   queryListeners.forEach(tell => tell());
@@ -188,7 +189,7 @@ export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
   if (!listeners.has(ref.path)) listeners.set(ref.path, new Set());
   listeners.get(ref.path)!.add(cb);
   const data = read(store.get(ref.path));
-  cb({ exists: () => data !== undefined, data: () => data, id: ref.id, metadata: noMeta });
+  cb({ exists: () => data !== undefined, data: () => data, id: ref.id, ref, metadata: noMeta });
   return () => { listeners.get(ref.path)?.delete(cb); };
 });
 

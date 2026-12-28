@@ -56,7 +56,7 @@ it('실제 서비스로 두 사람이 각자 투표하면 결과 공개, 이후 
 });
 it('본인 개인 보드 수정과 공유 보드 양쪽 수정은 허용한다', async () => {
   await assertSucceeds(updateDoc(doc(currentDb, 'bingoBoards/b'), { title: 'changed' }));
-  await assertSucceeds(setDoc(doc(currentDb, 'bingoBoards/shared'), { coupleId: 'pair', boardType: 'couple', ownerUid: null }));
+  await assertSucceeds(setDoc(doc(currentDb, 'bingoBoards/shared'), { coupleId: 'pair', boardType: 'couple', ownerUid: null, items: [] }));
   currentDb = env.authenticatedContext('b').firestore() as unknown as Firestore;
   await assertSucceeds(updateDoc(doc(currentDb, 'bingoBoards/shared'), { title: 'shared' }));
 });

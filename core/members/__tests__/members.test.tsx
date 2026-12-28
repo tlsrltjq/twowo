@@ -75,3 +75,20 @@ it('다른 연결로 바뀌면 앞 상대의 정보를 보여 주지 않는다',
   expect(seen).toMatchObject({ couple: null, loading: true });
   expect(seen.partner.name).toBe('상대방');
 });
+
+it.each([
+  ['사귄 날이 글자', { anniversaryDate: 'x' }, {}],
+  ['사귄 날이 묶음', { anniversaryDate: { a: 1 } }, {}],
+  ['연결한 날이 글자', { createdAt: 'x' }, {}],
+  ['상대 이름이 숫자', {}, { displayName: 1 }],
+  ['상대 사진이 묶음', {}, { photo: { a: 1 } }],
+])('[regression] %s여도 앱이 멈추지 않는다', async (_, couple, partner) => {
+  seedMockDb('couples/c1', { ...COUPLE, ...couple });
+  seedMockDb('users/u2', { displayName: '바다', photo: null, ...partner });
+  await show();
+  await waitFor(() => expect(seen.loading).toBe(false));
+  expect(seen.me.name).toBe('하늘');
+  expect(typeof seen.partner.name).toBe('string');
+  expect(seen.partner.photo).toBeNull();
+  expect(seen.since === null || /^\d{4}-\d{2}-\d{2}$/.test(seen.since)).toBe(true);
+});

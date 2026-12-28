@@ -2,7 +2,7 @@
  * 채팅의 하트·읽음·고정한 말까지 이어 읽기. 실제 규칙과 함께 본다.
  */
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, Firestore, getDoc, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, Firestore, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -70,8 +70,8 @@ describe('[chat BR-12] 하트', () => {
 
   it('보낼 때 하트를 미리 붙이지 못한다', async () => {
     const messages = collection(currentDb, 'couples/pair/messages');
-    await assertFails(addDoc(messages, { senderId: 'a', text: '안녕', createdAt: at(2), reactions: { b: HEART } }));
-    await assertSucceeds(addDoc(messages, { senderId: 'a', text: '안녕', createdAt: at(2) }));
+    await assertFails(addDoc(messages, { senderId: 'a', text: '안녕', createdAt: serverTimestamp(), reactions: { b: HEART } }));
+    await assertSucceeds(addDoc(messages, { senderId: 'a', text: '안녕', createdAt: serverTimestamp() }));
   });
 });
 

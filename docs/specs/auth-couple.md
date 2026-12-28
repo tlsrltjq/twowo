@@ -90,7 +90,7 @@
 - **BR-4**: 코드는 24시간 동안 쓸 수 있다.
 - **BR-5**: 합류는 멤버 추가, 가입자의 `coupleId`, 초대의 `usedBy`를 한꺼번에 쓴다. 서버가 지금 초대인지, 발급자와 커플이 맞는지, 쓰지 않았는지, 만료되지 않았는지, 가입자가 이어져 있지 않은지 확인한다. 커플 ID만 아는 요청은 거절한다. 쓴 초대는 그다음에 지우고, 지우지 못해도 연결은 성공이다.
 - **BR-6**: 내가 만든 코드는 내가 넣을 수 없다. 내 코드는 그대로 둔다.
-- **BR-7**: 이미 두 사람이 이어진 사람은 다른 코드를 넣을 수 없다. 이어진 채로 참조만 지우는 요청도 서버가 거절한다.
+- **BR-7**: 이미 두 사람이 이어진 사람은 다른 코드를 넣을 수 없다. 이어진 채로 참조만 지우거나 새 연결을 만들어 옮겨 가는 요청도 서버가 거절한다.
 - **BR-8**: 커플은 두 사람까지.
 - **BR-9**: `users.accessDisabled`는 관리자만 바꾼다. 값이 true면 로그인한 상태여도 읽기·쓰기·초대를 모두 거절한다.
 - **BR-11**: 둘 다 코드를 만들었어도 한 사람이 상대의 코드를 넣으면 된다. 내 초대는 저절로 거둔다. 그사이에 상대가 내 코드로 먼저 들어왔으면 그 연결을 지킨다. 코드를 먼저 확인한 뒤에 앞의 연결을 놓으므로, 틀린 코드를 넣었다고 되돌릴 기회를 잃지 않는다(BR-D4).
@@ -148,7 +148,7 @@ subscribeCouple(coupleId, cb, onError?): () => void
 | BR-4 | 단위·통합 | core/couple/joinByCode.test.ts, couple-real-flow.test.ts | 24시간이 지난 코드, 없는 코드 |
 | BR-5 | 단위·통합 | core/couple/joinByCode.test.ts, \_\_tests\_\_/integration/couple-join-flow.test.ts, regression-invite-authorization.test.ts | 한꺼번에 성공하거나 실패, 초대 없는 합류와 위조 거절, 지우지 못해도 성공 |
 | BR-6 | 단위·화면·통합 | joinByCode.test.ts, couple-connect.test.tsx, regression-invite-authorization.test.ts | 내 코드 거절, 내 코드는 그대로 |
-| BR-7 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts | 이미 이어진 사람 거절, 참조만 지우기 거절 |
+| BR-7 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts, hostile-writes.test.ts | 이미 이어진 사람 거절, 참조만 지우기 거절, 두 연결에 걸치기 거절 |
 | BR-8 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts | 정원, 동시에 합류하면 한 사람만 |
 | BR-9 | 통합 | regression-invite-authorization.test.ts, storage-rules.test.ts | 막힌 계정, 보호된 필드 |
 | BR-10 | 단위·통합 | core/couple/connection.test.ts, couple-real-flow.test.ts | 혼자 기다리는 것은 연결이 아님 |

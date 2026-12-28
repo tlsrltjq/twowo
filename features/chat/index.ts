@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
-import { listenDoc } from '../../core/firestore-hooks/listen';
+import { listenDoc, readEach } from '../../core/firestore-hooks/listen';
 import { encodeJpeg, makePhotoWrite, toDataUrl } from '../../core/photos';
 import type { ChatPage, Message } from './types';
 
@@ -57,7 +57,7 @@ function toMessage(d: DocumentSnapshot): Message {
 
 function toPage(docs: QueryDocumentSnapshot[], fromCache: boolean): ChatPage {
   return {
-    messages: docs.map(toMessage),
+    messages: readEach(docs, toMessage),
     cursor: docs[docs.length - 1] ?? null,
     hasMore: docs.length === CHAT_PAGE_SIZE,
     fromCache,

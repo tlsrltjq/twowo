@@ -107,7 +107,7 @@
 
 - **BR-D1**: 끊기는 `couples/{id}`에 `status: 'disconnected'`, `disconnectedAt`, `disconnectedBy`만 적는다. 문서와 기록은 지우지 않는다. 상대 이름을 다 적어야 누를 수 있다. 인터넷이 없으면 실패한다. 나중에 연결됐을 때 몰래 끊기지 않게 한다. 상대가 먼저 끊었으면 끊은 사람을 바꾸지 않는다.
 - **BR-D2**: 끊으면 두 사람 모두 바로 끊긴 화면으로 간다. 누가 끊었는지에 따라 문구와 버튼이 다르다.
-- **BR-D3**: 끊긴 연결의 기록은 두 사람 모두 읽고 쓸 수 없다. 스스로 지워지지 않는다.
+- **BR-D3**: 끊긴 연결의 기록은 두 사람 모두 읽고 쓸 수 없다. 스스로 지워지지 않는다. 커버와 사귄 날이 든 연결 문서는 아직 새로 연결하지 않은 사람만 읽는다(되돌리려면 읽어야 한다).
 - **BR-D4**: 끊은 사람만 되돌릴 수 있고, **두 사람 모두 아직 새 연결을 시작하지 않았을 때만** 된다(ADR-040). 되돌리면 기록이 다시 보이고, 상대가 원하지 않으면 다시 끊을 수 있다. 한 사람이라도 새 코드를 만들었거나 다른 사람과 이어졌거나 계정을 지웠으면 서버가 거절한다. 틀린 코드를 넣은 것은 새 연결을 시작한 것으로 치지 않는다. 새 연결로 기록이 옮겨 가지는 않는다.
 
 만들지 않은 것: 끊은 지 30일 뒤의 자동 정리(BR-D5), 3일 전 알림(BR-D6), 바로 완전히 지우기(BR-D7). 서버 코드가 필요한데 지금은 돌릴 수 없다(ADR-032). `functions/src/cleanup.ts`는 배포하지 않은 옛 소스이고, 다시 쓰려면 정책부터 정해야 한다.
@@ -155,7 +155,7 @@
 | BR-L4 | 화면 | tabs-and-settings.test.tsx | 끄면 기록이 남는다고 알림 |
 | BR-D1 | 단위·화면 | core/couple/connection.test.ts, core/auth/session.test.ts, leaving.test.tsx | 끊은 사람과 때, 이름을 다 적어야 함, 실패와 인터넷 끊김 |
 | BR-D2 | 단위·화면 | core/auth/session.test.ts, leaving.test.tsx | 상대가 끊거나 되돌리면 화면이 따라감, 사람마다 다른 버튼 |
-| BR-D3 | 통합 | \_\_tests\_\_/integration/couple-privacy-flow.test.ts, two-account-lifecycle.test.ts | 끊긴 뒤 14가지 기록의 읽기·목록·고치기·지우기 거부 |
+| BR-D3 | 통합 | \_\_tests\_\_/integration/couple-privacy-flow.test.ts, two-account-lifecycle.test.ts, hostile-writes.test.ts | 끊긴 뒤 14가지 기록의 읽기·목록·고치기·지우기 거부, 새로 연결한 사람은 옛 연결 문서도 못 읽음 |
 | BR-D4 | 단위·화면·통합 | core/couple/connection.test.ts, core/couple/invite.test.ts, leaving.test.tsx, couple-connect.test.tsx, \_\_tests\_\_/integration/couple-restore.test.ts | 되돌리면 기록이 보임, 조건을 벗어난 되돌리기 거절, 틀린 코드로는 기회를 잃지 않음 |
 | BR-A1 | 단위·화면·통합 | core/auth/deleteAccount.test.ts, core/auth/session.test.ts, leaving.test.tsx, \_\_tests\_\_/integration/account-deletion.test.ts, account-deletion-auth.test.ts | 틀리면 아무것도 바뀌지 않음, 최근 확인이 없는 요청 거절 |
 | BR-A2 | 통합 | \_\_tests\_\_/integration/account-deletion.test.ts, erase-mine.test.ts, account-deletion-auth.test.ts | 첫 단계의 범위, 내 것만 지움, 함께 쓰던 기록의 사진 자리, 많아도 끝까지, 지우는 동안에만 열리는 문 |

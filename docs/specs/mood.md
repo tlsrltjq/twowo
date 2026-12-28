@@ -49,7 +49,7 @@
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
-| BR-1 | 단위 | core/utils/date.test.ts | '[BR-1] getTodayKST()…' |
+| BR-1 | 단위·통합 | core/utils/date.test.ts, \_\_tests\_\_/integration/hostile-writes.test.ts | '[BR-1] getTodayKST()…', 남의 자리에 쓰지 못함 |
 | BR-2 | 단위 | features/mood-share/\_\_tests\_\_/mood.test.ts | 자정이 지나면 어제 것은 그대로 두고 새 날에 쓴다 |
 | BR-3 | 단위·화면 | mood.test.ts, \_\_tests\_\_/app/daily.test.tsx | 다시 저장하면 고친다, 저장하면 닫힌다 |
 | BR-4 | 단위 | mood.test.ts | 기분 네 가지, 정해지지 않은 기분 거부, 에너지 값 보존 |

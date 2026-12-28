@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -30,7 +30,7 @@ test('private couple records are readable only by active members, including list
   await assertFails(getDoc(doc(carol, 'calendarEvents', 'event-a')));
   await env.withSecurityRulesDisabled(async (ctx) => { await updateDoc(doc(ctx.firestore(), 'users', 'bob'), { coupleId: null }); });
   await assertFails(getDoc(doc(env.authenticatedContext('bob').firestore(), 'calendarEvents', 'event-a')));
-  await assertSucceeds(updateDoc(doc(alice, 'couples', 'pair-a'), { status: 'disconnected', disconnectedAt: new Date(), disconnectedBy: 'alice' }));
+  await assertSucceeds(updateDoc(doc(alice, 'couples', 'pair-a'), { status: 'disconnected', disconnectedAt: serverTimestamp(), disconnectedBy: 'alice' }));
   await assertFails(getDoc(doc(alice, 'calendarEvents', 'event-a')));
   await assertFails(getDoc(doc(alice, 'users', 'bob')));
   await assertFails(updateDoc(doc(alice, 'couples', 'pair-a'), { status: 'active', disconnectedAt: null, disconnectedBy: null }));

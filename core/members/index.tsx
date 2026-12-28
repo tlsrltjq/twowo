@@ -39,13 +39,17 @@ interface Loaded {
 const EMPTY: Loaded = { couple: null, users: {}, unreadable: {}, error: false };
 const MembersContext = createContext<Members | null>(null);
 
-type DateLike = Date | { toDate(): Date } | null | undefined;
-const asDate = (value: DateLike) => (value == null ? undefined : value instanceof Date ? value : value.toDate());
+// 이 값들은 앱의 맨 위에서 읽는다. 여기서 던지면 앱 전체가 멈추므로, 뜻밖의 값은 없는 것으로 본다.
+const asText = (value: unknown) => (typeof value === 'string' ? value : null);
+function asDate(value: unknown): Date | undefined {
+  if (value instanceof Date) return value;
+  return typeof (value as { toDate?: unknown } | null | undefined)?.toDate === 'function' ? (value as { toDate(): Date }).toDate() : undefined;
+}
 
 function readCouple(id: string, data: Record<string, unknown>): Couple {
-  const { createdAt, anniversaryDate, disconnectedAt, ...rest } = data as unknown as Couple & Record<string, DateLike>;
-  const couple = { ...rest, id, createdAt: asDate(createdAt as DateLike) ?? new Date() } as Couple;
-  const [met, ended] = [asDate(anniversaryDate as DateLike), asDate(disconnectedAt as DateLike)];
+  const { createdAt, anniversaryDate, disconnectedAt, ...rest } = data;
+  const couple = { ...rest, id, createdAt: asDate(createdAt) ?? new Date() } as Couple;
+  const [met, ended] = [asDate(anniversaryDate), asDate(disconnectedAt)];
   if (met) couple.anniversaryDate = met;
   if (ended) couple.disconnectedAt = ended;
   return couple;
@@ -85,8 +89,8 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     const stops = [uid, partnerUid].filter((id): id is string => id !== null).map(id => onSnapshot(
       doc(db, 'users', id),
       snap => {
-        const { displayName, photo } = (snap.data() ?? {}) as { displayName?: string; photo?: string | null };
-        setState(prev => ({ ...prev, users: { ...prev.users, [id]: { name: displayName?.trim() ?? '', photo: photo ?? null } } }));
+        const { displayName, photo } = snap.data() ?? {};
+        setState(prev => ({ ...prev, users: { ...prev.users, [id]: { name: asText(displayName)?.trim() ?? '', photo: asText(photo) } } }));
       },
       () => setState(prev => ({ ...prev, unreadable: { ...prev.unreadable, [id]: true } })),
     ));

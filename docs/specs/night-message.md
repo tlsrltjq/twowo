@@ -46,7 +46,7 @@
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
-| BR-NM1 | 단위 | features/night-message/\_\_tests\_\_/greetings.test.ts | 같은 날 같은 인사를 다시 보내면 고친다 |
+| BR-NM1 | 단위·통합 | features/night-message/\_\_tests\_\_/greetings.test.ts, \_\_tests\_\_/integration/hostile-writes.test.ts | 같은 날 같은 인사를 다시 보내면 고친다, 남의 자리에 쓰지 못함 |
 | BR-NM2 | 단위 | greetings.test.ts | 비었거나 100자를 넘으면 보내지 않는다 |
 | BR-NM3 | 단위·화면 | greetings.test.ts, \_\_tests\_\_/app/daily.test.tsx | 그날 그 인사만 보낸 사람별로, 상대의 말을 크게 |
 | BR-NM4 | 단위·화면 | greetings.test.ts, daily.test.tsx | 05시 경계, 새벽 1시에 보낸 잘자, 쓰는 도중 시간대가 바뀜 |
