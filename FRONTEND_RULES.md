@@ -33,6 +33,7 @@
 - 키보드: 폼은 `design-system/FormScroll`에 담는다(누른 칸이 가려지지 않게 올리고, 끌면 키보드가 내려간다). `Sheet`에는 들어 있다. 모달로 뜨는 화면의 `KeyboardAvoidingView`는 `components/useModalOffset`을 함께 쓴다(모달은 창보다 낮아 그만큼 덜 올라간다). 키보드 위의 아래쪽 여백은 `useBottomInset`이 뺀다.
 - 쌓는 기록처럼 목록에서 시트로 보고 고치는 화면은 `components/records`의 부품을 쓴다.
 - 저장·보내기 버튼은 `components/useSubmit.ts`로 만든다. 두 번 눌러도 한 번만 저장하고, 실패하면 입력을 지우지 않고 알리며, 햅틱을 함께 낸다.
+- "저장하지 못했어요"라고 한 저장도 나중에 서버에 닿을 수 있다. 그래서 켜고 끄는 버튼은 실패한 뒤 다시 누르면 지금 값을 뒤집지 않고 하려던 값을 다시 보낸다. 고치는 폼은 `components/form/useTried.ts`로 앞에서 저장하려 했던 칸도 함께 적는다.
   → 코드 예시: **`docs/_archive/frontend.md` 폼 처리**
 
 ## 데이터 페칭 / 상태

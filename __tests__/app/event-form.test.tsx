@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import EditEventScreen from '../../app/event/edit/[id]';
 import NewEventScreen from '../../app/event/new';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { answerAlert, erase, failNextWrite, left, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
+import { answerAlert, answerWrites, erase, failNextWrite, holdWrites, left, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
 
 let alert: jest.SpyInstance;
 beforeEach(() => { resetApp(); setClock('2026-12-28 14:00'); alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}); });
@@ -150,6 +150,21 @@ describe('일정 고치기', () => {
     await tap('btn-event-save');
     await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
     expect(plain(stored('calendarEvents/e1')!)).toMatchObject({ title: '사진전', date: '2026-12-31T00:00:00.000Z', time: '19:00', placeName: '성수동', memo: '표 챙기기', reminders: ['hourBefore'] });
+  });
+
+  it('[BR-12][regression] 못 했다고 한 저장이 서버에는 닿았어도, 처음 값으로 되돌려 저장하면 되돌아간다', async () => {
+    await renderApp(<EditEventScreen />);
+    await type('input-event-title', '사진전');
+    holdWrites();
+    await tap('btn-event-save');
+    await setOnline(false);
+    expect(await screen.findByTestId('save-failed')).toBeTruthy();
+    await setOnline(true); await answerWrites(true); // 놓아 준 저장이 뒤늦게 닿았다
+    holdWrites(false);
+    await type('input-event-title', '전시회');
+    await tap('btn-event-save');
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(stored('calendarEvents/e1')!.title).toBe('전시회');
   });
 
   it('장소와 시각을 비우면 지워진다', async () => {

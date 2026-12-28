@@ -28,6 +28,7 @@ import { Toggle } from '../../design-system/Toggle';
 import { size, space, typography } from '../../design-system/tokens';
 import { DatePicker } from '../DatePicker';
 import { Line, LineInput } from '../form/Line';
+import { useTried } from '../form/useTried';
 import { TimePicker } from '../TimePicker';
 import { useModalOffset } from '../useModalOffset';
 import { useSubmit } from '../useSubmit';
@@ -43,7 +44,7 @@ const changedKeys = (now: Values, before: Values) =>
 interface EventFormProps {
   heading: string;
   initial: Values;
-  /** changed 는 처음 값과 달라진 칸 */
+  /** changed 는 처음 값과 달라졌거나 앞에서 저장하려 했던 칸 */
   onSave: (values: Values, changed: (keyof Values)[]) => Promise<unknown>;
   /** 고칠 때만: 지우기와 함께 지워질 사진 수 */
   onDelete?: () => Promise<unknown>;
@@ -64,6 +65,7 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   /** 저장하거나 지운 뒤 닫을 화면 수 */
   const [leaving, setLeaving] = useState(0);
   const save = useSubmit('event');
+  const tried = useTried<keyof Values>();
   const erase = useSubmit('event-delete', { quiet: true });
   const busy = save.busy || erase.busy || leaving > 0;
   const values = watch();
@@ -79,7 +81,7 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
     ]);
   });
 
-  const submit = handleSubmit(checked => { void save.submit(() => onSave(checked, changedKeys(checked, initial)), () => setLeaving(1)); });
+  const submit = handleSubmit(checked => { const keys = tried(changedKeys(checked, initial)); void save.submit(() => onSave(checked, keys), () => setLeaving(1)); });
   const confirmDelete = () => Alert.alert('이 일정을 지울까요?', photoCount > 0 ? `사진 ${photoCount}장도 함께 지워져요` : undefined, [
     { text: '그만두기', style: 'cancel' },
     { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void erase.submit(onDelete!, () => setLeaving(2)); } },

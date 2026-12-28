@@ -25,8 +25,8 @@ export function FirstMomentRow({ event, cover }: { event: CalendarEvent; cover: 
   const saved = useLive<FirstMoment | null>(on ? `moment-of:${event.id}` : null, (next, fail) => subscribeMomentOf(event.coupleId, event.id, next, fail));
   const { mode, prefill, add, close, onForm, sheet } = useRecordSheet<MomentDraft>(undefined);
 
-  // 남겼는지 모르는 동안에는 두 번 남기지 않게, 사진을 읽는 동안에는 사진 없이 열리지 않게 줄을 감춘다.
-  if (!on || saved.data === undefined || (saved.data === null && cover === null)) return null;
+  // 남겼는지 모르는 동안에는 두 번 남기지 않게, 사진을 읽는 동안에는 사진 없이 열리지 않게 줄을 감춘다. 쓰는 중이면 그 사이 첫 사진이 올라와도 폼을 그대로 둔다.
+  if (mode === null && (!on || saved.data === undefined || (saved.data === null && cover === null))) return null;
   const open = () => {
     if (saved.data) { router.push('/(features)/first-moments'); return; }
     add({

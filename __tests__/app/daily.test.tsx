@@ -3,7 +3,7 @@ import '../../test-utils/mocks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Dimensions } from 'react-native';
 
 import DailyFoodScreen from '../../features/daily-food/DailyFoodScreen';
 import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
@@ -344,6 +344,44 @@ describe('오늘의 밥', () => {
     expect(stored('foodLogs/f1')!.heartAt).toBeNull();
     await tap('btn-viewer-close');
     expect(screen.getByTestId('save-failed')).toBeTruthy();
+  });
+
+  it('[regression] [BR-DF7] 하트를 남기는 중에 끊긴 뒤 시킨 대로 다시 누르면, 남은 하트가 풀리지 않는다', async () => {
+    food('f1', 'u2', 'lunch');
+    await renderApp(<DailyFoodScreen />);
+    await tap('slot-partner-lunch');
+    holdWrites();
+    await tap('btn-viewer-heart');
+    await setOnline(false); await settle();
+    expect(screen.getByTestId('save-failed', { includeHiddenElements: true })).toBeTruthy();
+    await setOnline(true); await answerWrites(true); // 놓아 준 저장이 뒤늦게 닿았다
+    holdWrites(false);
+    await tap('btn-viewer-heart'); await settle();
+    expect(stored('foodLogs/f1')!.heartAt).not.toBeNull();
+    expect(screen.queryByTestId('save-failed', { includeHiddenElements: true })).toBeNull();
+    await tap('btn-viewer-heart'); await settle(); // 저장된 뒤에는 거둘 수 있다
+    expect(stored('foodLogs/f1')!.heartAt).toBeNull();
+  });
+
+  it('[regression] [BR-DF2] 앞에 찍은 것을 올리는 동안에는 그 끼니를 다시 찍을 수 없다', async () => {
+    let resized: (photo: object) => void = () => {};
+    manipulate().mockImplementationOnce(() => new Promise(done => { resized = done; }));
+    food('f1', 'u2', 'lunch'); food(`c1_u1_${DAY}_lunch`, 'u1', 'lunch');
+    mockOpen.mockResolvedValue({ uri: 'file:///second.jpg', width: 4, height: 3 });
+    await renderApp(<DailyFoodScreen />);
+    const mine = async () => {
+      await tap('slot-partner-lunch'); // 상대 사진에서 옆으로 넘기면 내 사진이다
+      const { width } = Dimensions.get('window');
+      await fireEvent.scroll(screen.getByTestId('viewer-pages'), { nativeEvent: { contentOffset: { x: width, y: 0 }, layoutMeasurement: { width, height: 600 }, contentSize: { width: width * 2, height: 600 } } });
+      expect(screen.getByTestId('btn-viewer-delete')).toBeTruthy();
+    };
+    await mine();
+    await tap('btn-viewer-again');
+    await act(async () => { jest.advanceTimersByTime(500); }); await settle();
+    await mine();
+    expect(screen.queryByTestId('btn-viewer-again')).toBeNull();
+    await act(async () => { resized({ uri: 'file:///small.jpg', base64: 'QUJD', width: 4, height: 3 }); }); await settle();
+    expect(screen.getByTestId('btn-viewer-again')).toBeTruthy();
   });
 
   it('[BR-DF7] 상대 사진에만 하트를 남길 수 있고, 내 사진에는 다시 찍기와 지우기가 있다', async () => {

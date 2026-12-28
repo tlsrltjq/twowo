@@ -68,9 +68,13 @@ export default function GiftWishlistScreen() {
   const { mode, id, view, add, edit, close, onForm, sheet } = useRecordSheet(wishes?.map(w => w.id));
   const shown = wishes?.find(w => w.id === id);
   const hold = useSubmit('wish-hold', { quiet: true });
+  const [asked, setAsked] = useState<{ id: string; on: boolean } | null>(null);
+  /** 누르면 찜하게 되는지. 저장하지 못했다고 한 뒤에는 뒤집지 않고 하려던 대로 다시 한다. 놓아 준 저장이 나중에 닿을 수 있기 때문이다. */
+  const willHold = (wish: Wish) => (hold.failed && asked?.id === wish.id ? asked.on : !held.includes(wish.id));
   const toggleHold = (wish: Wish) => {
-    haptic.select();
-    void hold.submit(() => setHold(coupleId!, me.uid, held, wish.id, !held.includes(wish.id)));
+    const on = willHold(wish);
+    haptic.select(); setAsked({ id: wish.id, on });
+    void hold.submit(() => setHold(coupleId!, me.uid, held, wish.id, on));
   };
 
   const list = wishes?.filter(w => (whose === 'me' ? w.addedBy === me.uid : w.addedBy !== me.uid));
@@ -108,7 +112,7 @@ export default function GiftWishlistScreen() {
                     />
                   </View>
                   {whose === 'partner' && !item.received && (
-                    <IconButton icon={Bookmark} filled={kept} label={`${item.name} ${kept ? '찜 풀기' : '찜하기'}`} onPress={() => toggleHold(item)} disabled={holding.data === undefined || hold.busy} color={kept ? colors.text.primary : colors.text.muted} testID={`hold-${item.id}`} />
+                    <IconButton icon={Bookmark} filled={kept} label={`${item.name} ${willHold(item) ? '찜하기' : '찜 풀기'}`} onPress={() => toggleHold(item)} disabled={holding.data === undefined || hold.busy} color={kept ? colors.text.primary : colors.text.muted} testID={`hold-${item.id}`} />
                   )}
                 </View>
               );
@@ -134,7 +138,7 @@ export default function GiftWishlistScreen() {
                 </>
               ) : !shown.received && (
                 <SheetAction
-                  icon={Bookmark} label={held.includes(shown.id) ? '찜 풀기' : `찜하기 (${partner.name}에게는 안 보여요)`} testID="btn-hold"
+                  icon={Bookmark} label={willHold(shown) ? `찜하기 (${partner.name}에게는 안 보여요)` : '찜 풀기'} testID="btn-hold"
                   onPress={() => toggleHold(shown)} disabled={holding.data === undefined} busy={hold.busy}
                 />
               )}
@@ -150,14 +154,14 @@ export default function GiftWishlistScreen() {
 /** 내 목록에서 받았다고 표시하거나 되돌린다. 서버가 받아 주지 않으면 원래대로 돌아가고 시트는 남는다. */
 function ReceivedAction({ wish, onDone }: { wish: Wish; onDone: () => void }) {
   const { submit, busy, failed } = useSubmit('wish-received');
-  // 저장하는 동안 목록은 먼저 바뀌지만 버튼의 말은 끝날 때까지 그대로 둔다.
+  // 저장하는 동안 목록은 먼저 바뀌지만 버튼의 말은 끝날 때까지 그대로 둔다. 저장하지 못했을 때도 두어, 다시 누르면 하려던 대로 다시 저장한다.
   const [was, setWas] = useState(wish.received);
-  if (!busy && was !== wish.received) setWas(wish.received);
+  if (!busy && !failed && was !== wish.received) setWas(wish.received);
   return (
     <>
       <SheetAction
         icon={was ? Undo2 : Check} label={was ? '아직 못 받았어요' : '받았어요'} busy={busy} testID="btn-received"
-        onPress={() => { void submit(() => setReceived(wish.id, !wish.received), onDone); }}
+        onPress={() => { void submit(() => setReceived(wish.id, !was), onDone); }}
       />
       {failed && <SaveFailed />}
     </>

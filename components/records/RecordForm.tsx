@@ -20,6 +20,7 @@ import { size, space, typography } from '../../design-system/tokens';
 import { DatePicker } from '../DatePicker';
 import { Line, LineInput } from '../form/Line';
 import { PhotoDraft, PhotoSlot } from '../form/PhotoSlot';
+import { useTried } from '../form/useTried';
 import { useSubmit } from '../useSubmit';
 
 interface TextLine<T extends FieldValues> extends Pick<TextInputProps, 'placeholder' | 'maxLength' | 'multiline' | 'keyboardType'> {
@@ -41,7 +42,7 @@ interface RecordFormProps<T extends FieldValues> {
   required: FieldPath<T>[];
   /** 사진을 붙이는 기록에만 준다 */
   photo?: PhotoDraft;
-  /** changed 는 처음 값과 달라진 칸의 이름. 고칠 때는 이것만 적는다. */
+  /** changed 는 처음 값과 달라졌거나 앞에서 저장하려 했던 칸의 이름. 고칠 때는 이것만 적는다. */
   onSave: (values: T, photo: PhotoEdit, changed: string[]) => Promise<unknown>;
   onSaved: () => void;
   onForm: (state: { dirty: boolean; busy: boolean }) => void;
@@ -60,13 +61,14 @@ export function RecordForm<T extends FieldValues>({ heading, schema, title, day,
   const [photo, setPhoto] = useState(before);
   const [picking, setPicking] = useState(false);
   const { submit, busy, failed, why } = useSubmit('record');
+  const tried = useTried();
   const values = watch();
   const changed = Object.keys(initial).filter(key => values[key] !== initial[key]);
   const dirty = photo !== before || changed.length > 0;
   useEffect(() => { onForm({ dirty, busy }); }, [dirty, busy, onForm]);
 
   const ready = required.every(name => String(values[name] ?? '').trim() !== '');
-  const save = handleSubmit(checked => { Keyboard.dismiss(); void submit(() => onSave(checked, photo?.edit ?? null, changed), onSaved); });
+  const save = handleSubmit(checked => { Keyboard.dismiss(); const keys = tried(changed); void submit(() => onSave(checked, photo?.edit ?? null, keys), onSaved); });
   const picked = day ? String(values[day]) : '';
 
   return (

@@ -8,7 +8,7 @@ import EventDetailScreen from '../../app/event/[id]';
 import { handPhotos } from '../../components/event/useEventUploads';
 import { choosePhotos } from '../../core/photos/pick';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { answerAlert, erase, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, erase, failReads, holdReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhotos: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -223,6 +223,19 @@ describe('처음으로 남기기 [BR-FM9]', () => {
     await act(async () => deliver());
     await tap('btn-first-moment');
     expect(screen.getByLabelText('사진 바꾸기')).toBeTruthy();
+  });
+
+  it('[regression] 쓰는 사이 첫 사진이 올라와도 폼과 쓰던 글이 그대로다', async () => {
+    await open();
+    await tap('btn-first-moment');
+    await fireEvent.changeText(screen.getByTestId('input-title'), '우리의 첫 성수');
+    await fireEvent.changeText(screen.getByTestId('input-memo'), '비가 와서 카페에만 있었다');
+    const answer = holdReads('eventId'); // 사진 목록은 조금 뒤에 온다
+    await act(async () => { photo('p1'); seed('calendarEvents/e1', event({ photoIds: ['p1'] })); });
+    await answer();
+    await tap('btn-save');
+    expect(await screen.findByText('처음 한 것들에 남겼어요')).toBeTruthy();
+    expect(storedUnder('firstMoments/').map(([, m]) => [m.title, m.memo])).toEqual([['우리의 첫 성수', '비가 와서 카페에만 있었다']]);
   });
 
   it('[regression] 상대가 같은 일정에서 먼저 남겼으면 둘이 되지 않고 알려 준다', async () => {

@@ -9,7 +9,7 @@ import ComplimentJarScreen from '../../features/compliment-jar/ComplimentJarScre
 import FirstMomentsScreen from '../../features/first-moments/FirstMomentsScreen';
 import GiftWishlistScreen from '../../features/gift-wishlist/GiftWishlistScreen';
 import OurPlaylistScreen from '../../features/our-playlist/OurPlaylistScreen';
-import { answerAlert, erase, failNextWrite, failReads, holdReads, pickOn, renderApp, resetApp, restoreApp, seed, setClock, setOnline, stored, storedUnder, tap, tapOutside } from '../../test-utils/app';
+import { answerAlert, answerWrites, erase, failNextWrite, failReads, holdReads, holdWrites, pickOn, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, stored, storedUnder, tap, tapOutside } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhoto: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -209,6 +209,22 @@ describe('플레이리스트', () => {
     expect(openURL).toHaveBeenLastCalledWith(`https://www.youtube.com/results?search_query=${encodeURIComponent('밤 편지 가수')}`);
   });
 
+  it('[regression] [BR-6] 못 했다고 한 고치기가 서버에는 닿았어도, 처음 값으로 되돌려 저장하면 되돌아간다', async () => {
+    const { runTransaction } = require('../../__mocks__/firebase') as { runTransaction: jest.Mock };
+    const real = runTransaction.getMockImplementation()!;
+    song('노래', '2026-12-01');
+    await open();
+    await tap('song-노래'); await tap('btn-edit');
+    await type('input-title', '다른 노래');
+    runTransaction.mockImplementationOnce(async (...args: unknown[]) => { await real(...args); throw new Error('답을 받지 못함'); });
+    await tap('btn-save');
+    expect(await screen.findByTestId('save-failed')).toBeTruthy();
+    await type('input-title', '노래');
+    await tap('btn-save');
+    await closed('sheet-song');
+    expect(stored('playlistSongs/노래')!.title).toBe('노래');
+  });
+
   it('[BR-6] 상대가 넣은 노래도 지울 수 있다. 지우지 못하면 그대로 두고 알린다', async () => {
     song('노래', '2026-12-01');
     await open();
@@ -370,6 +386,38 @@ describe('선물 위시리스트', () => {
     expect(await screen.findByTestId('save-failed')).toBeTruthy();
     expect(within(screen.getByTestId('btn-received')).getByText('받았어요')).toBeTruthy();
     expect(stored('wishlistItems/장갑')).toMatchObject({ received: false });
+  });
+
+  /** 저장하는 중에 끊겨 못 했다고 한 뒤, 놓아 준 그 저장이 뒤늦게 닿는다 */
+  const cutThenLand = async (button: string) => {
+    holdWrites();
+    await tap(button);
+    await setOnline(false); await settle();
+    expect(screen.getByTestId('save-failed')).toBeTruthy();
+    await setOnline(true); await answerWrites(true);
+    holdWrites(false);
+  };
+
+  it('[regression] [BR-GW8] 찜하는 중에 끊긴 뒤 시킨 대로 다시 누르면, 남은 찜이 풀리지 않는다', async () => {
+    wish('모자');
+    await open();
+    await cutThenLand('hold-모자');
+    await tap('hold-모자'); await settle();
+    expect(stored('couples/c1/wishHolds/u1')).toEqual({ ids: ['모자'] });
+    expect(screen.queryByTestId('save-failed')).toBeNull();
+    await tap('hold-모자'); await settle(); // 저장된 뒤에는 풀 수 있다
+    expect(stored('couples/c1/wishHolds/u1')).toEqual({ ids: [] });
+  });
+
+  it('[regression] [BR-GW4] 받았다고 표시하는 중에 끊긴 뒤 다시 누르면, 표시가 되돌려지지 않는다', async () => {
+    wish('장갑', { addedBy: 'u1' });
+    await open();
+    await tap('whose-me'); await tap('wish-장갑');
+    await cutThenLand('btn-received');
+    expect(within(screen.getByTestId('btn-received')).getByText('받았어요')).toBeTruthy();
+    await tap('btn-received');
+    await closed('sheet-wish');
+    expect(stored('wishlistItems/장갑')).toMatchObject({ received: true });
   });
 
   it('상대 목록을 보다가 더하면 내 목록에 들어간다', async () => {

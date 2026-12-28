@@ -44,7 +44,8 @@ export default function DailyFoodScreen() {
   const day = picked !== null && picked <= today ? picked : today;
   const isToday = day === today;
   const [viewing, setViewing] = useState<string | null>(null);
-  const [heartFailed, setHeartFailed] = useState(false);
+  /** 저장하지 못한 하트. 놓아 준 저장이 나중에 닿을 수 있어, 다시 누르면 뒤집지 않고 하려던 대로 다시 저장한다. */
+  const [unsaved, setUnsaved] = useState<{ id: string; on: boolean } | null>(null);
   const camera = useCamera();
   const attempt = useAttempt();
   const { uploads, upload, retry, discard } = useMealUploads(day);
@@ -77,13 +78,15 @@ export default function DailyFoodScreen() {
       return [{
         key: 'heart', icon: Heart, label: '하트', on: log.hearted,
         onPress: () => {
-          haptic.light(); setHeartFailed(false);
-          attempt(() => setFoodHeart(log.id, !log.hearted)).catch(error => { console.error('[daily-food] 하트', error); haptic.warning(); setHeartFailed(true); });
+          const on = unsaved?.id === log.id ? unsaved.on : !log.hearted;
+          haptic.light(); setUnsaved(null);
+          attempt(() => setFoodHeart(log.id, on)).catch(error => { console.error('[daily-food] 하트', error); haptic.warning(); setUnsaved({ id: log.id, on }); });
         },
       }];
     }
     const meal = log.mealType;
-    if (meal === 'extra') return [];
+    // 앞에 찍은 것을 올리는 동안에는 새로 찍어도 올라가지 않는다.
+    if (meal === 'extra' || uploads.some(u => u.meal === meal && !u.failed)) return [];
     return [{ key: 'again', icon: Camera, label: '다시 찍기', onPress: () => { setViewing(null); setTimeout(() => { void capture(meal); }, MODAL_GAP_MS); } }];
   };
 
@@ -140,7 +143,7 @@ export default function DailyFoodScreen() {
             )}
           </>
         )}
-        {heartFailed && <SaveFailed />}
+        {unsaved && <SaveFailed />}
       </ScrollView>
 
       <PhotoViewer photos={photos} startId={viewing} onClose={() => setViewing(null)} actions={actions} {...(isToday ? { onDelete: (p: ViewerPhoto) => deleteFood(p.id) } : {})} />
