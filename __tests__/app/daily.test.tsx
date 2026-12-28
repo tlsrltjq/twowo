@@ -212,13 +212,14 @@ describe('오늘의 밥', () => {
   });
 
   it('[BR-DF7] 상대 사진에만 하트를 남길 수 있고, 내 사진에는 다시 찍기와 지우기가 있다', async () => {
-    food('f1', 'u2', 'lunch'); food('f2', 'u1', 'lunch');
+    food('f1', 'u2', 'lunch'); food('f2', 'u1', 'lunch', { heartAt: new Date() });
     await renderApp(<DailyFoodScreen />);
+    expect(screen.getByLabelText('내 점심 사진, 하트를 받았어요')).toBeTruthy();
     await tap('slot-partner-lunch');
     expect(screen.queryByTestId('btn-viewer-delete')).toBeNull();
     await tap('btn-viewer-heart');
     expect(stored('foodLogs/f1')!.heartAt).not.toBeNull();
-    expect(screen.getByLabelText('하트를 받았어요')).toBeTruthy();
+    expect(screen.getByLabelText('점심 사진, 하트를 남겼어요')).toBeTruthy();
     await tap('btn-viewer-close');
     await tap('slot-mine-lunch');
     expect(screen.queryByTestId('btn-viewer-heart')).toBeNull();
@@ -249,6 +250,7 @@ describe('오늘의 밥', () => {
     food('w', 'u2', 'lunch', { photoUrl: null, thumb: null, name: '김치볶음밥' });
     await renderApp(<DailyFoodScreen />);
     expect(screen.getByText('김치볶음밥')).toBeTruthy();
+    expect(screen.getByLabelText('점심, 김치볶음밥')).toBeTruthy();
     await tap('slot-partner-lunch');
     expect(screen.queryByTestId('photo-viewer')).toBeNull();
   });

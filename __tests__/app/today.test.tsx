@@ -59,6 +59,7 @@ describe('커버와 상대의 한 줄', () => {
     mood('u1', '2026-12-28', { memo: '배고파' });
     await renderApp(<TodayScreen />);
     expect(screen.getByText('나 · 배고파')).toBeTruthy();
+    expect(screen.getByLabelText('나, 배고파, 고치기')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('btn-my-mood'));
     expect(screen.getByTestId('input-mood-memo').props.value).toBe('배고파');
   });
@@ -67,6 +68,7 @@ describe('커버와 상대의 한 줄', () => {
     await renderApp(<TodayScreen />);
     expect(screen.queryByTestId('todo-mood')).toBeNull();
     expect(screen.getByText('나 · 아직 안 남겼어요')).toBeTruthy();
+    expect(screen.getByLabelText('나, 아직 안 남겼어요, 남기기')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('btn-my-mood'));
     expect(screen.getByTestId('input-mood-memo')).toBeTruthy();
     await act(async () => { setClock('2026-12-29 09:00'); });
@@ -92,6 +94,8 @@ describe('오늘 할 것', () => {
     expect(todoIds()).toEqual(['vote', 'compliment', 'dinner']);
     expect(screen.getByTestId('todo-vote-dot')).toBeTruthy();
     expect(screen.queryByTestId('todo-dinner-dot')).toBeNull();
+    expect(screen.getByTestId('todo-vote').props.accessibilityLabel).toMatch(/, 새로 온 것$/);
+    expect(screen.getByTestId('todo-dinner').props.accessibilityLabel).not.toMatch(/새로 온 것/);
     expect(screen.getByText('지우가 먼저 올렸어요')).toBeTruthy();
     for (const [id, route] of [['vote', '/(features)/vote'], ['compliment', '/(features)/compliment-jar']]) {
       await fireEvent.press(screen.getByTestId(`todo-${id}`));

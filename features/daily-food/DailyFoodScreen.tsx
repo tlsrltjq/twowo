@@ -158,17 +158,19 @@ function Photo({ log, styles }: { log: FoodLog; styles: Styles }) {
       {log.thumb ? <Image source={{ uri: log.thumb }} style={styles.photo} />
         : log.photoUrl ? <PhotoImage source={log.photoUrl} style={styles.photo} />
         : <View style={styles.written}><Text style={styles.writtenText} numberOfLines={3}>{log.name}</Text></View>}
-      {log.hearted && <View style={styles.heart} accessibilityLabel="하트를 받았어요"><Heart size={size.icon.sm} color={white} fill={white} strokeWidth={0} /></View>}
+      {log.hearted && <View style={styles.heart}><Heart size={size.icon.sm} color={white} fill={white} strokeWidth={0} /></View>}
     </>
   );
 }
 
 const open = (log: FoodLog, onOpen: (id: string) => void) => (log.photoUrl ? () => onOpen(log.id) : undefined);
+/** 화면 읽기가 읽을 말. 칸 전체가 한 덩어리로 읽히므로 하트와 적은 이름까지 여기에 담는다. */
+const spoken = (log: FoodLog, meal: string, heart: string) => [log.photoUrl ? `${meal} 사진` : `${meal}, ${log.name}`, log.hearted && heart].filter(Boolean).join(', ');
 
 function PartnerCell({ log, isToday, styles, meal, onOpen }: { log: FoodLog | undefined; isToday: boolean; styles: Styles; meal: Meal; onOpen: (id: string) => void }) {
   if (!log) return <View style={[styles.cell, styles.empty]} testID={`slot-partner-${meal}`}>{isToday && <Text style={styles.hint}>아직</Text>}</View>;
   return (
-    <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={`${MEAL_LABEL[meal]} 사진`} testID={`slot-partner-${meal}`}>
+    <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={spoken(log, MEAL_LABEL[meal], '하트를 남겼어요')} testID={`slot-partner-${meal}`}>
       <Photo log={log} styles={styles} />
     </Pressable>
   );
@@ -181,7 +183,7 @@ function MyCell({ log, pending, isNow, isToday, styles, colors, meal, onOpen, on
   if (pending) return <View style={styles.cell} testID={`slot-mine-${meal}`}><Pending upload={pending} styles={styles} onRetry={() => onRetry(pending)} onDiscard={() => onDiscard(pending.key)} /></View>;
   if (log) {
     return (
-      <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={`내 ${MEAL_LABEL[meal]} 사진`} testID={`slot-mine-${meal}`}>
+      <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={spoken(log, `내 ${MEAL_LABEL[meal]}`, '하트를 받았어요')} testID={`slot-mine-${meal}`}>
         <Photo log={log} styles={styles} />
       </Pressable>
     );

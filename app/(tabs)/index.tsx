@@ -58,6 +58,7 @@ export default function TodayScreen() {
   useTodoReminder(todos.leftAt);
 
   const myMood = todos.myMood.data;
+  const [myLine, myEdit] = myMood ? [describe(myMood), '고치기'] : ['아직 안 남겼어요', '남기기'];
 
   const mealUpload = (id: Todo['id']) => uploads.find(u => u.meal === id);
   const start = async (id: Todo['id']) => {
@@ -92,9 +93,9 @@ export default function TodayScreen() {
             <PartnerLine person={partner} mood={todos.partnerMood.data} loading={todos.loading} styles={styles} />
           )}
           {myMood !== undefined && !todos.loading && !todos.items.some(t => t.id === 'mood') && (
-            <Pressable testID="btn-my-mood" onPress={() => setMoodOpen(true)} disabled={offline} accessibilityRole="button" accessibilityLabel={`내 상태 한 줄 ${myMood ? '고치기' : '남기기'}`} style={styles.mine}>
-              <Text style={styles.mineText} numberOfLines={1}>나 · {myMood ? describe(myMood) : '아직 안 남겼어요'}</Text>
-              <Text style={styles.mineEdit}>{myMood ? '고치기' : '남기기'}</Text>
+            <Pressable testID="btn-my-mood" onPress={() => setMoodOpen(true)} disabled={offline} accessibilityRole="button" accessibilityLabel={`나, ${myLine}, ${myEdit}`} style={styles.mine}>
+              <Text style={styles.mineText} numberOfLines={1}>나 · {myLine}</Text>
+              <Text style={styles.mineEdit}>{myEdit}</Text>
             </Pressable>
           )}
         </View>}

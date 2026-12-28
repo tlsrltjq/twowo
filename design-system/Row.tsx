@@ -35,7 +35,7 @@ export function Row({ title, sub, left, right, dot = false, chevron = false, las
       <View style={styles.texts}>
         <View style={styles.titleLine}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          {dot && <View style={styles.dot} accessibilityLabel="새로 온 것" testID={testID ? `${testID}-dot` : undefined} />}
+          {dot && <View style={styles.dot} testID={testID ? `${testID}-dot` : undefined} />}
         </View>
         {sub !== undefined && <Text style={styles.sub} numberOfLines={1}>{sub}</Text>}
       </View>
@@ -51,7 +51,7 @@ export function Row({ title, sub, left, right, dot = false, chevron = false, las
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? [title, sub, typeof right === 'string' ? right : undefined].filter(Boolean).join(', ')}
+      accessibilityLabel={accessibilityLabel ?? [title, sub, typeof right === 'string' && right, dot && '새로 온 것'].filter(Boolean).join(', ')}
       style={({ pressed }) => [...style, pressed && styles.pressed]}
     >
       {body}
