@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useBackOnline } from '../utils/useOffline';
+
 export interface Pages<T> {
   items: T[];
   /** 첫 쪽을 읽는 중 */
@@ -47,6 +49,8 @@ export function usePages<T, C>(key: string | null, read: (cursor: C | null) => P
     setState(prev => ({ ...prev, failed: false, loading: prev.items.length === 0 }));
     void load(state.next, state.items);
   }, [load, state.next, state.items]);
+
+  useBackOnline(() => { if (state.failed) retry(); });
 
   const current = state.key === key;
   return {

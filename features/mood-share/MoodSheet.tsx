@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useSubmit } from '../../components/useSubmit';
 import { Member, useMembers } from '../../core/members';
@@ -8,12 +8,12 @@ import { addDaysYMD, weekdayOf } from '../../core/utils/date';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { Chip } from '../../design-system/Chip';
-import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Sheet } from '../../design-system/Sheet';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, radius, size, space, typography, white } from '../../design-system/tokens';
+import { Toggle } from '../../design-system/Toggle';
+import { hairline, radius, size, space, typography } from '../../design-system/tokens';
 import { getRecentMoods, MEMO_MAX, Mood, MoodCheck, moodLabel, MOODS, setTodayMood } from './index';
 
 interface MoodSheetProps {
@@ -72,10 +72,7 @@ export function MoodSheet({ visible, onClose, today, current }: MoodSheetProps) 
       </View>
       <View style={styles.meet}>
         <Text style={styles.meetText}>오늘 만날 수 있어요</Text>
-        <Switch
-          testID="switch-can-meet" value={canMeet} onValueChange={v => { haptic.select(); setCanMeet(v); }} disabled={saving} accessibilityLabel="오늘 만날 수 있어요"
-          trackColor={{ false: colors.border.strong, true: colors.text.primary }} thumbColor={white} ios_backgroundColor={colors.border.strong}
-        />
+        <Toggle testID="switch-can-meet" value={canMeet} onChange={setCanMeet} disabled={saving} label="오늘 만날 수 있어요" />
       </View>
       {failed && <SaveFailed />}
       <Button testID="btn-mood-save" label={`${partner.name}에게 보이기`} onPress={save} loading={saving} />

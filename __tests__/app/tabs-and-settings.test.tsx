@@ -1,6 +1,7 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import TabsLayout from '../../app/(tabs)/_layout';
 import FeaturesScreen from '../../app/settings/features';
@@ -70,6 +71,14 @@ describe('쓰는 기능', () => {
     await setOnline(false);
     expect(screen.getByTestId('switch-couple-bingo').props.disabled).toBe(true);
   });
+});
+
+it('[regression] 끊김 띠는 머리말 아래에 자리를 차지해 뒤로 버튼을 덮지 않는다', async () => {
+  await renderApp(<FeaturesScreen />);
+  await setOnline(false);
+  expect(StyleSheet.flatten(screen.getByTestId('offline-strip').props.style).position).toBeUndefined();
+  await fireEvent.press(screen.getByTestId('btn-back'));
+  expect(router.back).toHaveBeenCalled();
 });
 
 describe('사귄 날', () => {

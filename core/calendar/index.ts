@@ -3,7 +3,7 @@ import {
   collection,
   deleteField,
   doc,
-  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -153,7 +153,7 @@ export function subscribeUpcoming(coupleId: string, today: string, next: (events
 
 /** 그날의 일정 */
 export async function getEventsOn(coupleId: string, ymd: string): Promise<CalendarEvent[]> {
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'calendarEvents'), where('coupleId', '==', coupleId),
     where('date', '>=', Timestamp.fromDate(kstDayStart(ymd))), where('date', '<=', Timestamp.fromDate(kstDayEnd(ymd))), orderBy('date', 'asc'), limit(5),
   ));

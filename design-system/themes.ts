@@ -3,6 +3,8 @@ export type Colors = {
   text:   { primary: string; secondary: string; muted: string; inverse: string };
   accent: { primary: string; ink: string; coral: string; warm: string; calm: string };
   border: { subtle: string; strong: string };
+  /** 스위치의 바탕. 손잡이는 늘 흰색이라 어두운 화면에서는 켠 바탕을 회색으로 낮춘다. */
+  toggle: { on: string; off: string };
   status: { success: string; warning: string; danger: string };
   overlay: string;
 };
@@ -24,6 +26,7 @@ const LIGHT_BASE = {
   bg:     { base: '#FFFFFF', surface: '#FFFFFF', subtle: '#F5F5F5' },
   text:   { primary: '#111111', secondary: '#5C5C5C', muted: '#8A8A8A', inverse: '#FFFFFF' },
   border: { subtle: '#EBEBEB', strong: '#D6D6D6' },
+  toggle: { on: '#111111', off: '#D6D6D6' },
   status: { success: '#3F8F5B', warning: '#D9902B', danger: '#D64545' },
   overlay: 'rgba(17,17,17,0.4)',
 };
@@ -32,6 +35,7 @@ const DARK_BASE = {
   bg:     { base: '#111111', surface: '#1A1A1A', subtle: '#262626' },
   text:   { primary: '#F2F2F2', secondary: '#B3B3B3', muted: '#7A7A7A', inverse: '#111111' },
   border: { subtle: '#2A2A2A', strong: '#3D3D3D' },
+  toggle: { on: '#8A8A8A', off: '#3D3D3D' },
   status: { success: '#5FB07D', warning: '#E8A94A', danger: '#F06A6A' },
   overlay: 'rgba(0,0,0,0.6)',
 };

@@ -15,8 +15,8 @@ export const router: Record<'push' | 'back' | 'navigate' | 'replace', jest.Mock>
 export const setParams = (params: Record<string, string>) => { require('expo-router').useLocalSearchParams.mockReturnValue(params); };
 export const setPath = (path: string) => { require('expo-router').usePathname.mockReturnValue(path); };
 
-const { onSnapshot, setDoc, getDocs } = fake;
-const normal = { onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), getDocs: getDocs.getMockImplementation() };
+const { onSnapshot, setDoc, getDocsFromServer } = fake;
+const normal = { onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), getDocsFromServer: getDocsFromServer.getMockImplementation() };
 /** match 에 걸리는 경로의 구독만 실패시킨다. 돌려받은 함수로 되돌린다. */
 export function failReads(match: string): () => void {
   onSnapshot.mockImplementation((ref: { path?: string; __collection?: string }, ...args: unknown[]) => {
@@ -31,8 +31,8 @@ export function failReads(match: string): () => void {
 export const failNextWrite = () => { setDoc.mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
 /** 나눠 읽기를 실패시킨다. 돌려받은 함수로 되돌린다. */
 export function failPages(): () => void {
-  getDocs.mockImplementation(async () => { throw new Error('읽기 실패'); });
-  return () => { getDocs.mockImplementation(normal.getDocs); };
+  getDocsFromServer.mockImplementation(async () => { throw new Error('읽기 실패'); });
+  return () => { getDocsFromServer.mockImplementation(normal.getDocsFromServer); };
 }
 
 const REAL_TIME = [
@@ -49,7 +49,7 @@ export function setClock(kst: string) {
 }
 /** 앱을 다시 앞으로 가져온다 */
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
-export const setOnline = (online: boolean) => act(async () => { mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
+export const setOnline = (online: boolean) => act(async () => { fake.setMockOffline(!online); mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
 /** 화면에 뜬 확인 창의 버튼을 누른다 */
 export const answerAlert = (alert: jest.SpyInstance, label: string) => act(async () => {
   const buttons = alert.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[];
@@ -70,8 +70,8 @@ export const tap = (testID: string, times = 1) => act(async () => {
 export function resetApp(couple: Record<string, unknown> = {}) {
   jest.clearAllMocks();
   fake.resetMockDb();
-  onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); getDocs.mockImplementation(normal.getDocs);
-  mockNet.online = true; mockNet.listeners.clear();
+  onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); getDocsFromServer.mockImplementation(normal.getDocsFromServer);
+  fake.setMockOffline(false); mockNet.online = true; mockNet.listeners.clear();
   setParams({}); setPath('/');
   appState = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, tell: (s: string) => void) => {

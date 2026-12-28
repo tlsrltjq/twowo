@@ -3,6 +3,7 @@ import { ReactNode, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from './IconButton';
+import { OfflineStrip } from './OfflineStrip';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { size, space, typography } from './tokens';
@@ -22,16 +23,19 @@ export function ScreenHeader({ title, sub, onBack, close = false, right }: Scree
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <View style={styles.bar}>
-      <View style={styles.side}>
-        {onBack && <IconButton icon={close ? X : ChevronLeft} label={close ? '닫기' : '뒤로'} onPress={onBack} size="lg" testID="btn-back" />}
+    <>
+      <View style={styles.bar}>
+        <View style={styles.side}>
+          {onBack && <IconButton icon={close ? X : ChevronLeft} label={close ? '닫기' : '뒤로'} onPress={onBack} size="lg" testID="btn-back" />}
+        </View>
+        <View style={styles.center}>
+          {title !== undefined && <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>}
+          {sub !== undefined && <Text style={styles.sub} numberOfLines={1}>{sub}</Text>}
+        </View>
+        <View style={[styles.side, styles.right]}>{right}</View>
       </View>
-      <View style={styles.center}>
-        {title !== undefined && <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>}
-        {sub !== undefined && <Text style={styles.sub} numberOfLines={1}>{sub}</Text>}
-      </View>
-      <View style={[styles.side, styles.right]}>{right}</View>
-    </View>
+      <OfflineStrip />
+    </>
   );
 }
 
@@ -40,10 +44,13 @@ export function TabHeader({ title, right }: { title: string; right?: ReactNode }
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <View style={styles.tabBar}>
-      <Text style={styles.tabTitle} accessibilityRole="header">{title}</Text>
-      <View style={styles.right}>{right}</View>
-    </View>
+    <>
+      <View style={styles.tabBar}>
+        <Text style={styles.tabTitle} accessibilityRole="header">{title}</Text>
+        <View style={styles.right}>{right}</View>
+      </View>
+      <OfflineStrip />
+    </>
   );
 }
 

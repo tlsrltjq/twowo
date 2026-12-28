@@ -5,7 +5,7 @@ import {
   doc,
   DocumentData,
   getCountFromServer,
-  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -97,6 +97,6 @@ export function subscribeWishlist(
 /** 우리 탭의 한 줄: 적어 둔 개수와 가장 최근 것 */
 export async function getWishlistSummary(coupleId: string): Promise<{ count: number; latest: string | null }> {
   const mine = query(collection(db, 'wishlistItems'), where('coupleId', '==', coupleId));
-  const [count, last] = await Promise.all([getCountFromServer(mine), getDocs(query(mine, orderBy('createdAt', 'desc'), limit(1)))]);
+  const [count, last] = await Promise.all([getCountFromServer(mine), getDocsFromServer(query(mine, orderBy('createdAt', 'desc'), limit(1)))]);
   return { count: count.data().count, latest: (last.docs[0]?.data().name as string | undefined) ?? null };
 }

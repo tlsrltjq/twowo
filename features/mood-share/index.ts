@@ -1,4 +1,4 @@
-import { collection, doc, DocumentData, DocumentSnapshot, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenDoc } from '../../core/firestore-hooks/listen';
@@ -37,7 +37,7 @@ export function subscribeMood(coupleId: string, uid: string, date: string, next:
 
 // BR-7: 최근 기록(읽기만)
 export async function getRecentMoods(coupleId: string, uid: string, days = 7): Promise<MoodCheck[]> {
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'moodChecks'), where('coupleId', '==', coupleId), where('userId', '==', uid), orderBy('date', 'desc'), limit(days),
   ));
   return snap.docs.map(read);

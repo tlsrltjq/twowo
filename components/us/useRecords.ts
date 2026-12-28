@@ -6,6 +6,7 @@ import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { iGa } from '../../core/utils/josa';
+import { useBackOnline } from '../../core/utils/useOffline';
 import { Compliment, getComplimentSummary, subscribeUnreadCompliments } from '../../features/compliment-jar';
 import { getBingoSummary } from '../../features/couple-bingo';
 import { getMomentsSummary } from '../../features/first-moments';
@@ -73,6 +74,7 @@ export function useRecords(): { rows: RecordRow[]; loading: boolean } {
     return () => { alive = false; };
   }, [coupleId, me.uid, shown]);
   useFocusEffect(load);
+  useBackOnline(load);
   useEffect(() => { setLoaded({}); }, [coupleId]);
 
   const rows = shown.map((record): RecordRow => {

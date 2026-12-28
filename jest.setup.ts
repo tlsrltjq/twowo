@@ -16,6 +16,11 @@ jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle:      { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
 }));
 
+// 인터넷은 늘 연결된 것으로 둔다. 끊김을 보는 화면 테스트는 test-utils/mocks 의 것을 쓴다.
+jest.mock('@react-native-community/netinfo', () => ({
+  addEventListener: jest.fn((tell: (state: { isInternetReachable: boolean }) => void) => { tell({ isInternetReachable: true }); return () => {}; }),
+}));
+
 // expo-notifications 기본 모킹
 jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),

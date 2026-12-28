@@ -61,6 +61,25 @@ describe('커버와 상대의 한 줄', () => {
     await fireEvent.press(screen.getByTestId('btn-my-mood'));
     expect(screen.getByTestId('input-mood-memo').props.value).toBe('배고파');
   });
+
+  it('할 것에 상태 한 줄이 없는 시간에도 남길 수 있고, 할 것에 있으면 두 번 나오지 않는다', async () => {
+    await renderApp(<TodayScreen />);
+    expect(screen.queryByTestId('todo-mood')).toBeNull();
+    expect(screen.getByText('나 · 아직 안 남겼어요')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('btn-my-mood'));
+    expect(screen.getByTestId('input-mood-memo')).toBeTruthy();
+    await act(async () => { setClock('2026-12-29 09:00'); });
+    await comeBack();
+    expect(screen.getByTestId('todo-mood')).toBeTruthy();
+    expect(screen.queryByTestId('btn-my-mood')).toBeNull();
+  });
+
+  it('상태 한 줄을 끄면 두 사람의 줄이 모두 빠진다', async () => {
+    seed('featureSettings/c1_mood-share', { coupleId: 'c1', featureId: 'mood-share', enabled: false });
+    await renderApp(<TodayScreen />);
+    expect(screen.queryByTestId('partner-line')).toBeNull();
+    expect(screen.queryByTestId('btn-my-mood')).toBeNull();
+  });
 });
 
 describe('오늘 할 것', () => {
@@ -123,7 +142,9 @@ describe('오늘 할 것', () => {
 
   it('[BR-TD7] 인터넷이 끊기면 내용은 그대로 두고 할 것만 누를 수 없게 한다', async () => {
     await renderApp(<TodayScreen />);
+    expect(screen.queryByTestId('offline-strip')).toBeNull();
     await setOnline(false);
+    expect(screen.getByTestId('offline-strip')).toBeTruthy();
     expect(todoIds()).toEqual(['dinner', 'gratitude', 'night']);
     await tap('todo-gratitude');
     expect(router.push).not.toHaveBeenCalled();

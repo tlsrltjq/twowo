@@ -3,7 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -83,7 +83,7 @@ export async function removeCandidate(candidateId: string): Promise<void> {
 
 export async function clearAllCandidates(coupleId: string): Promise<void> {
   const q = query(collection(db, 'dateCandidates'), where('coupleId', '==', coupleId));
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   if (snap.empty) return;
   const batch = writeBatch(db);
   snap.docs.forEach(d => batch.delete(d.ref));
@@ -147,7 +147,7 @@ export async function getVoteHistory(
     orderBy('startedAt', 'desc'),
     limit(limitCount),
   );
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   return snap.docs.map(mapSession);
 }
 

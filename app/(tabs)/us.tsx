@@ -14,6 +14,7 @@ import { waGwa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
 import { AvatarPair } from '../../design-system/Avatar';
 import { IconButton } from '../../design-system/IconButton';
+import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Row } from '../../design-system/Row';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -48,6 +49,7 @@ export default function UsScreen() {
         </View>
         <IconButton icon={Settings} label="설정" onPress={() => router.push('/settings')} testID="btn-settings" />
       </View>
+      <OfflineStrip />
       <ScrollView contentContainerStyle={styles.body}>
         {coupleId && <PhotoBundles coupleId={coupleId} today={today} />}
         {!ready ? <View style={styles.waiting}>{[0, 1, 2].map(i => <Skeleton key={i} height={size.row - space[4]} />)}</View>

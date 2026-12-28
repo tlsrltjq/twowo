@@ -10,6 +10,7 @@ import { TodoRow } from '../../components/today/TodoRow';
 import { useLastYear } from '../../components/today/useLastYear';
 import { useTodos } from '../../components/today/useTodos';
 import { CalendarEvent, subscribeUpcoming } from '../../core/calendar';
+import { useFeatures } from '../../core/features/useFeatures';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { scheduleMoodReminderIfNeeded } from '../../core/notifications';
@@ -20,6 +21,7 @@ import { useOffline } from '../../core/utils/useOffline';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Avatar } from '../../design-system/Avatar';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Row } from '../../design-system/Row';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton, SkeletonBlock } from '../../design-system/Skeleton';
@@ -39,6 +41,7 @@ export default function TodayScreen() {
   const offline = useOffline();
   const today = useTodayKST();
   const { partner, couple } = useMembers();
+  const { isOn } = useFeatures();
   const todos = useTodos();
   const upcoming = useLive<CalendarEvent[]>(coupleId && `upcoming:${coupleId}:${today}`, (next, fail) => subscribeUpcoming(coupleId!, today, next, fail));
   const lastYear = useLastYear(coupleId, today);
@@ -77,18 +80,19 @@ export default function TodayScreen() {
       {focused && couple?.coverPhoto && <StatusBar style="light" />}
       <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="never">
         <Cover today={today} />
+        <OfflineStrip />
 
-        <View style={styles.section}>
+        {isOn('mood-share') && <View style={styles.section}>
           {todos.partnerMood.failed ? <LoadFailed onRetry={todos.partnerMood.retry} testID="partner-failed" /> : (
             <PartnerLine person={partner} mood={todos.partnerMood.data} loading={todos.loading} styles={styles} />
           )}
-          {myMood && (
-            <Pressable testID="btn-my-mood" onPress={() => setMoodOpen(true)} disabled={offline} accessibilityRole="button" accessibilityLabel="내 상태 한 줄 고치기" style={styles.mine}>
-              <Text style={styles.mineText} numberOfLines={1}>나 · {describe(myMood)}</Text>
-              <Text style={styles.mineEdit}>고치기</Text>
+          {myMood !== undefined && !todos.loading && !todos.items.some(t => t.id === 'mood') && (
+            <Pressable testID="btn-my-mood" onPress={() => setMoodOpen(true)} disabled={offline} accessibilityRole="button" accessibilityLabel={`내 상태 한 줄 ${myMood ? '고치기' : '남기기'}`} style={styles.mine}>
+              <Text style={styles.mineText} numberOfLines={1}>나 · {myMood ? describe(myMood) : '아직 안 남겼어요'}</Text>
+              <Text style={styles.mineEdit}>{myMood ? '고치기' : '남기기'}</Text>
             </Pressable>
           )}
-        </View>
+        </View>}
 
         <View style={styles.section}>
           <SectionHeader title="오늘 할 것" />

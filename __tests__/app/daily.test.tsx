@@ -8,7 +8,7 @@ import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
 import { MoodCheck } from '../../features/mood-share';
 import { MoodSheet } from '../../features/mood-share/MoodSheet';
 import NightMessageScreen from '../../features/night-message/NightMessageScreen';
-import { answerAlert, comeBack, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, seed, setClock, setParams, stored, tap } from '../../test-utils/app';
+import { answerAlert, comeBack, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, stored, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
@@ -92,6 +92,15 @@ describe('자기 전 한 마디', () => {
     expect(screen.getByTestId('day-2026-12-27')).toBeTruthy();
     expect(screen.getByText('푹 자')).toBeTruthy();
     expect(screen.queryByTestId('history-failed')).toBeNull();
+  });
+
+  it('[regression] [BR-NM6] 인터넷이 끊겨 지난 말을 모르면 없는 것처럼 비워 두지 않고, 돌아오면 스스로 읽는다', async () => {
+    seed('nightMessages/c1_u2_2026-12-27_night', { coupleId: 'c1', userId: 'u2', date: '2026-12-27', type: 'night', text: '어제의 잘자', sentAt: new Date() });
+    await setOnline(false);
+    await renderApp(<NightMessageScreen />);
+    expect(screen.getByTestId('history-failed')).toBeTruthy();
+    await setOnline(true);
+    await waitFor(() => expect(screen.getByText('어제의 잘자')).toBeTruthy());
   });
 
   it('오늘 탭에서 고른 인사로 연다', async () => {

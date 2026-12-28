@@ -7,6 +7,7 @@ import { backfillAlbum } from '../../core/album/backfill';
 import { Bundle, getPastBundles } from '../../core/album/bundles';
 import { Period, thisWeek } from '../../core/album/periods';
 import { useLive } from '../../core/firestore-hooks';
+import { useBackOnline } from '../../core/utils/useOffline';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { Skeleton } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
@@ -54,6 +55,7 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
     return () => { alive = false; };
   }, [coupleId, today, filled]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(loadPast);
+  useBackOnline(loadPast);
 
   const loadMore = async () => {
     if (!past?.next) return;

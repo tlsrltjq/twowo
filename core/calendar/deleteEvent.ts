@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, runTransaction,where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocsFromServer, query, runTransaction,where } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { albumRef } from '../album';
@@ -11,7 +11,7 @@ import { forgetPhoto, photoDataRefForCouple } from '../photos';
 export async function deleteEvent(eventId: string): Promise<void> {
   const event = await getDoc(doc(db, 'calendarEvents', eventId));
   if (!event.exists() || typeof event.data()?.coupleId !== 'string') throw new Error('일정을 찾을 수 없습니다');
-  const photosSnap = await getDocs(
+  const photosSnap = await getDocsFromServer(
     query(collection(db, 'photos'), where('coupleId', '==', event.data()!.coupleId), where('eventId', '==', eventId)),
   );
 

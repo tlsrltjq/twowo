@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import UsScreen from '../../app/(tabs)/us';
 import AlbumScreen from '../../app/album/[period]';
 import { yearBefore } from '../../components/today/useLastYear';
-import { answerAlert, failPages, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, failPages, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
 
 const photo = (id: string, date: string, more: object = {}) => seed(`couples/c1/album/${id}`, {
   date, source: 'food', sourceId: `food-${id}`, ref: `fsphoto:c1/${id}`, thumb: 'data:image/jpeg;base64,QUJD', by: 'u1', createdAt: new Date(`${date}T03:00:00Z`), ...more,
@@ -72,6 +72,16 @@ describe('쌓는 기록', () => {
     expect(screen.getByTestId('record-our-playlist')).toHaveTextContent('시작하기', { exact: false });
     expect(screen.getByTestId('record-gift-wishlist')).toHaveTextContent('불러오지 못했어요', { exact: false });
     expect(screen.getByTestId('record-gift-wishlist')).not.toHaveTextContent('시작하기', { exact: false });
+  });
+
+  it('[regression] [BR-US1] 인터넷이 끊긴 채 열면 있는 빙고판을 "시작하기"라 하지 않고, 돌아오면 스스로 읽는다', async () => {
+    seed('bingoBoards/b1', { coupleId: 'c1', status: 'active', boardType: 'couple', items: Array(25).fill('칸'), checkedItems: { 0: true, 1: true }, completedLines: [], startedAt: new Date() });
+    await setOnline(false);
+    await renderApp(<UsScreen />);
+    await act(async () => { jest.advanceTimersByTime(2000); });
+    expect(screen.getByTestId('record-couple-bingo')).toHaveTextContent('불러오지 못했어요', { exact: false });
+    await setOnline(true);
+    await waitFor(() => expect(screen.getByTestId('record-couple-bingo')).toHaveTextContent('2/25', { exact: false }));
   });
 
   it('매일 쓰는 화면을 때가 아니어도 열 수 있다', async () => {

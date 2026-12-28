@@ -16,6 +16,15 @@ if (tsIdx !== -1) {
   };
 }
 
+const NO_HEX = {
+  selector: "Literal[value=/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/]",
+  message: '직접 HEX 색상 금지. design-system/tokens.ts 토큰을 사용하세요.',
+};
+const NO_GET_DOCS = {
+  selector: "ImportSpecifier[imported.name='getDocs']",
+  message: 'getDocs 는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘요. getDocsFromServer 를 쓰세요.',
+};
+
 export default [
   ...filteredExpoConfig,
 
@@ -46,13 +55,7 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "Literal[value=/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/]",
-          message: '직접 HEX 색상 금지. design-system/tokens.ts 토큰을 사용하세요.',
-        },
-      ],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS],
     },
   },
 
@@ -102,6 +105,7 @@ export default [
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       'no-restricted-imports': 'off',
+      'no-restricted-syntax': ['error', NO_HEX],
       '@typescript-eslint/no-require-imports': 'off',
       'import/first': 'off',  // jest.mock() 호이스팅 패턴에서 import 순서 제약 완화
     },

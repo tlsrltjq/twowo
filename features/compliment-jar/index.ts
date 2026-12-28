@@ -1,4 +1,4 @@
-import { addDoc, collection, DocumentData, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
+import { addDoc, collection, DocumentData, getCountFromServer, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
@@ -75,6 +75,6 @@ export function subscribeUnreadCompliments(coupleId: string, uid: string, next: 
 /** 우리 탭의 한 줄: 내가 받은 개수와 가장 최근에 받은 것 */
 export async function getComplimentSummary(coupleId: string, uid: string): Promise<{ count: number; latest: string | null }> {
   const received = query(collection(db, 'compliments'), where('coupleId', '==', coupleId), where('toUid', '==', uid));
-  const [count, last] = await Promise.all([getCountFromServer(received), getDocs(query(received, orderBy('createdAt', 'desc'), limit(1)))]);
+  const [count, last] = await Promise.all([getCountFromServer(received), getDocsFromServer(query(received, orderBy('createdAt', 'desc'), limit(1)))]);
   return { count: count.data().count, latest: (last.docs[0]?.data().text as string | undefined) ?? null };
 }

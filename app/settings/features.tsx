@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getRegistry, setFeatureEnabled } from '../../core/features';
@@ -14,7 +14,8 @@ import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, size, space, typography, white } from '../../design-system/tokens';
+import { Toggle } from '../../design-system/Toggle';
+import { hairline, size, space, typography } from '../../design-system/tokens';
 
 const FEATURES = getRegistry().filter(f => f.status === 'experimental');
 
@@ -32,7 +33,6 @@ export default function FeaturesScreen() {
 
   const toggle = async (id: string, on: boolean) => {
     if (!coupleId) return;
-    haptic.select();
     setFailed(false);
     setChosen(prev => ({ ...prev, [id]: on }));
     try {
@@ -60,10 +60,7 @@ export default function FeaturesScreen() {
                 <Text style={styles.sub}>{ready && !on ? '꺼 두었어요. 남긴 기록은 지워지지 않아요' : feature.description}</Text>
               </View>
               {!ready ? <Skeleton width={size.touch} height={size.icon.lg} /> : (
-                <Switch
-                  testID={`switch-${feature.id}`} value={on} disabled={offline || feature.id in chosen} onValueChange={next => { void toggle(feature.id, next); }}
-                  trackColor={{ false: colors.border.strong, true: colors.text.primary }} thumbColor={white} ios_backgroundColor={colors.border.strong} accessibilityLabel={feature.name}
-                />
+                <Toggle testID={`switch-${feature.id}`} value={on} disabled={offline || feature.id in chosen} onChange={next => { void toggle(feature.id, next); }} label={feature.name} />
               )}
             </View>
           );

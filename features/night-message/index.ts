@@ -1,4 +1,4 @@
-import { collection, doc, DocumentData, getDocs, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
@@ -63,7 +63,7 @@ const DAYS_PER_PAGE = 14;
  */
 export async function getGreetingHistory(coupleId: string, before: string): Promise<{ days: GreetingDay[]; next: string | null }> {
   const max = DAYS_PER_PAGE * 4;
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'nightMessages'), where('coupleId', '==', coupleId), where('date', '<', before), orderBy('date', 'desc'), limit(max),
   ));
   const all = snap.docs.map(read);

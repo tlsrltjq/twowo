@@ -1,7 +1,7 @@
 // 우리 탭의 사진 묶음과 "작년 오늘"이 쓰는 목록(ADR-036). 사진이 어디에 붙어 있든 날짜로 한 번에 찾는다.
 // 사진을 올리는 쪽이 원본과 같은 트랜잭션에서 한 줄을 쓰고, 지울 때 함께 지운다.
 import {
-  collection, doc, DocumentData, getCountFromServer, getDocs, limit, orderBy, query, QueryConstraint, QueryDocumentSnapshot,
+  collection, doc, DocumentData, getCountFromServer, getDocsFromServer, limit, orderBy, query, QueryConstraint, QueryDocumentSnapshot,
   serverTimestamp, startAfter, where,
 } from 'firebase/firestore';
 
@@ -62,12 +62,12 @@ export async function getAlbumPage(
   coupleId: string, range: { from: string; to: string }, size: number, after?: AlbumCursor | null,
 ): Promise<{ entries: AlbumEntry[]; cursor: AlbumCursor | null }> {
   const filters: QueryConstraint[] = [...within(range.from, range.to), limit(size), ...(after ? [startAfter(after)] : [])];
-  const snap = await getDocs(query(albumCollection(coupleId), ...filters));
+  const snap = await getDocsFromServer(query(albumCollection(coupleId), ...filters));
   return { entries: snap.docs.map(read), cursor: snap.docs.length < size ? null : snap.docs[snap.docs.length - 1]! };
 }
 
 /** 그날보다 앞선 사진 가운데 가장 새것 */
 export async function getLatestBefore(coupleId: string, date: string): Promise<AlbumEntry | null> {
-  const snap = await getDocs(query(albumCollection(coupleId), where('date', '<', date), orderBy('date', 'desc'), limit(1)));
+  const snap = await getDocsFromServer(query(albumCollection(coupleId), where('date', '<', date), orderBy('date', 'desc'), limit(1)));
   return snap.docs[0] ? read(snap.docs[0]) : null;
 }

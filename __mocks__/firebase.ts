@@ -172,6 +172,10 @@ export const writeBatch = jest.fn((_db: any) => {
   return batch;
 });
 
-export const getDocs = jest.fn(async (q: QueryRef) => runQuery(q));
-export const getDocsFromServer = jest.fn(async (q: QueryRef) => runQuery(q));
-export const getCountFromServer = jest.fn(async (q: QueryRef) => ({ data: () => ({ count: runQuery(q).size }) }));
+/** 실제 SDK 처럼, 끊기면 getDocs 는 빈 결과를 돌려주고 서버에 확인하는 읽기는 실패한다. */
+let mockOffline = false;
+export const setMockOffline = (offline: boolean) => { mockOffline = offline; };
+const fromServer = <T>(read: () => T): T => { if (mockOffline) throw new Error('unavailable: the client is offline'); return read(); };
+export const getDocs = jest.fn(async (q: QueryRef) => runQuery(mockOffline ? { ...q, __collection: '__offline' } : q));
+export const getDocsFromServer = jest.fn(async (q: QueryRef) => fromServer(() => runQuery(q)));
+export const getCountFromServer = jest.fn(async (q: QueryRef) => fromServer(() => ({ data: () => ({ count: runQuery(q).size }) })));

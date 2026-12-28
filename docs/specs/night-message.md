@@ -51,4 +51,4 @@
 | BR-NM3 | 단위·화면 | greetings.test.ts, \_\_tests\_\_/app/daily.test.tsx | 그날 그 인사만 보낸 사람별로, 상대의 말을 크게 |
 | BR-NM4 | 단위·화면 | greetings.test.ts, daily.test.tsx | 05시 경계, 새벽 1시에 보낸 잘자, 쓰는 도중 시간대가 바뀜 |
 | BR-NM5 | 단위·화면 | greetings.test.ts, daily.test.tsx | 고치기를 누르면 쓴 말에서 다시 시작 |
-| BR-NM6 | 단위·화면·통합 | greetings.test.ts, daily.test.tsx, \_\_tests\_\_/integration/regression-history-order.test.ts | 하루가 잘리지 않음, 75일이 하루도 빠지지 않음 |
+| BR-NM6 | 단위·화면·통합 | greetings.test.ts, daily.test.tsx, \_\_tests\_\_/integration/regression-history-order.test.ts | 하루가 잘리지 않음, 75일이 하루도 빠지지 않음, 끊긴 채 열기 |

@@ -1,4 +1,4 @@
-import { collection, doc, DocumentData, DocumentSnapshot, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenDoc } from '../../core/firestore-hooks/listen';
@@ -38,7 +38,7 @@ const PER_PERSON = 15;
 
 /** BR-5: 지난 고마움을 날짜별로, 최신 날짜부터. before 보다 앞선 날만. 더 없으면 next 가 null. */
 export async function getGratitudeHistory(coupleId: string, uids: string[], before: string): Promise<{ days: GratitudeDay[]; next: string | null }> {
-  const lists = await Promise.all(uids.map(async uid => (await getDocs(query(
+  const lists = await Promise.all(uids.map(async uid => (await getDocsFromServer(query(
     collection(db, 'gratitudeEntries'), where('coupleId', '==', coupleId), where('userId', '==', uid),
     where('date', '<', before), orderBy('date', 'desc'), limit(PER_PERSON),
   ))).docs.map(read)));

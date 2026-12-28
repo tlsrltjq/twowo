@@ -2,7 +2,7 @@ import {
   collection,
   doc,
   DocumentData,
-  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -120,7 +120,7 @@ export async function startBoard(
   const ownerUid  = options.ownerUid  ?? null;
 
   // 동시 활성 상한 체크 (클라이언트 필터로 타입 분리)
-  const activeSnap = await getDocs(query(
+  const activeSnap = await getDocsFromServer(query(
     collection(db, 'bingoBoards'),
     where('coupleId', '==', coupleId),
     where('status', '==', 'active'),
@@ -174,7 +174,7 @@ export async function getBoardHistory(coupleId: string, limitCount = 20): Promis
     where('status', '==', 'completed'),
     limit(limitCount + 10), // 개인 보드 섞일 수 있어 여분 fetch
   );
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   return snap.docs
     .map(mapBoard)
     .filter(b => b.boardType === 'couple')
@@ -195,7 +195,7 @@ export async function getPersonalBoardHistory(
     where('boardType', '==', 'personal'),
     limit(limitCount),
   );
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   return snap.docs
     .map(mapBoard)
     .filter(b => b.ownerUid === ownerUid)
@@ -252,7 +252,7 @@ export async function toggleCell(
 
 /** 우리 탭의 한 줄: 지금 판에서 채운 칸과 완성한 줄. 판이 없으면 null */
 export async function getBingoSummary(coupleId: string): Promise<{ checked: number; lines: number } | null> {
-  const snap = await getDocs(query(collection(db, 'bingoBoards'), where('coupleId', '==', coupleId), where('status', '==', 'active'), limit(10)));
+  const snap = await getDocsFromServer(query(collection(db, 'bingoBoards'), where('coupleId', '==', coupleId), where('status', '==', 'active'), limit(10)));
   const board = snap.docs.map(mapBoard).filter(b => b.boardType === 'couple').sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0))[0];
   return board ? { checked: Object.keys(board.checkedItems).length, lines: board.completedLines.length } : null;
 }

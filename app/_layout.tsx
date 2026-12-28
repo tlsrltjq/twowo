@@ -15,7 +15,6 @@ import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useThemeStore } from '../core/stores/theme.store';
-import { OfflineBanner } from '../design-system/OfflineBanner';
 import { ThemeProvider } from '../design-system/ThemeContext';
 
 const routingInstrumentation = Sentry.reactNavigationIntegration();
@@ -96,7 +95,6 @@ function RootLayout() {
           <Stack.Screen name="danger-zone" />
         </Stack>
         </MembersProvider>
-        <OfflineBanner />
       </GestureHandlerRootView>
     </ThemeProvider>
   );

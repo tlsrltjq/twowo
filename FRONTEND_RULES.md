@@ -32,6 +32,7 @@
 
 ## 데이터 페칭 / 상태
 - Firestore 직접 `onSnapshot` 금지 (ADR-014). 기능의 구독 함수는 `listenQuery`/`listenDoc`으로 만들고, 화면은 `useLive`(실시간)·`usePages`(나눠 읽기)로 쓴다. 셋 다 `core/firestore-hooks/`에 있고 아직 모름·비어 있음·읽지 못함을 구분한다.
+- 한 번 읽기는 `getDocsFromServer`로 한다. `getDocs`는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘 "없음"으로 보인다(린트가 막는다). 끊긴 동안 읽지 못한 것은 `useBackOnline`으로 다시 읽는다. `usePages`에는 이미 들어 있다.
 - 같은 화면에서 같은 쿼리 중복 구독 금지 → 부모에서 한 번 구독, props 하향.
 - Zustand store **4개만** (`auth`/`couple`/`ui`/`feature`). 서버 상태 store 저장 금지. 새 store 추가 전 사용자 확인.
   → 훅 코드·store 책임/영속화 표: **`docs/_archive/frontend.md` 데이터 페칭 훅 / Zustand**
@@ -46,7 +47,7 @@
 
 ## 권한 / 오프라인 / 텍스트 / 로그
 - 권한: 시스템 다이얼로그 직행 금지 → rationale 먼저 설명. 거부 시 자동 재요청 X, "설정 열기" CTA 1회.
-- 오프라인: `@react-native-community/netinfo` 감지 + 상단 슬림 배너. 읽기는 Firestore 캐시로 안 멈춤.
+- 오프라인: `design-system/OfflineStrip`이 머리말(`ScreenHeader`·`TabHeader`) 바로 아래에 띠로 나온다. 제목과 버튼을 덮지 않는다. 머리말을 직접 그리는 화면은 그 아래에 띠를 넣는다. 읽기는 Firestore 캐시로 안 멈춤.
 - 텍스트: 1차 한국어만, i18n 라이브러리 미사용 (도입 시 ADR 추가). "~요" 말투로 쓰고, "상대방" 대신 닉네임으로 부른다.
 - 로그: debug용 `console.log`/`console.warn` 은 `__DEV__` 가드 필수. `console.error` 는 catch 블록 한정으로 가드 없이 허용 — Sentry 가 프로덕션 에러 로그를 캡처한다.
   → 권한 rationale 문구 표·라우팅 가드 패턴: **`docs/_archive/frontend.md`**
