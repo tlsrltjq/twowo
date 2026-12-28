@@ -124,8 +124,7 @@ export async function uploadPhoto(
   localUri: string,
   ctx: { coupleId: string; eventId: string; currentPhotoCount: number; width?: number; height?: number; operationId?: string }
 ): Promise<{ photoId: string; originalUrl: string; thumbUrl: string }>
-export async function deletePhoto(photoId: string): Promise<void>   // 메타 + Storage 모두 삭제
-export async function cleanupOrphans(coupleId: string): Promise<{ removed: number }>
+export async function deletePhoto(photoId: string): Promise<void>   // 메타 + 원본(photoData) 모두 삭제
 ```
 
 ## Firestore 사진 쓰기 패턴
@@ -140,7 +139,6 @@ export async function cleanupOrphans(coupleId: string): Promise<{ removed: numbe
 ## 테스트 (Jest)
 - `deleteEvent`: 사진 3장 첨부된 이벤트 삭제 → photos 문서 3개 + Storage 객체 6개 모두 사라지는지 (에뮬레이터).
 - `uploadPhoto`: 리사이즈/압축 결과 크기 한계, 썸네일 비율, MIME 검증.
-- `cleanupOrphans`: Firestore 없는 Storage 객체만 삭제하고 정상 메타데이터는 보존.
 
 ## BR ↔ 테스트 매핑
 | BR | 종류 | 위치 | 테스트 이름 |

@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "twowo",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.shingiseop.twowo",
@@ -23,7 +23,6 @@
         "backgroundColor": "#FFFFFF"
       },
       "permissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA"
       ]
     },
@@ -45,11 +44,16 @@
       "expo-router",
       "expo-font",
       ["expo-image-picker", {
-        "photosPermission": "둘다좋아가 일정에 사진을 첨부하기 위해 사진 라이브러리에 접근합니다."
+        "photosPermission": "일정과 채팅, 밥 기록에 사진을 올리기 위해 사진 보관함을 사용합니다.",
+        "cameraPermission": "밥 사진과 둘의 사진을 바로 찍기 위해 카메라를 사용합니다.",
+        "microphonePermission": false
       }],
-      "expo-camera",
+      ["expo-camera", {
+        "cameraPermission": "밥 사진과 둘의 사진을 바로 찍기 위해 카메라를 사용합니다.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }],
       "expo-notifications",
-      "expo-sqlite",
       [
         "expo-splash-screen",
         {
