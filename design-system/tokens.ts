@@ -29,17 +29,39 @@ export const colors = {
   overlay: 'rgba(17,17,17,0.4)',
 } as const;
 
+/** 크기 기준은 docs/specs/redesign.md 의 "크기" 표. 화면에서는 숫자를 직접 쓰지 않는다. */
 export const typography = {
-  display:  { fontSize: 32, lineHeight: 40, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
-  title1:   { fontSize: 24, lineHeight: 32, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
+  /** 함께한 일수, 초대 코드 같은 큰 숫자. 화면당 한 번만. */
+  display:  { fontSize: 34, lineHeight: 42, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
+  /** 화면 제목 */
+  title1:   { fontSize: 22, lineHeight: 30, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
+  /** 화면의 주인공 문장, 상세 제목 */
   title2:   { fontSize: 20, lineHeight: 28, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
-  body:     { fontSize: 16, lineHeight: 24, fontWeight: '400' as const, fontFamily: 'Pretendard-Regular' },
-  bodyBold: { fontSize: 16, lineHeight: 24, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
-  caption:  { fontSize: 14, lineHeight: 20, fontWeight: '400' as const, fontFamily: 'Pretendard-Regular' },
-  tiny:     { fontSize: 12, lineHeight: 16, fontWeight: '500' as const, fontFamily: 'Pretendard-Medium' },
-  button:   { fontSize: 16, lineHeight: 20, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
+  /** 크게 쓰는 한 줄 입력, 머리말 이름 */
+  title3:   { fontSize: 17, lineHeight: 24, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
+  body:     { fontSize: 15, lineHeight: 22, fontWeight: '400' as const, fontFamily: 'Pretendard-Regular' },
+  bodyBold: { fontSize: 15, lineHeight: 22, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
+  caption:  { fontSize: 13, lineHeight: 18, fontWeight: '400' as const, fontFamily: 'Pretendard-Regular' },
+  tiny:     { fontSize: 11, lineHeight: 15, fontWeight: '500' as const, fontFamily: 'Pretendard-Medium' },
+  button:   { fontSize: 15, lineHeight: 20, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
   /** 섹션 머리말. 카드 대신 이 라벨 + 구분선으로 영역을 나눈다. */
-  label:    { fontSize: 13, lineHeight: 18, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold', letterSpacing: 0.2 },
+  label:    { fontSize: 12, lineHeight: 17, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold', letterSpacing: 0.2 },
+} as const;
+
+/** 글자가 아닌 것의 크기 */
+export const size = {
+  /** 누르는 영역의 최소 크기 */
+  touch: 44,
+  /** 목록 한 줄 높이 */
+  row:   54,
+  /** 목록의 사진 썸네일 */
+  thumb: 40,
+  /** 오늘 탭 커버 사진 높이 */
+  cover: 216,
+  /** 프로필: 겹친 두 개 · 목록과 머리말 · 커버가 없을 때 · 프로필 고치기 */
+  avatar: { sm: 28, md: 32, lg: 56, xl: 96 },
+  /** 아이콘: 줄 안 · 탭과 머리말 */
+  icon: { sm: 16, md: 20, lg: 24 },
 } as const;
 
 export const space = {
