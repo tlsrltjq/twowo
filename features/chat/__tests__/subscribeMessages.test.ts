@@ -42,7 +42,7 @@ describe('subscribeMessages', () => {
     });
 
     const received: any[] = [];
-    subscribeMessages('couple-abc', msgs => received.push(...msgs));
+    subscribeMessages('couple-abc', page => received.push(...page.messages));
 
     expect(received).toHaveLength(1);
     expect(received[0]).toMatchObject({ senderId: 'u1', text: '안녕' });
@@ -54,7 +54,7 @@ describe('subscribeMessages', () => {
     seedMockDb('couples/m2', { senderId: 'u2', text: '텍스트', createdAt: { toDate: () => new Date() } });
 
     const received: any[] = [];
-    subscribeMessages('couple-abc', msgs => received.push(...msgs));
+    subscribeMessages('couple-abc', page => received.push(...page.messages));
 
     const withImg  = received.find(m => m.senderId === 'u1');
     const withText = received.find(m => m.senderId === 'u2');

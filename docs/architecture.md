@@ -145,11 +145,20 @@ enabled: boolean
 ```
 id: string                // 자동 생성 문서 ID
 senderId: string          // 작성자 userId
-text: string              // 메시지 본문 (1~1000자)
+text: string              // 메시지 본문 (1~1000자). 사진 메시지는 빈 문자열
+imageUrl?: string         // 사진 참조 'fsphoto:{coupleId}/{photoId}' (ADR-032)
 createdAt: Timestamp
 ```
-> 서브컬렉션으로 coupleId를 부모에서 상속. 최신 50개만 onSnapshot 구독.
+> 서브컬렉션으로 coupleId를 부모에서 상속. 최신 50개는 onSnapshot, 그 앞은 50개씩 조회.
 > Security Rule: isMyCouple(coupleId) + senderId == 본인 uid.
+
+### couples/{coupleId}/readStates (서브컬렉션)
+```
+id: string                // = 읽은 사람 uid
+chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdAt
+```
+> 안 읽은 수와 읽음 표시에 쓴다. 두 사람이 읽고 본인만 쓴다(지금보다 늦은 시각은 거부). `couples` 문서에 두지 않은 것은
+> 읽을 때마다 커플 문서를 구독하는 모든 화면이 다시 그려지고, 커플 문서의 수정 규칙을 넓혀야 하기 때문이다.
 
 ## 사진 업로드 전략 (ADR-032: Firestore 저장)
 - **라이브러리 선택** (expo-image-picker): 선택 후 expo-image-manipulator 로 압축하며 `base64: true` 로 바로 인코딩
@@ -194,7 +203,7 @@ createdAt: Timestamp
 
 | 기능(한글) | `features/` 폴더 = featureId | 탭/진입점 | Firestore 컬렉션 | status 초기값 |
 |------------|------------------------------|-----------|------------------|:-------------:|
-| 채팅               | `chat`             | `(tabs)/chat.tsx`              | couples/{id}/messages                 | active       |
+| 채팅               | `chat`             | `(tabs)/chat.tsx`              | couples/{id}/messages, couples/{id}/readStates | active       |
 | 둘다좋아           | `date-decision`    | 사이드바 → `(features)/vote`   | dateCandidates, voteSessions          | experimental |
 | 오늘의 컨디션      | `mood-share`       | 홈 카드 + `(tabs)/mood`        | moodChecks                            | experimental |
 | 데이트 빙고        | `couple-bingo`     | 사이드바 → `(features)/bingo`  | bingoBoards                           | experimental |

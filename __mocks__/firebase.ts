@@ -12,6 +12,7 @@ type QueryRef = { __collection: string; __filters: [string, string, any][] };
 
 const store = new Map<string, Record<string, any>>();
 const listeners = new Map<string, Set<(snap: any) => void>>();
+const noMeta = { fromCache: false, hasPendingWrites: false };
 
 const emitDoc = (path: string) => {
   const data = store.get(path);
@@ -100,7 +101,7 @@ export const onSnapshot = jest.fn((ref: DocRef | QueryRef, cb: (snap: any) => vo
         if (op === '==') return data[field] === value;
         return false;
       });
-      if (matches) docs.push({ data: () => data, id: path.split('/').pop(), __raw: data });
+      if (matches) docs.push({ data: () => data, id: path.split('/').pop(), metadata: noMeta, __raw: data });
     }
     // orderBy 적용
     if (orderByClauses.length > 0) {
@@ -114,7 +115,7 @@ export const onSnapshot = jest.fn((ref: DocRef | QueryRef, cb: (snap: any) => vo
         return 0;
       });
     }
-    cb({ docs });
+    cb({ docs, metadata: noMeta });
     return () => {};
   }
   // 단일 문서 스냅샷 (기존 동작 유지)

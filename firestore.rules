@@ -244,6 +244,17 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // ---------- readStates (사람별 마지막으로 읽은 시각) ----------
+      // 두 사람이 읽고, 본인 것만 쓴다. 값은 마지막으로 읽은 메시지의 시각이라 지금보다 늦을 수 없다.
+      match /readStates/{userId} {
+        allow get: if isMyCouple(coupleId);
+        allow create, update: if isMyCouple(coupleId)
+                      && userId == request.auth.uid
+                      && request.resource.data.keys().hasOnly(['chatReadAt'])
+                      && request.resource.data.chatReadAt is timestamp
+                      && request.resource.data.chatReadAt <= request.time;
+      }
+
       // ---------- photoData (ADR-032: 사진을 Firestore 에 base64 로 저장) ----------
       // 큰 이미지 한 장 = 문서 하나. 다른 문서는 'fsphoto:{coupleId}/{photoId}' 로 참조한다.
       match /photoData/{photoId} {

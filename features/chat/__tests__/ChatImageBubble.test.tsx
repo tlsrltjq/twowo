@@ -9,8 +9,11 @@ import { StyleSheet } from 'react-native';
 import ChatScreen from '../ChatScreen';
 
 jest.mock('../index', () => ({
-  subscribeMessages: (_: string, cb: (m: unknown[]) => void) => {
-    cb([{ id: 'm1', senderId: 'u1', imageUrl: 'data:image/jpeg;base64,QQ==', createdAt: new Date('2026-11-04T14:04:00') }]);
+  subscribeMessages: (_: string, cb: (page: unknown) => void) => {
+    cb({
+      messages: [{ id: 'm1', senderId: 'u1', imageUrl: 'data:image/jpeg;base64,QQ==', createdAt: new Date('2026-11-04T14:04:00') }],
+      cursor: null, hasMore: false, fromCache: false,
+    });
     return () => {};
   },
   sendMessage:      jest.fn(),

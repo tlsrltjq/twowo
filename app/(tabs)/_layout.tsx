@@ -17,7 +17,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react-native';
-import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentType, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Pressable,
@@ -34,7 +34,7 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, shadow, space, typography } from '../../design-system/tokens';
-import { subscribeUnreadCount } from '../../features/chat';
+import { useUnreadChat } from '../../features/chat/useUnreadChat';
 
 const SIDEBAR_WIDTH = 280;
 
@@ -66,21 +66,8 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
 
-  const chatSeenAt = useRef(new Date());
-  const [unreadChat, setUnreadChat]             = useState(0);
+  const unreadChat = useUnreadChat(coupleId, user?.uid ?? null, pathname === '/chat');
   const featureSettings = useFeatureSettings(coupleId);
-
-  useEffect(() => {
-    if (!coupleId || !user) return;
-    return subscribeUnreadCount(coupleId, user.uid, chatSeenAt.current, setUnreadChat);
-  }, [coupleId, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (pathname === '/chat') {
-      chatSeenAt.current = new Date();
-      setUnreadChat(0);
-    }
-  }, [pathname]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const slideAnim = useRef(new Animated.Value(SIDEBAR_WIDTH)).current;

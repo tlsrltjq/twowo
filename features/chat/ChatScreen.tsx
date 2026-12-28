@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImageIcon, RefreshCw, Send } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,11 +19,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePartnerProfile } from '../../core/couple';
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { useTodayKST } from '../../core/utils/useToday';
+import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, space, typography } from '../../design-system/tokens';
 import { formatDateLabel, getDateKey } from './helpers';
-import { Message, PendingImage,sendImageMessage, sendMessage, subscribeMessages } from './index';
+import { FailedText, Message, PendingImage, sendImageMessage, sendMessage } from './index';
+import { useChatMessages } from './useChatMessages';
 
 function formatTime(date: Date | null): string {
   if (!date) return '';
@@ -35,7 +38,8 @@ function formatTime(date: Date | null): string {
 type MsgItem  = { type: 'msg';     key: string; data: Message };
 type SepItem  = { type: 'sep';     key: string; label: string };
 type PendItem = { type: 'pending'; key: string; data: PendingImage };
-type ListItem = MsgItem | SepItem | PendItem;
+type FailItem = { type: 'failed';  key: string; data: FailedText };
+type ListItem = MsgItem | SepItem | PendItem | FailItem;
 
 function buildItems(messages: Message[]): (MsgItem | SepItem)[] {
   const items: (MsgItem | SepItem)[] = [];
@@ -67,33 +71,38 @@ export default function ChatScreen() {
 
   const { user, coupleId } = useAuthStore();
   const { partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
-  const [messages, setMessages]       = useState<Message[]>([]);
+  const today = useTodayKST(); // 자정이 지나면 '오늘' 구분선을 다시 그린다
+  const { messages, status, older, loadOlder, retry } = useChatMessages(coupleId);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const [failedTexts, setFailedTexts] = useState<FailedText[]>([]);
   const [inputText, setInputText]     = useState('');
-  const [sending, setSending]         = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const draft = useRef('');
 
-  // 메시지 실시간 구독
-  useEffect(() => {
-    if (!coupleId) return;
-    return subscribeMessages(coupleId, setMessages);
-  }, [coupleId]);
+  const changeDraft = useCallback((text: string) => {
+    draft.current = text;
+    setInputText(text);
+  }, []);
 
-  // 텍스트 전송
-  const handleSend = useCallback(async () => {
-    const text = inputText.trim();
-    if (!text || !coupleId || !user || sending) return;
-    setSending(true);
-    setInputText('');
-    try {
-      await sendMessage(coupleId, user.uid, text);
-    } catch {
-      setInputText(text);
-      Alert.alert('전송 실패', '메시지를 다시 보내주세요');
-    } finally {
-      setSending(false);
-    }
-  }, [inputText, coupleId, user, sending]);
+  // 텍스트 전송. 오프라인이면 서버 응답이 오지 않으므로 기다리지 않는다.
+  const submitText = useCallback((text: string) => {
+    if (!coupleId || !user) return;
+    sendMessage(coupleId, user.uid, text).catch(() => {
+      const tempId = `failed-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setFailedTexts(prev => [{ tempId, coupleId, senderId: user.uid, text }, ...prev]);
+    });
+  }, [coupleId, user]);
+
+  const handleSend = useCallback(() => {
+    const text = draft.current.trim();
+    if (!text) return;
+    changeDraft('');
+    submitText(text);
+  }, [changeDraft, submitText]);
+
+  const handleResend = useCallback((failed: FailedText) => {
+    setFailedTexts(prev => prev.filter(f => f.tempId !== failed.tempId));
+    submitText(failed.text);
+  }, [submitText]);
 
   // 이미지 선택 + 업로드
   const handlePickImage = useCallback(async () => {
@@ -147,10 +156,14 @@ export default function ChatScreen() {
     }
   }, [coupleId, user]);
 
-  // FlatList data: pending at front (= bottom in inverted), then Firestore messages with separators
+  // FlatList data: 실패·전송 중인 것이 앞(= inverted 라 맨 아래), 그 뒤로 메시지와 구분선
+  const isMyDraft = (p: { coupleId: string; senderId: string }) => p.coupleId === coupleId && p.senderId === user?.uid;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const messageItems = useMemo(() => buildItems(messages), [messages, today]);
   const listData: ListItem[] = [
-    ...pendingImages.filter(p => p.coupleId === coupleId && p.senderId === user?.uid).map<PendItem>(p => ({ type: 'pending', key: p.tempId, data: p })),
-    ...buildItems(messages),
+    ...failedTexts.filter(isMyDraft).map<FailItem>(f => ({ type: 'failed', key: f.tempId, data: f })),
+    ...pendingImages.filter(isMyDraft).map<PendItem>(p => ({ type: 'pending', key: p.tempId, data: p })),
+    ...messageItems,
   ];
 
   const renderItem = ({ item }: { item: ListItem }) => {
@@ -160,6 +173,19 @@ export default function ChatScreen() {
           <View style={styles.separatorLine} />
           <Text style={styles.separatorLabel}>{item.label}</Text>
           <View style={styles.separatorLine} />
+        </View>
+      );
+    }
+
+    if (item.type === 'failed') {
+      return (
+        <View style={[styles.bubbleRow, styles.bubbleRowRight]}>
+          <View style={[styles.bubble, styles.bubbleMine, styles.dimmed]}>
+            <Text style={[styles.bubbleText, styles.bubbleTextMine]}>{item.data.text}</Text>
+          </View>
+          <TouchableOpacity style={styles.resendBtn} onPress={() => handleResend(item.data)} accessibilityRole="button">
+            <Text style={styles.resendText}>보내지 못했어요 · 다시 보내기</Text>
+          </TouchableOpacity>
         </View>
       );
     }
@@ -196,7 +222,7 @@ export default function ChatScreen() {
             <PhotoImage source={msg.imageUrl} style={styles.chatImage} placeholderStyle={styles.chatImagePlaceholder} />
           </View>
         ) : (
-          <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubblePartner]}>
+          <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubblePartner, msg.pending && styles.dimmed]}>
             <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextPartner]}>
               {msg.text}
             </Text>
@@ -207,7 +233,6 @@ export default function ChatScreen() {
     );
   };
 
-  const isEmpty = messages.length === 0 && pendingImages.length === 0;
 
   return (
     <SafeAreaView testID="screen-chat" style={styles.safeArea} edges={['top']}>
@@ -220,13 +245,35 @@ export default function ChatScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        {isEmpty ? (
+        {listData.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>아직 주고받은 메시지가 없어요</Text>
+            {status === 'loading' && <View testID="chat-loading"><Spinner /></View>}
+            {status === 'ready' && <Text testID="chat-empty" style={styles.emptyText}>아직 주고받은 메시지가 없어요</Text>}
+            {status === 'offline' && <Text style={styles.emptyText}>인터넷에 연결되면 대화를 불러올게요</Text>}
+            {status === 'error' && (
+              <>
+                <Text style={styles.emptyText}>대화를 불러오지 못했어요</Text>
+                <TouchableOpacity style={styles.resendBtn} onPress={retry} accessibilityRole="button">
+                  <Text style={styles.resendText}>다시 시도</Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         ) : (
           <FlatList
+            testID="chat-list"
             data={listData}
+            onEndReached={loadOlder}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={older === 'idle' ? null : (
+              <View style={styles.older}>
+                {older === 'loading' ? <Spinner /> : (
+                  <TouchableOpacity style={styles.resendBtn} onPress={loadOlder} accessibilityRole="button">
+                    <Text style={styles.resendText}>이전 대화 다시 불러오기</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
             keyExtractor={item => item.key}
             renderItem={renderItem}
             inverted
@@ -236,15 +283,14 @@ export default function ChatScreen() {
         )}
 
         <View style={styles.inputBar}>
-          <TouchableOpacity style={styles.imageBtn} onPress={handlePickImage}>
+          <TouchableOpacity style={styles.imageBtn} onPress={handlePickImage} accessibilityRole="button" accessibilityLabel="사진 보내기">
             <ImageIcon size={22} color={colors.text.muted} />
           </TouchableOpacity>
           <TextInput
-            ref={inputRef}
             testID="input-chat"
             style={styles.input}
             value={inputText}
-            onChangeText={setInputText}
+            onChangeText={changeDraft}
             placeholder="메시지"
             placeholderTextColor={colors.text.muted}
             multiline
@@ -252,9 +298,11 @@ export default function ChatScreen() {
           />
           <TouchableOpacity
             testID="btn-chat-send"
-            style={[styles.sendBtn, (!inputText.trim() || sending) && styles.sendBtnDisabled]}
+            style={[styles.sendBtn, !inputText.trim() && styles.sendBtnDisabled]}
             onPress={handleSend}
-            disabled={!inputText.trim() || sending}
+            disabled={!inputText.trim()}
+            accessibilityRole="button"
+            accessibilityLabel="보내기"
           >
             <Send size={20} color={inputText.trim() ? colors.text.inverse : colors.text.muted} />
           </TouchableOpacity>
@@ -302,6 +350,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   imageOverlay:      { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   retryBtn:          { alignItems: 'center', gap: space[1] },
   retryText:         { ...typography.tiny, color: colors.text.inverse },
+
+  dimmed:            { opacity: 0.5 },
+  resendBtn:         { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[2] },
+  resendText:        { ...typography.caption, color: colors.accent.ink },
+  older:             { alignItems: 'center', paddingVertical: space[2] },
 
   empty:             { flex: 1, justifyContent: 'flex-end', padding: space[5] },
   emptyText:         { ...typography.caption, color: colors.text.muted },

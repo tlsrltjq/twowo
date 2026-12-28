@@ -65,7 +65,7 @@ it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사
   const pair = renewed.coupleId;
 
   let received: string[] = [];
-  const unsubscribe = subscribeMessages(pair, messages => { received = messages.map(message => message.text); });
+  const unsubscribe = subscribeMessages(pair, page => { received = page.messages.map(message => message.text); });
   try {
     select(0);
     await sendMessage(pair, alice.uid, 'shared hello');
