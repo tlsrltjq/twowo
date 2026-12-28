@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Camera, Heart, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCamera } from '../../components/camera/useCamera';
@@ -18,6 +18,7 @@ import { haptic } from '../../design-system/haptics';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, size, space, typography, white } from '../../design-system/tokens';
@@ -101,13 +102,13 @@ export default function DailyFoodScreen() {
           <>
             <View style={styles.row}>
               <View style={styles.label} />
-              {[partner, me].map(p => <View key={p.uid} style={styles.person}><Avatar person={p} size="sm" /><Text style={styles.name} numberOfLines={1}>{p.name}</Text></View>)}
+              {[partner, me].map(p => <View key={p.uid} style={styles.person}><Avatar person={p} size="sm" /><Text tight style={styles.name} numberOfLines={1}>{p.name}</Text></View>)}
             </View>
             {MEAL_TYPES.map(meal => {
               const isNow = isToday && meal === nowMeal;
               return (
                 <View key={meal} style={styles.row} testID={`meal-${meal}`}>
-                  <Text style={[styles.label, isNow && styles.labelNow]}>{MEAL_LABEL[meal]}</Text>
+                  <Text tight style={[styles.label, isNow && styles.labelNow]}>{MEAL_LABEL[meal]}</Text>
                   <PartnerCell log={find(partner.uid, meal)} isToday={isToday} styles={styles} meal={meal} onOpen={setViewing} />
                   <MyCell
                     log={find(me.uid, meal)} pending={isToday ? uploads.find(u => u.meal === meal) : undefined} isNow={isNow} isToday={isToday} styles={styles} colors={colors} meal={meal}
@@ -168,7 +169,7 @@ const open = (log: FoodLog, onOpen: (id: string) => void) => (log.photoUrl ? () 
 const spoken = (log: FoodLog, meal: string, heart: string) => [log.photoUrl ? `${meal} 사진` : `${meal}, ${log.name}`, log.hearted && heart].filter(Boolean).join(', ');
 
 function PartnerCell({ log, isToday, styles, meal, onOpen }: { log: FoodLog | undefined; isToday: boolean; styles: Styles; meal: Meal; onOpen: (id: string) => void }) {
-  if (!log) return <View style={[styles.cell, styles.empty]} testID={`slot-partner-${meal}`}>{isToday && <Text style={styles.hint}>아직</Text>}</View>;
+  if (!log) return <View style={[styles.cell, styles.empty]} testID={`slot-partner-${meal}`}>{isToday && <Text tight style={styles.hint}>아직</Text>}</View>;
   return (
     <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={spoken(log, MEAL_LABEL[meal], '하트를 남겼어요')} testID={`slot-partner-${meal}`}>
       <Photo log={log} styles={styles} />
@@ -192,7 +193,7 @@ function MyCell({ log, pending, isNow, isToday, styles, colors, meal, onOpen, on
   return (
     <Pressable style={[styles.cell, styles.empty, isNow && styles.now]} onPress={onCapture} accessibilityRole="button" accessibilityLabel={`${MEAL_LABEL[meal]} 찍기`} testID={`slot-mine-${meal}`}>
       {isNow
-        ? <><Camera size={size.icon.md} color={colors.accent.ink} strokeWidth={1.8} /><Text style={styles.nowText}>찍기</Text></>
+        ? <><Camera size={size.icon.md} color={colors.accent.ink} strokeWidth={1.8} /><Text tight style={styles.nowText}>찍기</Text></>
         : <Plus size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} />}
     </Pressable>
   );
@@ -206,7 +207,7 @@ function Pending({ upload, styles, onRetry, onDiscard }: { upload: MealUpload; s
       <View style={styles.cover}>
         {upload.failed ? (
           <>
-            <Pressable onPress={onRetry} accessibilityRole="button" style={styles.again} testID={`btn-retry-${upload.meal}`}><Text style={styles.againText}>다시 올리기</Text></Pressable>
+            <Pressable onPress={onRetry} accessibilityRole="button" style={styles.again} testID={`btn-retry-${upload.meal}`}><Text tight style={styles.againText}>다시 올리기</Text></Pressable>
             <Pressable onPress={onDiscard} accessibilityRole="button" accessibilityLabel="치우기" style={styles.discard} testID={`btn-discard-${upload.meal}`}><X size={size.icon.sm} color={white} strokeWidth={2} /></Pressable>
           </>
         ) : <ActivityIndicator color={white} />}

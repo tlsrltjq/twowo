@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LargePhoto } from '../../components/LargePhoto';
@@ -21,6 +21,7 @@ import { LoadFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';

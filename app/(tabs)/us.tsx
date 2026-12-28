@@ -1,7 +1,7 @@
 import { Href, router } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PhotoBundles } from '../../components/us/PhotoBundles';
@@ -18,6 +18,7 @@ import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Row } from '../../design-system/Row';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { size, space, typography } from '../../design-system/tokens';

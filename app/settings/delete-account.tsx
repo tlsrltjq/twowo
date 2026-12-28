@@ -1,7 +1,7 @@
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PasswordInput } from '../../components/form/PasswordInput';
@@ -22,6 +22,7 @@ import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { space, typography } from '../../design-system/tokens';
@@ -55,7 +56,7 @@ export default function DeleteAccountScreen() {
           {pending ? (
             <View style={styles.texts}>
               <Text style={styles.heading} accessibilityRole="header">계정을 마저 지워 주세요</Text>
-              <Text style={styles.lead} lineBreakStrategyIOS="hangul-word">연결과 프로필은 정리됐어요. 비밀번호를 적으면 남은 것까지 모두 지워요.</Text>
+              <Text style={styles.lead}>연결과 프로필은 정리됐어요. 비밀번호를 적으면 남은 것까지 모두 지워요.</Text>
             </View>
           ) : (
             <>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { avatarTones, radius, size as sizes, typography, white } from './tokens';

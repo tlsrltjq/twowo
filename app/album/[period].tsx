@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -17,6 +17,7 @@ import { LoadFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, space, typography } from '../../design-system/tokens';

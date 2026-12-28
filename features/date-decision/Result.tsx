@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useSubmit } from '../../components/useSubmit';
 import { useMembers } from '../../core/members';
@@ -10,6 +10,7 @@ import { Avatar, AvatarPair } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, size, space, typography } from '../../design-system/tokens';

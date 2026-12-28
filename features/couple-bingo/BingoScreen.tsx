@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { History } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
@@ -14,6 +14,7 @@ import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { size, space, typography } from '../../design-system/tokens';

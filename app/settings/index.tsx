@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccentPicker } from '../../components/settings/AccentPicker';
@@ -22,6 +22,7 @@ import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Segment } from '../../design-system/Segment';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { ACCENT_META, Colors } from '../../design-system/themes';
 import { hairline, size, space, typography } from '../../design-system/tokens';

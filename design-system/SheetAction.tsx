@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
 import type { LucideIcon } from './IconButton';
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { size, space, typography } from './tokens';

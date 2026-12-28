@@ -1,12 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { goBack } from '../../components/goBack';
 import { usePlace } from '../../core/auth/place';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { space, typography } from '../../design-system/tokens';
@@ -149,7 +150,7 @@ export default function LegalPage() {
     <SafeAreaView style={styles.screen} edges={['top']} testID="screen-legal">
       <ScreenHeader title={content?.title} onBack={goBack} close={covering} />
       {content ? (
-        <ScrollView contentContainerStyle={styles.body}><Text style={styles.text} lineBreakStrategyIOS="hangul-word">{content.body}</Text></ScrollView>
+        <ScrollView contentContainerStyle={styles.body}><Text style={styles.text}>{content.body}</Text></ScrollView>
       ) : <EmptyState title="없는 문서예요" action={{ label: '뒤로', onPress: goBack }} />}
     </SafeAreaView>
   );

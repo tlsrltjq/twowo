@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { haptic } from './haptics';
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { radius, size, space, typography } from './tokens';
@@ -24,7 +25,7 @@ export function Segment<T extends string>({ options, value, onChange, testID }: 
           key={id} testID={testID && `${testID}-${id}`} onPress={() => { if (id !== value) { haptic.select(); onChange(id); } }} hitSlop={{ top: 8, bottom: 8 }}
           accessibilityRole="tab" accessibilityLabel={name ?? label} accessibilityState={{ selected: id === value }} style={[styles.item, id === value && styles.on]}
         >
-          <Text style={[styles.text, id === value && styles.textOn]}>{label}</Text>
+          <Text tight style={[styles.text, id === value && styles.textOn]}>{label}</Text>
         </Pressable>
       ))}
     </View>

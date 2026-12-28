@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { ArrowDown, Camera } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
@@ -20,6 +20,7 @@ import { LoadFailed } from '../../design-system/LoadFailed';
 import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, shadow, size, space, typography } from '../../design-system/tokens';

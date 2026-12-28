@@ -1,6 +1,6 @@
 import { Camera, Pencil, Undo2 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 
 import { RecordBy } from '../../components/records/RecordBy';
 import { RecordPhoto } from '../../components/records/RecordPhoto';
@@ -11,9 +11,10 @@ import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { SheetAction } from '../../design-system/SheetAction';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, size, space, typography } from '../../design-system/tokens';
+import { hairline, size, space, textScale, typography } from '../../design-system/tokens';
 import type { Cell } from './Board';
 import { BingoBoard, ITEM_MAX, nearestLine, renameItem } from './index';
 
@@ -87,7 +88,7 @@ function Rename({ board, index, text: before, onSaved }: { board: BingoBoard; in
       <View>
         <Text style={styles.hint}>항목 고치기</Text>
         <TextInput
-          testID="input-item" value={text} onChangeText={setText} editable={!busy} autoFocus maxLength={Math.max(ITEM_MAX, before.length)} placeholder="함께 해 볼 것" placeholderTextColor={colors.text.muted}
+          maxFontSizeMultiplier={textScale.body} testID="input-item" value={text} onChangeText={setText} editable={!busy} autoFocus maxLength={Math.max(ITEM_MAX, before.length)} placeholder="함께 해 볼 것" placeholderTextColor={colors.text.muted}
           accessibilityLabel="항목" returnKeyType="done" onSubmitEditing={() => { if (ready) save(); }} style={styles.input}
         />
         <Text style={[styles.count, over && styles.over]}>{text.trim().length}/{ITEM_MAX}</Text>

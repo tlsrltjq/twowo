@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { StatusBar } from 'expo-status-bar';
 import { Images, RefreshCcw, X } from 'lucide-react-native';
 import { ReactNode, useCallback, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PickedPhoto, pickPhotos } from '../../core/photos/pick';
@@ -10,6 +10,7 @@ import { Button } from '../../design-system/Button';
 import { haptic } from '../../design-system/haptics';
 import { IconButton } from '../../design-system/IconButton';
 import { Spinner } from '../../design-system/Spinner';
+import { Text } from '../../design-system/Text';
 import { black, radius, size, space, typography, white } from '../../design-system/tokens';
 
 type Done = (photo: PickedPhoto | null) => void;

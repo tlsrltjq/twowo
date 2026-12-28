@@ -1,6 +1,7 @@
 import { ReactNode, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { hairline, space, typography } from './tokens';

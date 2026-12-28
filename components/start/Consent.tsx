@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
 import { haptic } from '../../design-system/haptics';
 import { IconButton } from '../../design-system/IconButton';
 import { Row } from '../../design-system/Row';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, size, space, typography } from '../../design-system/tokens';

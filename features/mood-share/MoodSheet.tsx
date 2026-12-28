@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { useSubmit } from '../../components/useSubmit';
 import { Member, useMembers } from '../../core/members';
@@ -10,10 +10,11 @@ import { Button } from '../../design-system/Button';
 import { Chip } from '../../design-system/Chip';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Sheet } from '../../design-system/Sheet';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { Toggle } from '../../design-system/Toggle';
-import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { hairline, radius, size, space, textScale, typography } from '../../design-system/tokens';
 import { getRecentMoods, MEMO_MAX, Mood, MoodCheck, moodLabel, MOODS, setTodayMood } from './index';
 
 interface MoodSheetProps {
@@ -62,7 +63,7 @@ export function MoodSheet({ visible, onClose, today, current }: MoodSheetProps) 
     <Sheet visible={visible} onClose={onClose} locked={saving} testID="sheet-mood">
       <View>
         <TextInput
-          testID="input-mood-memo" value={memo} onChangeText={setMemo} maxLength={MEMO_MAX} editable={!saving} returnKeyType="done"
+          maxFontSizeMultiplier={textScale.body} testID="input-mood-memo" value={memo} onChangeText={setMemo} maxLength={MEMO_MAX} editable={!saving} returnKeyType="done"
           placeholder="지금 어때요?" placeholderTextColor={colors.text.muted} accessibilityLabel="지금 어때요?" style={styles.memo}
         />
         <Text style={styles.count}>{memo.length}/{MEMO_MAX}</Text>

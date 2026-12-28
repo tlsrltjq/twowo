@@ -48,6 +48,9 @@ export const typography = {
   label:    { fontSize: 12, lineHeight: 17, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold', letterSpacing: 0.2 },
 } as const;
 
+/** 휴대폰의 글자 크기를 몇 배까지 따라갈지. 자리가 정해진 글자(머리말, 알약, 달력 칸)는 덜 커진다. */
+export const textScale = { body: 2, tight: 1.4 } as const;
+
 /** 글자가 아닌 것의 크기 */
 export const size = {
   /** 누르는 영역의 최소 크기 */

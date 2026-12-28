@@ -1,9 +1,10 @@
 import { ChevronLeft, X } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { IconButton } from './IconButton';
 import { OfflineStrip } from './OfflineStrip';
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { size, space, typography } from './tokens';
@@ -29,8 +30,8 @@ export function ScreenHeader({ title, sub, onBack, close = false, right }: Scree
           {onBack && <IconButton icon={close ? X : ChevronLeft} label={close ? '닫기' : '뒤로'} onPress={onBack} size="lg" testID="btn-back" />}
         </View>
         <View style={styles.center}>
-          {title !== undefined && <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>}
-          {sub !== undefined && <Text style={styles.sub} numberOfLines={1}>{sub}</Text>}
+          {title !== undefined && <Text tight style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>}
+          {sub !== undefined && <Text tight style={styles.sub} numberOfLines={1}>{sub}</Text>}
         </View>
         <View style={[styles.side, styles.right]}>{right}</View>
       </View>
@@ -46,7 +47,7 @@ export function TabHeader({ title, right }: { title: string; right?: ReactNode }
   return (
     <>
       <View style={styles.tabBar}>
-        <Text style={styles.tabTitle} accessibilityRole="header">{title}</Text>
+        <Text tight style={styles.tabTitle} accessibilityRole="header">{title}</Text>
         <View style={styles.right}>{right}</View>
       </View>
       <OfflineStrip />

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { size, space, typography } from './tokens';
@@ -24,7 +25,7 @@ export function HeaderButton({ label, onPress, busy = false, disabled = false, t
       testID={testID} onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off, busy }}
       style={({ pressed }) => [styles.area, pressed && styles.pressed]}
     >
-      {busy ? <ActivityIndicator size="small" color={colors.text.muted} /> : <Text style={[styles.text, disabled && styles.off]}>{label}</Text>}
+      {busy ? <ActivityIndicator size="small" color={colors.text.muted} /> : <Text tight style={[styles.text, disabled && styles.off]}>{label}</Text>}
     </Pressable>
   );
 }

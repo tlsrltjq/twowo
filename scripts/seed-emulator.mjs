@@ -198,6 +198,7 @@ function seedDaily() {
   }
   const night = ['오늘도 고생했어. 푹 자', '꿈에서 만나', '내일은 일찍 볼 수 있겠다', '따뜻하게 하고 자'];
   const morning = ['잘 잤어?', '비 온대, 우산 챙겨', '오늘 회의 잘하고 와'];
+  const thanks = ['데리러 와 줘서 고마웠어', '늦게까지 얘기 들어 줘서 고마워', '설거지까지 해 줘서 고마워', '따뜻한 커피 챙겨 줘서 고마워', '먼저 연락해 줘서 고마워'];
   const meals = [['breakfast', '08:10', '아침'], ['lunch', '12:30', '점심'], ['dinner', '19:10', '저녁']];
   for (let d = -1; d > -42; d--) {
     for (const [n, user] of [A, B].entries()) {
@@ -210,7 +211,7 @@ function seedDaily() {
       const foodId = `${COUPLE}_${user.uid}_${kstDate(d)}_${mealType}`;
       put(`foodLogs/${foodId}`, { ...base, mealType, name, photoUrl: image.ref, thumb: image.thumb, loggedAt: at(d, time), heartAt: d % 3 ? null : at(d, '20:30') });
       albumRow(image.id, { date: kstDate(d), source: 'food', sourceId: foodId, image, by: user.uid, createdAt: at(d, time) });
-      if (d > -10) put(`gratitudeEntries/${COUPLE}_${user.uid}_${kstDate(d)}`, { ...base, message: '데리러 와 줘서 고마웠어', createdAt: at(d, '22:00'), updatedAt: at(d, '22:00') });
+      if (d > -10) put(`gratitudeEntries/${COUPLE}_${user.uid}_${kstDate(d)}`, { ...base, message: pick(thanks, n * 2 - d), createdAt: at(d, '22:00'), updatedAt: at(d, '22:00') });
     }
   }
   // 오늘은 바다가 먼저 남긴 것만 둔다. 하늘로 들어가면 할 것이 보인다.

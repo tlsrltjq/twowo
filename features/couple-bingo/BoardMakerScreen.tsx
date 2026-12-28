@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { Eraser, Shuffle } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useModalOffset } from '../../components/useModalOffset';
@@ -16,9 +16,10 @@ import { HeaderButton } from '../../design-system/HeaderButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SheetAction } from '../../design-system/SheetAction';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { hairline, radius, size, space, textScale, typography } from '../../design-system/tokens';
 import { Board, EMPTY_ITEMS } from './Board';
 import { Boards, DEFAULT_BINGO_ITEMS, ITEM_MAX, newBoardId, startBoard, subscribeBoards } from './index';
 
@@ -99,7 +100,7 @@ export default function BoardMakerScreen() {
         {selected !== null && (
           <View style={[styles.bar, { paddingBottom: Platform.OS === 'ios' ? space[2] : Math.max(insets.bottom, space[2]) }]}>
             <TextInput
-              testID="input-cell" value={items[selected]!} onChangeText={write} maxLength={ITEM_MAX} autoFocus placeholder="함께 해 볼 것" placeholderTextColor={colors.text.muted} accessibilityLabel={`${selected + 1}번째 칸`}
+              maxFontSizeMultiplier={textScale.body} testID="input-cell" value={items[selected]!} onChangeText={write} maxLength={ITEM_MAX} autoFocus placeholder="함께 해 볼 것" placeholderTextColor={colors.text.muted} accessibilityLabel={`${selected + 1}번째 칸`}
               returnKeyType={nextBlank(items, selected) === null ? 'done' : 'next'} submitBehavior="submit" onSubmitEditing={() => pick(nextBlank(items, selected))} style={styles.input}
             />
             <Text style={styles.count}>{items[selected]!.length}/{ITEM_MAX}</Text>

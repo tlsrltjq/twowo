@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarDays } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { DefaultValues, FieldPath, FieldValues, PathValue, useForm } from 'react-hook-form';
-import { Keyboard, Pressable, StyleSheet, Text, TextInputProps, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInputProps, View } from 'react-native';
 import type { z } from 'zod';
 
 import type { PhotoEdit } from '../../core/photos/attached';
@@ -12,6 +12,7 @@ import { Button } from '../../design-system/Button';
 import { haptic } from '../../design-system/haptics';
 import type { LucideIcon } from '../../design-system/IconButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { size, space, typography } from '../../design-system/tokens';

@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMembers } from '../../core/members';
 import { daysBetween, formatDayLong } from '../../core/utils/date';
 import { Avatar, AvatarPair } from '../../design-system/Avatar';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { scrim, size, space, typography, white } from '../../design-system/tokens';

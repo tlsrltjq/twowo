@@ -1,16 +1,18 @@
 import { Camera } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { NAME_MAX, saveProfile } from '../../core/couple/profile';
 import { choosePhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
+import { FormScroll } from '../../design-system/FormScroll';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { radius, size, space, typography } from '../../design-system/tokens';
+import { radius, size, space, textScale, typography } from '../../design-system/tokens';
 import { useSubmit } from '../useSubmit';
 
 interface ProfileFormProps {
@@ -45,15 +47,15 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
 
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {heading !== undefined && <Text style={styles.heading} accessibilityRole="header" lineBreakStrategyIOS="hangul-word">{heading}</Text>}
+      <FormScroll contentStyle={styles.body} showRest>
+        {heading !== undefined && <Text style={styles.heading} accessibilityRole="header">{heading}</Text>}
         <Pressable testID="btn-profile-photo" onPress={changePhoto} disabled={saving} accessibilityRole="button" accessibilityLabel="프로필 사진 바꾸기" style={styles.photo}>
           <Avatar person={{ name: name || '?', photo }} size="xl" />
           <View style={styles.badge}><Camera size={size.icon.sm} color={colors.text.inverse} strokeWidth={1.8} /></View>
         </Pressable>
         <View style={styles.field}>
           <TextInput
-            testID="input-profile-name"
+            maxFontSizeMultiplier={textScale.body} testID="input-profile-name"
             value={name}
             onChangeText={setName}
             maxLength={NAME_MAX}
@@ -67,7 +69,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
           />
           <Text style={styles.hint}>{hint}</Text>
         </View>
-      </ScrollView>
+      </FormScroll>
       <View style={styles.footer}>
         {failed && <SaveFailed />}
         <Button testID="btn-profile-save" label={submitLabel} size="lg" onPress={save} loading={saving} disabled={!ready} />
@@ -85,5 +87,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   field:   { alignSelf: 'stretch', gap: space[2] },
   input:   { ...typography.title3, lineHeight: undefined, color: colors.text.primary, textAlign: 'center', minHeight: size.row, borderBottomWidth: 1, borderBottomColor: colors.border.strong },
   hint:    { ...typography.caption, color: colors.text.muted, textAlign: 'center' },
-  footer:  { padding: space[5], gap: space[2] },
+  footer:  { padding: space[5], paddingTop: space[2], gap: space[2] },
 });

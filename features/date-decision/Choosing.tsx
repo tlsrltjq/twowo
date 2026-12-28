@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
@@ -10,6 +10,7 @@ import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';
@@ -90,8 +91,8 @@ function Person({ person, label, state, done, turn = false, styles, colors, test
     <View style={styles.person} testID={testID} accessible accessibilityLabel={`${label}, ${state}`}>
       <Avatar person={person} size="md" />
       <View style={styles.fill}>
-        <Text style={styles.name} numberOfLines={1}>{label}</Text>
-        <Text style={[styles.state, turn && styles.turn]}>{state}</Text>
+        <Text tight style={styles.name} numberOfLines={1}>{label}</Text>
+        <Text tight style={[styles.state, turn && styles.turn]}>{state}</Text>
       </View>
       {done && <Check size={size.icon.md} color={colors.text.primary} strokeWidth={2} />}
     </View>

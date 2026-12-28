@@ -10,6 +10,7 @@
 - 아이콘은 `lucide-react-native` 만 (ADR-013). 밝은 화면과 어두운 화면을 모두 확인한다 (ADR-033).
 - 화면마다 주인공 하나. 포인트 색은 "내 차례"와 "새로 온 것", 주요 버튼에만 쓴다 (`docs/specs/redesign.md`).
 - 폰트 Pretendard 4종, 굵기까지 `typography.*` 토큰에 묶임 (ADR-011).
+- 글자는 `design-system/Text`로만 그린다(린트가 막는다). 한국어를 낱말 가운데서 끊지 않고, 휴대폰의 글자 크기를 두 배까지 따라간다. 자리가 정해진 글자(머리말, 알약, 달력 칸)에는 `tight`를 준다. 글을 적는 칸에는 `maxFontSizeMultiplier={textScale.body}`를 준다.
   → 토큰값·컴포넌트 props·아이콘 매핑·햅틱/애니메이션 표: **`docs/_archive/design-system.md`**
 
 ## 화면 필수 — 4가지 UI 상태

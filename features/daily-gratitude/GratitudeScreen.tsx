@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Lock } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
@@ -17,9 +17,10 @@ import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { hairline, radius, size, space, textScale, typography } from '../../design-system/tokens';
 import { getGratitudeHistory, GratitudeDay, GratitudeEntry, MESSAGE_MAX, setTodayGratitude, subscribeGratitude } from './index';
 
 type Styles = ReturnType<typeof makeStyles>;
@@ -69,7 +70,7 @@ export default function GratitudeScreen() {
                     {!written || editing ? (
                       <View style={styles.form}>
                         <TextInput
-                          testID="input-gratitude"
+                          maxFontSizeMultiplier={textScale.body} testID="input-gratitude"
                           value={draft} onChangeText={setDraft} maxLength={MESSAGE_MAX} multiline editable={!saving} autoFocus={editing}
                           placeholder={`오늘 ${partner.name}에게 고마웠던 일`} placeholderTextColor={colors.text.muted}
                           accessibilityLabel={`오늘 ${partner.name}에게 고마웠던 일`} style={styles.input}

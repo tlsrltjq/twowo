@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EventPhoto } from '../../core/memory';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, space, typography, white } from '../../design-system/tokens';
@@ -33,7 +34,7 @@ export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (
         )}
       />
       {photos.length > 1 && (
-        <View style={styles.count} pointerEvents="none"><Text style={styles.countText} testID="event-cover-count">{Math.min(index, photos.length - 1) + 1} / {photos.length}</Text></View>
+        <View style={styles.count} pointerEvents="none"><Text tight style={styles.countText} testID="event-cover-count">{Math.min(index, photos.length - 1) + 1} / {photos.length}</Text></View>
       )}
     </View>
   );

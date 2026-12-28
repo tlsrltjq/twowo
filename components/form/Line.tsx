@@ -1,11 +1,12 @@
 import { ReactNode, useMemo } from 'react';
 import { Control, Controller, FieldPath, FieldValues } from 'react-hook-form';
-import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { StyleSheet, TextInput, TextInputProps, View } from 'react-native';
 
 import { LucideIcon } from '../../design-system/IconButton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, size, space, typography } from '../../design-system/tokens';
+import { hairline, size, space, textScale, typography } from '../../design-system/tokens';
 
 /** 폼의 한 줄: 왼쪽 아이콘과 그 칸 */
 export function Line({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
@@ -41,7 +42,7 @@ export function LineInput<T extends FieldValues>({ control, name, label, placeho
       render={({ field, fieldState }) => (
         <View style={!big && styles.fill}>
           <TextInput
-            {...rest} testID={testID} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} editable={!disabled}
+            {...rest} maxFontSizeMultiplier={textScale.body} testID={testID} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} editable={!disabled}
             placeholder={placeholder} placeholderTextColor={colors.text.muted} accessibilityLabel={label}
             {...(multiline ? { multiline: true, scrollEnabled: false } : { returnKeyType: 'done' as const })}
             style={[big ? styles.big : styles.input, multiline && styles.tall]}

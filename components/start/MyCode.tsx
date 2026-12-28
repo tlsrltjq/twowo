@@ -1,12 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 
 import type { Invite } from '../../core/couple';
 import { timeLeft } from '../../core/couple/timeLeft';
 import { useMinute } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { space, typography } from '../../design-system/tokens';
@@ -37,7 +38,7 @@ export function MyCode({ invite }: { invite: Invite | null }) {
   return (
     <View style={styles.box}>
       {!invite ? <Skeleton width="60%" height={typography.display.lineHeight} /> : (
-        <Text style={[styles.code, !left && styles.expired]} testID="my-code" accessibilityLabel={`초대 코드 ${[...invite.code].join(' ')}`} selectable>{invite.code}</Text>
+        <Text tight style={[styles.code, !left && styles.expired]} testID="my-code" accessibilityLabel={`초대 코드 ${[...invite.code].join(' ')}`} selectable>{invite.code}</Text>
       )}
       {!invite ? <Skeleton width="30%" height={typography.caption.lineHeight} />
         : <Text style={[styles.left, left?.soon && styles.soon]} testID="code-left">{left ? left.text : '코드가 만료됐어요'}</Text>}

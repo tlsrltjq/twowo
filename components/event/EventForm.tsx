@@ -4,7 +4,7 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { AlignLeft, CalendarDays, Clock, MapPin, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventForm as Values, eventFormSchema, EventType, Reminder } from '../../core/calendar/schema';
@@ -21,6 +21,7 @@ import { IconButton } from '../../design-system/IconButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { Toggle } from '../../design-system/Toggle';

@@ -1,9 +1,10 @@
 import { Plus, RotateCw, X } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EventPhoto } from '../../core/memory';
 import { MAX_PHOTOS } from '../../core/storage';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { black, radius, scrim, size, space, typography, white } from '../../design-system/tokens';
@@ -45,7 +46,7 @@ export function EventPhotos({ photos, pending, onOpen, onAdd, onRetry, onDrop }:
               <>
                 <Pressable testID={`pending-retry-${photo.id}`} onPress={() => onRetry(photo.id)} accessibilityRole="button" accessibilityLabel="다시 올리기" style={styles.over}>
                   <RotateCw size={size.icon.md} color={white} strokeWidth={1.8} />
-                  <Text style={styles.overText}>다시 올리기</Text>
+                  <Text tight style={styles.overText}>다시 올리기</Text>
                 </Pressable>
                 <Pressable testID={`pending-drop-${photo.id}`} onPress={() => onDrop(photo.id)} accessibilityRole="button" accessibilityLabel="치우기" style={styles.drop}>
                   <X size={size.icon.sm} color={white} strokeWidth={2} />
@@ -54,7 +55,7 @@ export function EventPhotos({ photos, pending, onOpen, onAdd, onRetry, onDrop }:
             ) : (
               <View style={styles.over} accessible accessibilityLabel="올리는 중">
                 <ActivityIndicator size="small" color={white} />
-                <Text style={styles.overText}>올리는 중</Text>
+                <Text tight style={styles.overText}>올리는 중</Text>
               </View>
             )}
           </View>

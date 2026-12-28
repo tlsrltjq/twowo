@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { haptic } from './haptics';
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { radius, space, typography } from './tokens';
@@ -29,7 +30,7 @@ export function Chip({ label, selected = false, onPress, disabled = false, testI
       accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [styles.chip, selected && styles.on, (pressed || disabled) && styles.dim]}
     >
-      <Text style={[styles.text, selected && styles.textOn]}>{label}</Text>
+      <Text tight style={[styles.text, selected && styles.textOn]}>{label}</Text>
     </Pressable>
   );
 }

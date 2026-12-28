@@ -25,6 +25,11 @@ const NO_GET_DOCS = {
   message: 'getDocs 는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘요. getDocsFromServer 를 쓰세요.',
 };
 
+const NO_RN_TEXT = {
+  selector: "ImportDeclaration[source.value='react-native'] > ImportSpecifier[imported.name='Text']",
+  message: '글자는 design-system/Text 로 그리세요. 한국어를 낱말 단위로 끊고, 휴대폰의 글자 크기를 정한 만큼만 따라가요.',
+};
+
 export default [
   ...filteredExpoConfig,
 
@@ -55,13 +60,17 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT],
     },
   },
 
   // design-system/ 전체는 HEX 직접 허용 (tokens.ts가 진실 소스)
   {
     files: ['design-system/**'],
+    rules: { 'no-restricted-syntax': ['error', NO_RN_TEXT] },
+  },
+  {
+    files: ['design-system/Text.tsx'],
     rules: { 'no-restricted-syntax': 'off' },
   },
 

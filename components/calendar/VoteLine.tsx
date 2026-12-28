@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { eulReul } from '../../core/utils/josa';
 import { Row } from '../../design-system/Row';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { typography } from '../../design-system/tokens';

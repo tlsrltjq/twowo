@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Facts } from '../../components/settings/Facts';
@@ -16,9 +16,10 @@ import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { size, space, typography } from '../../design-system/tokens';
+import { size, space, textScale, typography } from '../../design-system/tokens';
 
 /** 자판마다 한글을 다르게 이어 붙일 수 있어 같은 꼴로 맞춘 뒤 견준다. */
 const same = (a: string, b: string) => a.trim().normalize('NFC') === b.trim().normalize('NFC');
@@ -51,7 +52,7 @@ export default function DisconnectScreen() {
           <View style={styles.field}>
             <Text style={styles.ask}>끊으려면 {partner.name}의 이름을 적어 주세요</Text>
             <TextInput
-              testID="input-partner-name" value={typed} onChangeText={setTyped} editable={!busy} placeholder={partner.name} placeholderTextColor={colors.text.muted}
+              maxFontSizeMultiplier={textScale.body} testID="input-partner-name" value={typed} onChangeText={setTyped} editable={!busy} placeholder={partner.name} placeholderTextColor={colors.text.muted}
               accessibilityLabel="상대 이름" autoCapitalize="none" autoCorrect={false} autoComplete="off" style={styles.input}
             />
           </View>

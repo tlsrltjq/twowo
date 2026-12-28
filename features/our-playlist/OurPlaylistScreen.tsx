@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { AlignLeft, Clock, Link2, Music, Plus, UserRound } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RecordActions } from '../../components/records/RecordActions';
@@ -21,6 +21,7 @@ import { Row } from '../../design-system/Row';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';

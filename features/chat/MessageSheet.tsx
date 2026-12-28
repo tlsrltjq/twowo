@@ -1,11 +1,12 @@
 import { Copy, Heart, Pin, PinOff } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { LargePhoto } from '../../components/LargePhoto';
 import { formatClock, formatDay, toKSTTime, toKSTYMD } from '../../core/utils/date';
 import { Sheet } from '../../design-system/Sheet';
 import { SheetAction } from '../../design-system/SheetAction';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, space, typography } from '../../design-system/tokens';
@@ -40,7 +41,7 @@ export function MessageSheet({ message, whole, from, today, hearted, pinned, onC
           <View style={styles.said}>
             <Text style={styles.by}>{[from, at && `${formatDay(toKSTYMD(at), today)} ${formatClock(toKSTTime(at))}`].filter(Boolean).join(' · ')}</Text>
             {whole && message.imageUrl && <LargePhoto source={message.imageUrl} thumb={message.thumb ?? null} style={styles.photo} />}
-            <Text style={styles.text} lineBreakStrategyIOS="hangul-word" {...(whole ? {} : { numberOfLines: 3 })} testID="message-sheet-text">{message.text || (whole ? '' : '사진')}</Text>
+            <Text style={styles.text} {...(whole ? {} : { numberOfLines: 3 })} testID="message-sheet-text">{message.text || (whole ? '' : '사진')}</Text>
           </View>
           <View>
             <SheetAction testID="btn-heart" icon={Heart} label={hearted ? '하트 거두기' : '하트 남기기'} onPress={onHeart} disabled={early} />

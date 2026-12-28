@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { AlignLeft, Bookmark, Check, ExternalLink, Gift, Link2, Plus, Undo2, Wallet } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Image, Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { keepPhoto } from '../../components/form/PhotoSlot';
@@ -27,6 +27,7 @@ import { Segment } from '../../design-system/Segment';
 import { Sheet } from '../../design-system/Sheet';
 import { SheetAction } from '../../design-system/SheetAction';
 import { SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';

@@ -1,7 +1,8 @@
 import { memo, useMemo } from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { addDaysYMD, formatDayLong, startOfWeekYMD } from '../../core/utils/date';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, space, typography, white } from '../../design-system/tokens';
@@ -43,7 +44,7 @@ export function MonthGrid({ first, last, today, picked, marks, loading, onPick }
   return (
     <View style={styles.grid}>
       <View style={styles.week} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {WEEKDAYS.map(name => <Text key={name} style={[styles.weekday, { width: cell }]}>{name}</Text>)}
+        {WEEKDAYS.map(name => <Text tight key={name} style={[styles.weekday, { width: cell }]}>{name}</Text>)}
       </View>
       {weeks.map(week => (
         <View key={week[0]} style={styles.week}>
@@ -69,7 +70,7 @@ const Day = memo(function Day({ day, cell, today, picked, events, photo, loading
         {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} testID={`day-${day}-photo`} />}
         {/* 사진이 밝든 어둡든 숫자가 읽히도록 어두운 막을 덧댄다 */}
         {photo && <View style={[StyleSheet.absoluteFill, { backgroundColor: picked ? scrim.strong : scrim.soft }]} />}
-        <Text style={[styles.number, (today || picked) && styles.strong, picked && !photo && styles.numberPicked, photo && styles.numberOnPhoto]}>{Number(day.slice(8))}</Text>
+        <Text tight style={[styles.number, (today || picked) && styles.strong, picked && !photo && styles.numberPicked, photo && styles.numberOnPhoto]}>{Number(day.slice(8))}</Text>
         {loading ? <View style={styles.bar} /> : events > 0 && <View style={styles.dot} testID={`day-${day}-dot`} />}
       </View>
     </Pressable>

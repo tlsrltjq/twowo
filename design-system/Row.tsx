@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { hairline, radius, size, space, typography } from './tokens';

@@ -1,8 +1,9 @@
 import { memo, useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { formatClock, toKSTTime } from '../../core/utils/date';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';
@@ -49,7 +50,7 @@ export const MessageRow = memo(function MessageRow({ row, name, offline, lit, on
             !m.imageUrl && [styles.bubble, mine ? styles.mine : styles.theirs],
           ]}
         >
-          {!m.imageUrl ? <Text style={[styles.text, mine && styles.mineText]} lineBreakStrategyIOS="hangul-word">{m.text}</Text>
+          {!m.imageUrl ? <Text style={[styles.text, mine && styles.mineText]}>{m.text}</Text>
             : m.thumb ? <Image source={{ uri: m.thumb }} style={styles.photo} testID={`photo-${m.id}`} />
             : <PhotoImage source={m.imageUrl} style={styles.photo} />}
           {m.hearts.length > 0 && (
@@ -71,7 +72,7 @@ export const OutgoingRow = memo(function OutgoingRow({ item, first, last, onRese
   return (
     <View style={[styles.side, styles.right, first && styles.apart]} testID={`outgoing-${item.id}`}>
       {item.kind === 'text' ? (
-        <View style={[styles.body, styles.bubble, styles.mine, styles.faint]}><Text style={[styles.text, styles.mineText]} lineBreakStrategyIOS="hangul-word">{item.text}</Text></View>
+        <View style={[styles.body, styles.bubble, styles.mine, styles.faint]}><Text style={[styles.text, styles.mineText]}>{item.text}</Text></View>
       ) : (
         <View accessibilityLabel={item.status === 'sending' ? '사진을 올리고 있어요' : '사진'}>
           <Image source={{ uri: item.photo.uri }} style={[styles.photo, styles.faint]} />

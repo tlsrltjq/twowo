@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { AlbumEntry, countAlbum, subscribeAlbum } from '../../core/album';
 import { backfillAlbum } from '../../core/album/backfill';
@@ -10,6 +10,7 @@ import { useLive } from '../../core/firestore-hooks';
 import { useBackOnline } from '../../core/utils/useOffline';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, size, space, typography, white } from '../../design-system/tokens';
@@ -95,7 +96,7 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
                 {recent[2] ? (
                   <View style={styles.small}>
                     <AlbumThumb entry={recent[2]} style={StyleSheet.absoluteFill} />
-                    {extra > 0 && <View style={styles.more}><Text style={styles.moreText} testID="album-more">+{extra}</Text></View>}
+                    {extra > 0 && <View style={styles.more}><Text tight style={styles.moreText} testID="album-more">+{extra}</Text></View>}
                   </View>
                 ) : <View style={styles.small} />}
               </View>
@@ -110,7 +111,7 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
           renderItem={({ item }) => (
             <Pressable onPress={() => openPeriod(item.period)} accessibilityRole="button" accessibilityLabel={`${item.period.label} 사진`} testID={`album-${item.period.id}`}>
               <AlbumThumb entry={item.cover} style={styles.pastPhoto} />
-              <Text style={styles.pastLabel}>{item.period.label}</Text>
+              <Text tight style={styles.pastLabel}>{item.period.label}</Text>
             </Pressable>
           )}
         />

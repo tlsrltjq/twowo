@@ -1,10 +1,11 @@
 import { Camera } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { PhotoEdit } from '../../core/photos/attached';
 import { choosePhoto } from '../../core/photos/pick';
 import { haptic } from '../../design-system/haptics';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, size, space, typography, white } from '../../design-system/tokens';

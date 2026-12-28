@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { usePages } from '../../core/firestore-hooks';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -9,6 +9,7 @@ import { LoadFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { typography } from '../../design-system/tokens';

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { clearCoverPhoto, setCoverPhoto } from '../../core/couple/cover';
 import { useMembers } from '../../core/members';
@@ -8,6 +8,7 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { Button } from '../../design-system/Button';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Spinner } from '../../design-system/Spinner';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';

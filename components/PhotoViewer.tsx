@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { Download, Star, Trash2, X } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { saveToDevice } from '../core/photos/save';
 import { formatClock, toKSTTime, toKSTYMD } from '../core/utils/date';
 import { haptic } from '../design-system/haptics';
 import { IconButton, LucideIcon } from '../design-system/IconButton';
+import { Text } from '../design-system/Text';
 import { black, radius, scrim, size, space, typography, white } from '../design-system/tokens';
 import { useNote } from './useNote';
 

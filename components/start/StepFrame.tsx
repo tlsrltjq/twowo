@@ -1,9 +1,10 @@
 import { ReactNode, useMemo } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FormScroll } from '../../design-system/FormScroll';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, space, typography } from '../../design-system/tokens';
@@ -51,10 +52,10 @@ export function StepBody({ heading, sub, children, footer }: StepBodyProps) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <FormScroll style={styles.fill} contentStyle={styles.body}>
+      <FormScroll style={styles.fill} contentStyle={styles.body} showRest>
         <View style={styles.texts}>
-          <Text style={styles.heading} accessibilityRole="header" lineBreakStrategyIOS="hangul-word">{heading}</Text>
-          {sub !== undefined && <Text style={styles.sub} lineBreakStrategyIOS="hangul-word">{sub}</Text>}
+          <Text style={styles.heading} accessibilityRole="header">{heading}</Text>
+          {sub !== undefined && <Text style={styles.sub}>{sub}</Text>}
         </View>
         {children}
       </FormScroll>

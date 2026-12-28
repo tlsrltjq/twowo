@@ -1,10 +1,11 @@
 import { ArrowUp } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
-import { hairline, radius, size, space, typography } from './tokens';
+import { hairline, radius, size, space, textScale, typography } from './tokens';
 import { useBottomInset } from './useBottomInset';
 
 interface ComposerProps {
@@ -49,7 +50,7 @@ export function Composer({ value, onChange, onSubmit, placeholder, maxLength, su
           </Pressable>
         )}
         <TextInput
-          testID={`${testID}-input`}
+          maxFontSizeMultiplier={textScale.body} testID={`${testID}-input`}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}

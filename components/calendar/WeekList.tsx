@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CalendarEvent } from '../../core/calendar';
 import { addDaysYMD, formatDayLong, weekdayOf } from '../../core/utils/date';
 import { Skeleton } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, size, space, typography } from '../../design-system/tokens';
@@ -34,8 +35,8 @@ export function WeekList({ first, today, byDay, anniversaries, loading, emptyTex
         const empty = events.length === 0 && !anniversary;
         const label = (
           <View style={styles.day} accessible accessibilityRole="header" accessibilityLabel={[formatDayLong(day, today), day === today && '오늘'].filter(Boolean).join(', ')}>
-            <Text style={[styles.weekday, day === today && styles.today]}>{weekdayOf(day)}</Text>
-            <Text style={[styles.number, day === today && styles.today]} testID={day === today ? 'week-today' : undefined}>{Number(day.slice(8))}</Text>
+            <Text tight style={[styles.weekday, day === today && styles.today]}>{weekdayOf(day)}</Text>
+            <Text tight style={[styles.number, day === today && styles.today]} testID={day === today ? 'week-today' : undefined}>{Number(day.slice(8))}</Text>
           </View>
         );
         if (empty && !loading) {

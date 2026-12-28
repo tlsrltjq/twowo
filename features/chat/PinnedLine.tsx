@@ -1,7 +1,8 @@
 import { Pin } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet } from 'react-native';
 
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, typography } from '../../design-system/tokens';

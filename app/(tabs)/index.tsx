@@ -2,7 +2,7 @@ import { router, useIsFocused, usePathname } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -26,6 +26,7 @@ import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Row } from '../../design-system/Row';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton, SkeletonBlock } from '../../design-system/Skeleton';
+import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, size, space, typography } from '../../design-system/tokens';
