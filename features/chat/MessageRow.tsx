@@ -41,7 +41,7 @@ export const MessageRow = memo(function MessageRow({ row, name, offline, lit, on
         <Pressable
           testID={`message-${m.id}`}
           onPress={m.imageUrl ? () => onPhoto(m.id) : undefined}
-          onLongPress={() => onMenu(m)} delayLongPress={300}
+          onLongPress={() => onMenu(m)} delayLongPress={300} hitSlop={space[1] / 2}
           accessibilityRole={m.imageUrl ? 'button' : 'text'} accessibilityLabel={spoken}
           accessibilityActions={MENU} onAccessibilityAction={() => onMenu(m)}
           style={({ pressed }) => [

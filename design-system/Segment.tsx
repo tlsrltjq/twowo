@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { haptic } from './haptics';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
-import { radius, space, typography } from './tokens';
+import { radius, size, space, typography } from './tokens';
 
 interface SegmentProps<T extends string> {
   options: { id: T; label: string; /** 화면을 소리로 읽을 때의 이름 */ name?: string }[];
@@ -33,7 +33,7 @@ export function Segment<T extends string>({ options, value, onChange, testID }: 
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   box:    { flexDirection: 'row', borderRadius: radius.lg, backgroundColor: colors.bg.subtle, padding: 2 },
-  item:   { minWidth: 36, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg - 2, paddingHorizontal: space[2] },
+  item:   { minWidth: size.touch, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg - 2, paddingHorizontal: space[2] },
   on:     { backgroundColor: colors.bg.base },
   text:   { ...typography.caption, color: colors.text.muted },
   textOn: { color: colors.text.primary, fontFamily: typography.bodyBold.fontFamily, fontWeight: typography.bodyBold.fontWeight },
