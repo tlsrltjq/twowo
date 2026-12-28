@@ -48,6 +48,16 @@ it('[BR-GW7] 사진은 위시와 함께 쓰고 지우며, 사진 묶음에는 �
   expect(storedUnder('couples/c1/photoData/')).toHaveLength(0);
 });
 
+it('[regression] [BR-GW3] 다른 기기에서 받았다고 한 뒤에 고쳐도 받은 표시가 남고, 지운 위시는 다시 생기지 않는다', async () => {
+  await saveWish('c1', 'u1', 'a', input);
+  await setReceived('a', true);
+  await saveWish('c1', 'u1', 'a', { ...input, memo: '흰색' }, 'keep', ['memo']);
+  expect(list()[0]).toMatchObject({ memo: '흰색', received: true });
+  await deleteWish('a');
+  await expect(saveWish('c1', 'u1', 'a', { ...input, memo: '검정' }, 'keep', ['memo'])).rejects.toMatchObject({ reason: 'gone' });
+  expect(storedUnder('wishlistItems/')).toHaveLength(0);
+});
+
 it('[BR-GW8] 찜은 내 문서에만 남고, 지워진 위시의 찜은 다음에 함께 사라진다', async () => {
   expect(held()).toEqual([]);
   await setHold('c1', 'u1', [], 'a', true);

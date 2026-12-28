@@ -33,12 +33,32 @@ describe('saveMoment', () => {
   });
 
   it('[BR-FM7] 상대가 고쳐도 적은 사람과 적은 때는 그대로다. 다시 보내도 하나만 남는다', async () => {
-    await saveMoment('c1', 'u1', 'm', input, null, 'e1');
+    await saveMoment('c1', 'u1', 'm', input, null, { eventId: 'e1' });
     const { createdAt } = stored('firstMoments/m')!;
     setClock('2026-12-28 13:00');
-    await saveMoment('c1', 'u2', 'm', { ...input, title: '첫 글램핑' });
+    await saveMoment('c1', 'u2', 'm', { ...input, title: '첫 글램핑' }, 'keep', { changed: ['title'] });
     expect(stored('firstMoments/m')).toMatchObject({ title: '첫 글램핑', addedBy: 'u1', eventId: 'e1', createdAt });
     expect(storedUnder('firstMoments/')).toHaveLength(1);
+  });
+
+  it('[regression] [BR-FM7] 고치는 사이 상대가 고친 다른 칸은 그대로 둔다', async () => {
+    await saveMoment('c1', 'u1', 'm', input, { uri: 'file:///a.jpg' });
+    await saveMoment('c1', 'u2', 'm', { ...input, date: '2026-10-05', memo: '비가 왔다' }, 'keep', { changed: ['date', 'memo'] });
+    await saveMoment('c1', 'u1', 'm', { ...input, title: '첫 글램핑' }, 'keep', { changed: ['title'] }); // 폼에는 앞의 날짜와 메모가 남아 있다
+    expect(stored('firstMoments/m')).toMatchObject({ title: '첫 글램핑', date: '2026-10-05', memo: '비가 왔다' });
+    expect(stored(`couples/c1/album/${photoId()}`)!.date).toBe('2026-10-05');
+  });
+
+  it('[regression] [BR-FM7] 고치는 사이 지워진 기록은 다시 만들지 않는다', async () => {
+    await expect(saveMoment('c1', 'u1', 'm', input, 'keep', { changed: ['title'] })).rejects.toMatchObject({ reason: 'gone' });
+    await expect(saveMoment('c1', 'u1', 'm', input, { uri: 'file:///a.jpg' }, { changed: [] })).rejects.toMatchObject({ reason: 'gone' });
+    for (const place of ['firstMoments/', 'couples/c1/photoData/', 'couples/c1/album/']) expect(storedUnder(place)).toHaveLength(0);
+  });
+
+  it('[regression] [BR-FM9] 같은 일정에서 상대가 먼저 남겼으면 덮지 않는다', async () => {
+    await saveMoment('c1', 'u2', 'e1', { ...input, title: '우리 첫 캠핑' }, null, { eventId: 'e1' });
+    await expect(saveMoment('c1', 'u1', 'e1', input, null, { eventId: 'e1' })).rejects.toMatchObject({ reason: 'taken' });
+    expect(stored('firstMoments/e1')).toMatchObject({ title: '우리 첫 캠핑', addedBy: 'u2' });
   });
 });
 
@@ -47,7 +67,7 @@ describe('[BR-FM8] 사진', () => {
     await saveMoment('c1', 'u1', 'm', input, { uri: 'file:///a.jpg', width: 3000, height: 2000 });
     const first = photoId();
     expect(stored(`couples/c1/album/${first}`)).toMatchObject({ date: '2026-10-03', source: 'first', sourceId: 'm', by: 'u1', ref: `fsphoto:c1/${first}` });
-    await saveMoment('c1', 'u2', 'm', input, { uri: 'file:///b.jpg' });
+    await saveMoment('c1', 'u2', 'm', input, { uri: 'file:///b.jpg' }, { changed: [] });
     expect(photoId()).not.toBe(first);
     expect(storedUnder('couples/c1/photoData/').map(([p]) => p)).toEqual([`couples/c1/photoData/${photoId()}`]);
     expect(storedUnder('couples/c1/album/')).toHaveLength(1);
@@ -67,7 +87,7 @@ describe('[BR-FM8] 사진', () => {
     expect(left()).toEqual([1, 0, 0]);
     expect(stored('firstMoments/m')).toMatchObject({ photoUrl: null, thumb: null });
     await saveMoment('c1', 'u1', 'm', input, photo);
-    await deleteMomentPhoto('m');
+    await deleteMomentPhoto('m', stored('firstMoments/m')!.photoUrl as string);
     expect(left()).toEqual([1, 0, 0]);
     await saveMoment('c1', 'u1', 'm', input, photo);
     await deleteMoment('m');
@@ -75,9 +95,18 @@ describe('[BR-FM8] 사진', () => {
     await expect(deleteMoment('m')).resolves.toBeUndefined();
   });
 
+  it('[regression] [BR-FM8] 우리 탭의 낡은 목록에서 지워도, 그 사이 상대가 바꿔 단 사진은 지우지 않는다', async () => {
+    await saveMoment('c1', 'u1', 'm', input, { uri: 'file:///a.jpg' });
+    const mine = stored('firstMoments/m')!.photoUrl as string;
+    await saveMoment('c1', 'u2', 'm', input, { uri: 'file:///b.jpg' }, { changed: [] });
+    await deleteMomentPhoto('m', mine);
+    expect(stored(`couples/c1/photoData/${photoId()}`)).toBeDefined();
+    expect(stored(`couples/c1/album/${photoId()}`)).toBeDefined();
+  });
+
   it('[BR-FM9] 일정 사진은 베껴 오고, 이미 묶음에 있으므로 또 넣지 않는다', async () => {
     seed('couples/c1/photoData/ev', { data: 'RVZFTlQ=', width: 900, height: 1200 });
-    await saveMoment('c1', 'u1', 'm', input, { borrow: 'fsphoto:c1/ev' }, 'e1');
+    await saveMoment('c1', 'u1', 'm', input, { borrow: 'fsphoto:c1/ev' }, { eventId: 'e1' });
     expect(manipulateAsync).toHaveBeenCalledWith('data:image/jpeg;base64,RVZFTlQ=', [{ resize: { height: 800 } }], expect.anything());
     expect(photoId()).not.toBe('ev');
     expect(stored('couples/c1/photoData/ev')).toBeDefined();

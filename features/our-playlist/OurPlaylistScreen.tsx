@@ -92,10 +92,10 @@ export default function OurPlaylistScreen() {
 function SongForm({ song, onSaved, onForm }: { song: Song | undefined; onSaved: () => void; onForm: (state: { dirty: boolean; busy: boolean }) => void }) {
   const coupleId = useAuthStore(s => s.coupleId);
   const { me } = useMembers();
-  const [id] = useState(() => song?.id ?? newSongId());
+  const [{ id, editing }] = useState(() => ({ id: song?.id ?? newSongId(), editing: song !== undefined }));
   return (
     <RecordForm
-      heading={song ? '고치기' : '노래 넣기'} schema={songSchema} onSaved={onSaved} onForm={onForm}
+      heading={editing ? '고치기' : '노래 넣기'} schema={songSchema} onSaved={onSaved} onForm={onForm}
       initial={{ title: song?.title ?? '', artist: song?.artist ?? '', period: song?.period ?? '', link: song?.link ?? '', memo: song?.memo ?? '' }}
       title={{ name: 'title', label: '제목', placeholder: '노래 제목', maxLength: 80 }}
       lines={[
@@ -105,7 +105,7 @@ function SongForm({ song, onSaved, onForm }: { song: Song | undefined; onSaved: 
         { name: 'memo', icon: AlignLeft, label: '메모', maxLength: 100, multiline: true },
       ]}
       required={['title', 'artist']}
-      onSave={values => saveSong(coupleId!, me.uid, id, values)}
+      onSave={(values, _photo, changed) => saveSong(coupleId!, me.uid, id, values, editing ? changed : null)}
     />
   );
 }

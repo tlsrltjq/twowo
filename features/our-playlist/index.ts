@@ -5,7 +5,7 @@ import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
 import { tsToDate } from '../../core/utils/firestore';
 import { linkText, tidyLink } from '../../core/utils/link';
-import { putDoc } from '../../core/utils/putDoc';
+import { onlyChanged, putDoc } from '../../core/utils/putDoc';
 
 export interface Song {
   id: string;
@@ -40,13 +40,13 @@ function read(snap: QueryDocumentSnapshot<DocumentData>): Song {
 
 export const newSongId = () => doc(collection(db, 'playlistSongs')).id;
 
-/** 만들거나 고친다. 누가 넣은 곡이든 둘 다 고칠 수 있다(BR-6). */
-export async function saveSong(coupleId: string, uid: string, id: string, input: SongInput): Promise<void> {
+/** 만들거나 고친다. 누가 넣은 곡이든 둘 다 고칠 수 있다(BR-6). 고칠 때는 바뀐 칸의 이름을 함께 준다. */
+export async function saveSong(coupleId: string, uid: string, id: string, input: SongInput, changed: readonly string[] | null = null): Promise<void> {
   const { title, artist, period, memo, link } = songSchema.parse(input);
   await putDoc(
     doc(db, 'playlistSongs', id),
-    { title, artist, period: period || null, memo: memo || null, link: tidyLink(link) ?? null },
-    { coupleId, addedBy: uid, createdAt: serverTimestamp() },
+    onlyChanged({ title, artist, period: period || null, memo: memo || null, link: tidyLink(link) ?? null }, changed),
+    changed ? null : { coupleId, addedBy: uid, createdAt: serverTimestamp() },
   );
 }
 

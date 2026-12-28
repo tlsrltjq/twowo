@@ -52,14 +52,25 @@ describe('처음 한 것들', () => {
   it('[BR-FM5/7/8] 상대가 고치고 사진을 바꿀 수 있지만 지울 수는 없다', async () => {
     await saveMoment('pair', 'a', 'm', input, PHOTO);
     be('b');
-    await saveMoment('pair', 'b', 'm', { ...input, title: '첫 글램핑', date: '2026-10-04' });
-    await saveMoment('pair', 'b', 'm', { ...input, title: '첫 글램핑' }, PHOTO);
+    await saveMoment('pair', 'b', 'm', { ...input, title: '첫 글램핑', date: '2026-10-04' }, 'keep', { changed: ['title', 'date'] });
+    await saveMoment('pair', 'b', 'm', { ...input, title: '첫 글램핑' }, PHOTO, { changed: ['date'] });
     expect(await moments()).toMatchObject([{ title: '첫 글램핑', addedBy: 'a', date: '2026-10-03' }]);
     expect([await countIn('couples/pair/photoData'), await countIn('couples/pair/album')]).toEqual([1, 1]);
     await expect(deleteMoment('m')).rejects.toThrow();
     be('a');
     await deleteMoment('m');
     expect([await countIn('firstMoments'), await countIn('couples/pair/photoData'), await countIn('couples/pair/album')]).toEqual([0, 0, 0]);
+  });
+
+  it('[BR-FM9] 같은 일정에서 둘이 함께 남기면 하나만 남고, 늦은 쪽은 거절된다', async () => {
+    const [dbA, dbB] = [as('a'), as('b')];
+    const leave = (db: Firestore, uid: string, title: string) => { currentDb = db; return saveMoment('pair', uid, 'event-1', { ...input, title }, null, { eventId: 'event-1' }); };
+    const results = await Promise.allSettled([leave(dbA, 'a', '첫 캠핑'), leave(dbB, 'b', '우리 첫 캠핑')]);
+    expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await countIn('firstMoments')).toBe(1);
+    be('b');
+    await expect(saveMoment('pair', 'b', '지운 것', input, 'keep', { changed: ['title'] })).rejects.toMatchObject({ reason: 'gone' });
+    expect(await countIn('firstMoments')).toBe(1);
   });
 
   it('적은 사람·적은 때를 바꾸거나 다른 커플의 사진을 붙일 수 없고, 남은 손댈 수 없다', async () => {
@@ -72,7 +83,7 @@ describe('처음 한 것들', () => {
 
   it('[BR-FM9] 일정 사진을 베껴 온 뒤 일정 사진이 지워져도 남는다', async () => {
     await seed('couples/pair/photoData/ev', { data: 'QUJD', width: 10, height: 10, createdBy: 'b' });
-    await saveMoment('pair', 'a', 'm', input, { borrow: 'fsphoto:pair/ev' }, 'event-1');
+    await saveMoment('pair', 'a', 'm', input, { borrow: 'fsphoto:pair/ev' }, { eventId: 'event-1' });
     await deleteDoc(doc(as('b'), 'couples/pair/photoData/ev'));
     const { photoUrl } = (await moments())[0]!;
     expect(await raw(`couples/pair/photoData/${photoUrl!.split('/')[1]}`)).toMatchObject({ data: 'QUJD', createdBy: 'a' });
@@ -86,7 +97,7 @@ describe('플레이리스트', () => {
   it('[BR-6/7] 상대가 넣은 곡도 고치고 지운다', async () => {
     await saveSong('pair', 'a', 's', input);
     be('b');
-    await saveSong('pair', 'b', 's', { ...input, link: 'youtu.be/abc', memo: '드라이브' });
+    await saveSong('pair', 'b', 's', { ...input, link: 'youtu.be/abc', memo: '드라이브' }, ['link', 'memo']);
     expect(await songs()).toMatchObject([{ addedBy: 'a', link: 'https://youtu.be/abc', memo: '드라이브' }]);
     await deleteSong('s');
     expect(await songs()).toEqual([]);
@@ -109,7 +120,7 @@ describe('위시리스트', () => {
   it('[BR-GW3/4/6/7] 적은 사람만 고치고 받았다고 표시하고 지운다', async () => {
     await saveWish('pair', 'a', 'w', input, PHOTO);
     be('b');
-    await expect(saveWish('pair', 'b', 'w', { ...input, name: '바꿈' })).rejects.toThrow();
+    await expect(saveWish('pair', 'b', 'w', { ...input, name: '바꿈' }, 'keep', ['name'])).rejects.toThrow();
     await expect(setReceived('w', true)).rejects.toThrow();
     await expect(deleteWish('w')).rejects.toThrow();
     be('a');

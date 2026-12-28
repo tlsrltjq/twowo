@@ -174,6 +174,37 @@ describe('처음으로 남기기 [BR-FM9]', () => {
     expect(router.push).toHaveBeenCalledWith('/(features)/first-moments');
   });
 
+  it('[regression] 사진이 아직 오지 않았으면 기다렸다가 나온다. 사진 없이 열리지 않는다', async () => {
+    const { onSnapshot } = require('../../__mocks__/firebase') as { onSnapshot: jest.Mock };
+    const real = onSnapshot.getMockImplementation()!;
+    let deliver = () => {};
+    onSnapshot.mockImplementation((ref: { __collection?: string }, ...args: unknown[]) => {
+      if (ref.__collection !== 'photos') return real(ref, ...args);
+      deliver = () => { real(ref, ...args); };
+      return () => {};
+    });
+    await withCover();
+    expect(screen.queryByTestId('btn-first-moment')).toBeNull();
+    await act(async () => deliver());
+    await tap('btn-first-moment');
+    expect(screen.getByLabelText('사진 바꾸기')).toBeTruthy();
+  });
+
+  it('[regression] 상대가 같은 일정에서 먼저 남겼으면 둘이 되지 않고 알려 준다', async () => {
+    await withCover();
+    await tap('btn-first-moment');
+    // 저장하는 사이 상대의 것이 먼저 닿았다. 이 화면은 아직 모른다.
+    const { runTransaction } = require('../../__mocks__/firebase') as { runTransaction: jest.Mock };
+    const real = runTransaction.getMockImplementation()!;
+    runTransaction.mockImplementationOnce(async (...args: unknown[]) => {
+      seed('firstMoments/e1', { coupleId: 'c1', addedBy: 'u2', title: '우리 첫 성수', date: '2026-12-24', memo: null, photoUrl: null, thumb: null, eventId: 'e1', createdAt: new Date() });
+      return real(...args);
+    });
+    await tap('btn-save');
+    expect(await screen.findByText('상대가 먼저 남겼어요')).toBeTruthy();
+    expect(storedUnder('firstMoments/').map(([, m]) => m.title)).toEqual(['우리 첫 성수']);
+  });
+
   it('다가오는 일정과, 기능을 꺼 둔 커플에게는 나오지 않는다', async () => {
     await open({ date: eventDateFromYMD('2026-12-31') });
     expect(screen.queryByTestId('btn-first-moment')).toBeNull();

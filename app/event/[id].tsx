@@ -115,7 +115,7 @@ export default function EventDetailScreen() {
             </View>
           )}
           {event.memo && <Text style={styles.memo}>{event.memo}</Text>}
-          {past && <FirstMomentRow event={event} cover={photos[0]} />}
+          {past && <FirstMomentRow event={event} cover={hasPhotos && !loaded.data && !loaded.failed ? null : photos[0]} />}
           {!past && !any && (
             <Pressable testID="btn-add-photo-row" onPress={() => { void add(); }} accessibilityRole="button" style={({ pressed }) => [styles.info, pressed && styles.pressed]}>
               <Camera size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} />

@@ -7,6 +7,7 @@ import type { z } from 'zod';
 
 import type { PhotoEdit } from '../../core/photos/attached';
 import { formatDayLong } from '../../core/utils/date';
+import { RecordError } from '../../core/utils/putDoc';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { haptic } from '../../design-system/haptics';
@@ -40,10 +41,13 @@ interface RecordFormProps<T extends FieldValues> {
   required: FieldPath<T>[];
   /** 사진을 붙이는 기록에만 준다 */
   photo?: PhotoDraft;
-  onSave: (values: T, photo: PhotoEdit) => Promise<unknown>;
+  /** changed 는 처음 값과 달라진 칸의 이름. 고칠 때는 이것만 적는다. */
+  onSave: (values: T, photo: PhotoEdit, changed: string[]) => Promise<unknown>;
   onSaved: () => void;
   onForm: (state: { dirty: boolean; busy: boolean }) => void;
 }
+
+const WHY: Record<RecordError['reason'], string> = { gone: '그 사이 지워진 기록이라 고칠 수 없어요', taken: '상대가 먼저 남겼어요' };
 
 /** 쌓는 기록의 폼. 시트 안에서 새로 적을 때와 고칠 때 함께 쓴다. 저장하지 못하면 적은 것을 그대로 둔다. */
 export function RecordForm<T extends FieldValues>({ heading, schema, title, day, lines, required, onSave, onSaved, onForm, ...given }: RecordFormProps<T>) {
@@ -55,13 +59,14 @@ export function RecordForm<T extends FieldValues>({ heading, schema, title, day,
   const { control, handleSubmit, watch, setValue } = useForm<T>({ resolver: zodResolver(schema), defaultValues: initial as DefaultValues<T> });
   const [photo, setPhoto] = useState(before);
   const [picking, setPicking] = useState(false);
-  const { submit, busy, failed } = useSubmit('record');
+  const { submit, busy, failed, why } = useSubmit('record');
   const values = watch();
-  const dirty = photo !== before || Object.keys(initial).some(key => values[key] !== initial[key]);
+  const changed = Object.keys(initial).filter(key => values[key] !== initial[key]);
+  const dirty = photo !== before || changed.length > 0;
   useEffect(() => { onForm({ dirty, busy }); }, [dirty, busy, onForm]);
 
   const ready = required.every(name => String(values[name] ?? '').trim() !== '');
-  const save = handleSubmit(checked => { Keyboard.dismiss(); void submit(() => onSave(checked, photo?.edit ?? null), onSaved); });
+  const save = handleSubmit(checked => { Keyboard.dismiss(); void submit(() => onSave(checked, photo?.edit ?? null, changed), onSaved); });
   const picked = day ? String(values[day]) : '';
 
   return (
@@ -90,7 +95,7 @@ export function RecordForm<T extends FieldValues>({ heading, schema, title, day,
         </Line>
       ))}
       <View style={styles.bottom}>
-        {failed && <SaveFailed />}
+        {failed && <SaveFailed {...(why instanceof RecordError ? { message: WHY[why.reason] } : {})} />}
         <Button label="저장" onPress={() => { void save(); }} loading={busy} disabled={!ready} testID="btn-save" />
       </View>
     </View>

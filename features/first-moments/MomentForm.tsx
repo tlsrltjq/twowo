@@ -22,16 +22,17 @@ export function MomentForm({ moment, draft, onSaved, onForm }: MomentFormProps) 
   const coupleId = useAuthStore(s => s.coupleId);
   const { me } = useMembers();
   const today = useTodayKST();
-  const [id] = useState(() => moment?.id ?? newMomentId());
+  // 일정에서 남기는 것은 그 일정의 ID 를 그대로 쓴다. 두 사람이 함께 남겨도 둘이 되지 않는다(BR-FM9).
+  const [{ id, editing }] = useState(() => ({ id: moment?.id ?? draft?.eventId ?? newMomentId(), editing: moment !== undefined }));
   return (
     <RecordForm
-      heading={moment ? '고치기' : '처음 남기기'} schema={momentSchema} onSaved={onSaved} onForm={onForm}
+      heading={editing ? '고치기' : '처음 남기기'} schema={momentSchema} onSaved={onSaved} onForm={onForm}
       initial={{ title: moment?.title ?? draft?.title ?? '', date: moment?.date ?? draft?.date ?? today, memo: moment?.memo ?? '' }}
       photo={draft?.photo ?? keepPhoto(moment)}
       title={{ name: 'title', label: '제목', placeholder: '무엇을 처음 했어요?', maxLength: TITLE_MAX }} day="date"
       lines={[{ name: 'memo', icon: AlignLeft, label: '메모', maxLength: 100, multiline: true }]}
       required={['title']}
-      onSave={(values, photo) => saveMoment(coupleId!, me.uid, id, values, photo, draft?.eventId ?? null)}
+      onSave={(values, photo, changed) => saveMoment(coupleId!, me.uid, id, values, photo, { eventId: draft?.eventId ?? null, changed: editing ? changed : null })}
     />
   );
 }

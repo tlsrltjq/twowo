@@ -86,6 +86,23 @@ describe('처음 한 것들', () => {
     expect(stored('firstMoments/첫 여행')).toMatchObject({ title: '첫 바다 여행', date: '2026-03-14', memo: '바다', addedBy: 'u2' });
   });
 
+  it('[regression] [BR-FM7] 고치는 사이 상대가 다른 칸을 고치면 둘 다 남고, 지웠으면 다시 만들지 않고 알린다', async () => {
+    moment('첫 여행', '2026-03-15', { memo: '바다' });
+    await open();
+    await tap('moment-첫 여행'); await tap('btn-edit');
+    await type('input-title', '첫 바다 여행');
+    await act(async () => moment('첫 여행', '2026-03-15', { memo: '비가 왔다' }));
+    await tap('btn-save');
+    await closed('sheet-moment');
+    expect(stored('firstMoments/첫 여행')).toMatchObject({ title: '첫 바다 여행', memo: '비가 왔다' });
+    await tap('moment-첫 여행'); await tap('btn-edit');
+    await type('input-title', '첫 동해');
+    await erase('firstMoments/첫 여행');
+    await tap('btn-save');
+    expect(await screen.findByText('그 사이 지워진 기록이라 고칠 수 없어요')).toBeTruthy();
+    expect(storedUnder('firstMoments/')).toHaveLength(0);
+  });
+
   it('[BR-FM8] 사진을 붙이고, 내 것은 물어본 뒤 사진과 함께 지운다', async () => {
     jest.mocked(choosePhoto).mockResolvedValue({ uri: 'file:///a.jpg', width: 4, height: 3 });
     await open();

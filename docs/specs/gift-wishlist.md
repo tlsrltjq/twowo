@@ -33,7 +33,7 @@
 
 - **BR-GW1**: 이름은 1~60자.
 - **BR-GW2**: 메모는 100자, 가격대는 30자까지. 비워도 된다.
-- **BR-GW3**: 내 목록에만 적고 고친다. 상대의 것은 고칠 수 없다.
+- **BR-GW3**: 내 목록에만 적고 고친다. 상대의 것은 고칠 수 없다. 고칠 때는 바뀐 칸만 적고, 다른 기기에서 지운 것은 다시 만들지 않는다.
 - **BR-GW4**: "받았어요"는 받은 사람이 자기 목록에서 누르고 되돌린다. 받은 때를 함께 남긴다. 받은 때가 없던 옛 기록은 "받음"으로만 보여 준다.
 - **BR-GW5**: 실시간 구독이다. 두 사람 것을 합쳐 최근 300개까지 읽는다.
 - **BR-GW6**: 내 것만 지운다. 사진도 한 트랜잭션에서 함께 지워진다.
@@ -47,7 +47,7 @@
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
 | BR-GW1·2 | 단위 | features/gift-wishlist/\_\_tests\_\_/wishes.test.ts | 칸마다 길이 |
-| BR-GW3 | 단위·통합 | wishes.test.ts, \_\_tests\_\_/integration/records-rules.test.ts | 내 이름으로, 상대 것 고치기 거부 |
+| BR-GW3 | 단위·통합 | wishes.test.ts, \_\_tests\_\_/integration/records-rules.test.ts | 내 이름으로, 상대 것 고치기 거부, 다른 기기에서 고치거나 지움 |
 | BR-GW4 | 단위·화면·통합 | wishes.test.ts, \_\_tests\_\_/app/records.test.tsx, records-rules.test.ts | 내 목록에서만, 받은 때, 되돌리기, 실패하면 원래대로 |
 | BR-GW5 | 단위 | wishes.test.ts | 두 사람의 것이 새것부터 |
 | BR-GW6 | 통합 | records-rules.test.ts | 상대 것 지우기 거부 |

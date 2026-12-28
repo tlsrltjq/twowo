@@ -4,6 +4,7 @@ import { DocumentReference, getDocFromServer, runTransaction, Transaction } from
 
 import { albumData, AlbumInput, albumRef } from '../album';
 import { db } from '../config/firebase';
+import { RecordError } from '../utils/putDoc';
 import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple, toDataUrl } from './index';
 import type { PickedPhoto } from './pick';
 
@@ -55,17 +56,18 @@ export async function dropPhoto(tx: Transaction, coupleId: string, url: string |
 interface RecordWrite {
   coupleId: string;
   uid: string;
-  /** 늘 적는 값 */
+  /** 적는 값. 고칠 때는 바뀐 칸만 준다(onlyChanged). */
   values: Record<string, unknown>;
-  /** 처음 만들 때만 적는 값 */
-  first: Record<string, unknown>;
+  /** 처음 만들 때만 적는 값. 고치기만 할 때는 null */
+  first: Record<string, unknown> | null;
   photo: PhotoEdit;
-  /** 우리 탭의 사진 묶음에 넣을 때: 사진이 속한 날과 출처 */
-  album?: Pick<AlbumInput, 'date' | 'source'>;
+  /** 우리 탭의 사진 묶음에 넣을 때: 출처. 사진이 속한 날은 기록의 date 를 따른다. */
+  album?: AlbumInput['source'];
 }
 
 /**
  * 사진 한 장(photoUrl·thumb)이 붙는 기록을 만들거나 고친다. 정해 둔 문서 ID 로 쓰므로 답이 끊겨 다시 눌러도 하나만 생긴다.
+ * 고치려던 기록이 지워졌거나, 만들려던 자리에 상대의 것이 있으면 RecordError 를 던진다.
  * 베껴 온 사진은 원래 기록의 줄이 이미 있으므로 사진 묶음에 또 넣지 않는다.
  */
 export async function saveRecord(ref: DocumentReference, { coupleId, uid, values, first, photo, album }: RecordWrite): Promise<void> {
@@ -74,18 +76,21 @@ export async function saveRecord(ref: DocumentReference, { coupleId, uid, values
   const replaced = await runTransaction(db, async tx => {
     const snap = await tx.get(ref);
     const old = snap.exists() ? snap.data() : null;
+    if (!old && !first) throw new RecordError('gone');
+    if (old && first && old.addedBy !== uid) throw new RecordError('taken');
     const before = (old?.photoUrl ?? null) as string | null;
+    const date = (values.date ?? old?.date) as string;
     const kept = photo === 'keep' && album && before ? photoDataRefForCouple(before, coupleId) : null;
     const row = kept ? await tx.get(albumRef(coupleId, kept.id)) : null;
     if (photo !== 'keep') {
       await dropPhoto(tx, coupleId, before);
-      if (ready) await putPhoto(tx, coupleId, ready, album && !borrowed ? { ...album, sourceId: ref.id, by: uid } : null);
-    } else if (row?.exists() && row.data()?.date !== album!.date) {
-      await tx.update(row.ref, { date: album!.date });
+      if (ready) await putPhoto(tx, coupleId, ready, album && !borrowed ? { source: album, date, sourceId: ref.id, by: uid } : null);
+    } else if (row?.exists() && row.data()?.date !== date) {
+      await tx.update(row.ref, { date });
     }
     const next = photo === 'keep' ? values : { ...values, photoUrl: ready?.url ?? null, thumb: ready?.thumb ?? null };
-    if (old) await tx.update(ref, next);
-    else await tx.set(ref, { coupleId, addedBy: uid, photoUrl: null, thumb: null, ...first, ...next });
+    if (!old) await tx.set(ref, { coupleId, addedBy: uid, photoUrl: null, thumb: null, ...first, ...next });
+    else if (Object.keys(next).length > 0) await tx.update(ref, next);
     return photo === 'keep' ? null : before;
   });
   forgetPhoto(replaced ?? undefined);
@@ -104,15 +109,14 @@ export async function deleteRecord(ref: DocumentReference): Promise<void> {
   forgetPhoto(gone ?? undefined);
 }
 
-/** 기록은 두고 붙은 사진만 뺀다. */
-export async function deleteRecordPhoto(ref: DocumentReference): Promise<void> {
-  const gone = await runTransaction(db, async tx => {
+/** 기록은 두고 붙은 사진 url 만 뺀다. 그 사이 다른 사진으로 바뀌었으면 url 은 이미 지워졌으므로 그대로 둔다. */
+export async function deleteRecordPhoto(ref: DocumentReference, url: string): Promise<void> {
+  await runTransaction(db, async tx => {
     const snap = await tx.get(ref);
     const { coupleId, photoUrl } = (snap.data() ?? {}) as { coupleId?: string; photoUrl?: string | null };
-    if (!coupleId || !photoUrl) return null;
-    await dropPhoto(tx, coupleId, photoUrl);
+    if (!coupleId || photoUrl !== url) return;
+    await dropPhoto(tx, coupleId, url);
     await tx.update(ref, { photoUrl: null, thumb: null });
-    return photoUrl;
   });
-  forgetPhoto(gone ?? undefined);
+  forgetPhoto(url);
 }

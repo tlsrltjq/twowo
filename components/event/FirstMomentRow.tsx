@@ -16,8 +16,8 @@ import { FirstMoment, subscribeMomentOf, TITLE_MAX } from '../../features/first-
 import { MomentDraft, MomentForm } from '../../features/first-moments/MomentForm';
 import { useRecordSheet } from '../records/useRecordSheet';
 
-/** 지난 일정을 "처음 한 것들"에 남기는 줄(BR-FM9). 제목·날짜·대표 사진을 채워 준다. 이미 남겼으면 그 목록을 연다. */
-export function FirstMomentRow({ event, cover }: { event: CalendarEvent; cover: EventPhoto | undefined }) {
+/** 지난 일정을 "처음 한 것들"에 남기는 줄(BR-FM9). 제목·날짜·대표 사진을 채워 준다. 이미 남겼으면 그 목록을 연다. cover 는 사진을 아직 읽는 중이면 null */
+export function FirstMomentRow({ event, cover }: { event: CalendarEvent; cover: EventPhoto | null | undefined }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { isOn, ready } = useFeatures();
@@ -25,8 +25,8 @@ export function FirstMomentRow({ event, cover }: { event: CalendarEvent; cover: 
   const saved = useLive<FirstMoment | null>(on ? `moment-of:${event.id}` : null, (next, fail) => subscribeMomentOf(event.coupleId, event.id, next, fail));
   const { mode, prefill, add, close, onForm, sheet } = useRecordSheet<MomentDraft>(undefined);
 
-  // 남겼는지 모르는 동안에는 두 번 남기지 않게 줄을 감춘다.
-  if (!on || saved.data === undefined) return null;
+  // 남겼는지 모르는 동안에는 두 번 남기지 않게, 사진을 읽는 동안에는 사진 없이 열리지 않게 줄을 감춘다.
+  if (!on || saved.data === undefined || (saved.data === null && cover === null)) return null;
   const open = () => {
     if (saved.data) { router.push('/(features)/first-moments'); return; }
     add({

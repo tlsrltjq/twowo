@@ -6,6 +6,7 @@ import { listenDoc, listenQuery } from '../../core/firestore-hooks/listen';
 import { deleteRecord, PhotoEdit, saveRecord } from '../../core/photos/attached';
 import { tsToDate } from '../../core/utils/firestore';
 import { linkText, tidyLink } from '../../core/utils/link';
+import { onlyChanged } from '../../core/utils/putDoc';
 
 export interface Wish {
   id: string;
@@ -45,13 +46,13 @@ function read(snap: QueryDocumentSnapshot<DocumentData>): Wish {
 
 export const newWishId = () => doc(collection(db, 'wishlistItems')).id;
 
-/** BR-GW3: 내 목록에 만들거나 고친다. 상대의 것은 고칠 수 없다(보안 규칙). */
-export async function saveWish(coupleId: string, uid: string, id: string, input: WishInput, photo: PhotoEdit = 'keep'): Promise<void> {
+/** BR-GW3: 내 목록에 만들거나 고친다. 상대의 것은 고칠 수 없다(보안 규칙). 고칠 때는 바뀐 칸의 이름을 함께 준다. */
+export async function saveWish(coupleId: string, uid: string, id: string, input: WishInput, photo: PhotoEdit = 'keep', changed: readonly string[] | null = null): Promise<void> {
   const { name, memo, priceRange, link } = wishSchema.parse(input);
   await saveRecord(doc(db, 'wishlistItems', id), {
     coupleId, uid, photo,
-    values: { name, memo: memo || null, priceRange: priceRange || null, link: tidyLink(link) ?? null },
-    first: { received: false, receivedAt: null, createdAt: serverTimestamp() },
+    values: onlyChanged({ name, memo: memo || null, priceRange: priceRange || null, link: tidyLink(link) ?? null }, changed),
+    first: changed ? null : { received: false, receivedAt: null, createdAt: serverTimestamp() },
   });
 }
 

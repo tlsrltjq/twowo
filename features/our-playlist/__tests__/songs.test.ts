@@ -31,9 +31,19 @@ it('[BR-5] 나중에 넣은 곡이 먼저 온다', async () => {
 
 it('[BR-6] 상대가 넣은 곡도 고치고 지운다. 넣은 사람은 바뀌지 않는다', async () => {
   await saveSong('c1', 'u2', 'a', input);
-  await saveSong('c1', 'u1', 'a', { ...input, title: '밤 편지' });
+  await saveSong('c1', 'u1', 'a', { ...input, title: '밤 편지' }, ['title']);
   expect(stored('playlistSongs/a')).toMatchObject({ title: '밤 편지', addedBy: 'u2' });
   await deleteSong('a');
+  expect(storedUnder('playlistSongs/')).toHaveLength(0);
+});
+
+it('[regression] [BR-6] 고치는 사이 상대가 고친 다른 칸은 그대로 두고, 지운 노래는 다시 만들지 않는다', async () => {
+  await saveSong('c1', 'u1', 'a', input);
+  await saveSong('c1', 'u2', 'a', { ...input, memo: '첫 드라이브' }, ['memo']);
+  await saveSong('c1', 'u1', 'a', { ...input, title: '밤 편지' }, ['title']);
+  expect(stored('playlistSongs/a')).toMatchObject({ title: '밤 편지', memo: '첫 드라이브' });
+  await deleteSong('a');
+  await expect(saveSong('c1', 'u1', 'a', { ...input, title: '밤편지' }, ['title'])).rejects.toMatchObject({ reason: 'gone' });
   expect(storedUnder('playlistSongs/')).toHaveLength(0);
 });
 

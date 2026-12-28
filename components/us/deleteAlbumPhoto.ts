@@ -8,6 +8,6 @@ import { deleteMomentPhoto } from '../../features/first-moments';
 export const DELETE_BY_SOURCE: Record<AlbumEntry['source'], (entry: AlbumEntry) => Promise<void>> = {
   event: entry => deletePhoto(entry.id),
   food:  entry => deleteFood(entry.sourceId),
-  first: entry => deleteMomentPhoto(entry.sourceId),
+  first: entry => deleteMomentPhoto(entry.sourceId, entry.ref),
   bingo: entry => deleteCellPhoto(entry.sourceId, entry.ref),
 };

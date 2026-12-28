@@ -6,6 +6,7 @@ import { listenQuery } from '../../core/firestore-hooks/listen';
 import { deleteRecord, deleteRecordPhoto, PhotoEdit, saveRecord } from '../../core/photos/attached';
 import { daysBetween, getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
+import { onlyChanged } from '../../core/utils/putDoc';
 
 export interface FirstMoment {
   id: string;
@@ -40,13 +41,20 @@ function read(snap: QueryDocumentSnapshot<DocumentData>): FirstMoment {
 
 export const newMomentId = () => doc(collection(db, 'firstMoments')).id;
 
-/** BR-FM7: 만들거나 고친다. eventId 는 지난 일정에서 남길 때만 준다. */
-export async function saveMoment(coupleId: string, uid: string, id: string, input: MomentInput, photo: PhotoEdit = 'keep', eventId: string | null = null): Promise<void> {
+interface MomentOptions {
+  /** 지난 일정에서 남길 때만: 그 일정 */
+  eventId?: string | null;
+  /** 고칠 때만: 바뀐 칸의 이름 */
+  changed?: readonly string[] | null;
+}
+
+/** BR-FM7: 만들거나 고친다. */
+export async function saveMoment(coupleId: string, uid: string, id: string, input: MomentInput, photo: PhotoEdit = 'keep', { eventId = null, changed = null }: MomentOptions = {}): Promise<void> {
   const { title, date, memo } = momentSchema.parse(input);
   if (date > getTodayKST()) throw new Error('지난 날만 적을 수 있습니다'); // BR-FM2
   await saveRecord(doc(db, 'firstMoments', id), {
-    coupleId, uid, photo, album: { date, source: 'first' },
-    values: { title, date, memo: memo || null }, first: { eventId, createdAt: serverTimestamp() },
+    coupleId, uid, photo, album: 'first',
+    values: onlyChanged({ title, date, memo: memo || null }, changed), first: changed ? null : { eventId, createdAt: serverTimestamp() },
   });
 }
 
@@ -54,7 +62,7 @@ export async function saveMoment(coupleId: string, uid: string, id: string, inpu
 export const deleteMoment = (id: string) => deleteRecord(doc(db, 'firstMoments', id));
 
 /** 우리 탭의 사진 묶음에서 지울 때: 기록은 두고 사진만 뺀다. */
-export const deleteMomentPhoto = (id: string) => deleteRecordPhoto(doc(db, 'firstMoments', id));
+export const deleteMomentPhoto = (id: string, photo: string) => deleteRecordPhoto(doc(db, 'firstMoments', id), photo);
 
 /** BR-FM4/6: 새것부터 count 개를 실시간으로. 같은 날이면 나중에 적은 것이 앞이다. */
 export function subscribeMoments(coupleId: string, count: number, next: (moments: FirstMoment[]) => void, fail?: (e: Error) => void): () => void {

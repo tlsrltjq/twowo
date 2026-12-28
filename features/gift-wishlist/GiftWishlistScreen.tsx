@@ -167,10 +167,10 @@ function ReceivedAction({ wish, onDone }: { wish: Wish; onDone: () => void }) {
 function WishForm({ wish, onSaved, onForm }: { wish: Wish | undefined; onSaved: () => void; onForm: (state: { dirty: boolean; busy: boolean }) => void }) {
   const coupleId = useAuthStore(s => s.coupleId);
   const { me } = useMembers();
-  const [id] = useState(() => wish?.id ?? newWishId());
+  const [{ id, editing }] = useState(() => ({ id: wish?.id ?? newWishId(), editing: wish !== undefined }));
   return (
     <RecordForm
-      heading={wish ? '고치기' : '갖고 싶은 것 적기'} schema={wishSchema} onSaved={onSaved} onForm={onForm}
+      heading={editing ? '고치기' : '갖고 싶은 것 적기'} schema={wishSchema} onSaved={onSaved} onForm={onForm}
       initial={{ name: wish?.name ?? '', priceRange: wish?.priceRange ?? '', link: wish?.link ?? '', memo: wish?.memo ?? '' }}
       title={{ name: 'name', label: '이름', placeholder: '무엇을 갖고 싶어요?', maxLength: 60 }} photo={keepPhoto(wish)}
       lines={[
@@ -179,7 +179,7 @@ function WishForm({ wish, onSaved, onForm }: { wish: Wish | undefined; onSaved: 
         { name: 'memo', icon: AlignLeft, label: '메모', placeholder: '메모 (색, 크기)', maxLength: 100, multiline: true },
       ]}
       required={['name']}
-      onSave={(values, photo) => saveWish(coupleId!, me.uid, id, values, photo)}
+      onSave={(values, photo, changed) => saveWish(coupleId!, me.uid, id, values, photo, editing ? changed : null)}
     />
   );
 }
