@@ -75,7 +75,13 @@ export const settle = () => act(async () => { await new Promise(done => { setImm
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
 /** 다른 화면에 갔다가 이 화면으로 돌아온다 */
 export const refocus = () => act(async () => { mockFocus.forEach(run => run()); });
-export const setOnline = (online: boolean) => act(async () => { fake.setMockOffline(!online); mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
+export const setOnline = (online: boolean) => act(async () => {
+  fake.setMockOffline(!online); mockNet.online = online;
+  if (online) fake.setMockCold(null);
+  mockNet.listeners.forEach(tell => tell({ isInternetReachable: online }));
+});
+/** 인터넷 없이 앱을 켠다. renderApp 앞에 부른다. cached 는 이 기기에 남아 있는 문서의 경로. setOnline(true) 로 이어진다. */
+export const startOffline = (...cached: string[]) => { fake.setMockCold(cached); fake.setMockOffline(true); mockNet.online = false; };
 /** 뒤의 저장을 서버가 답하지 않는 상태로 둔다. 이 기기에는 바로 보인다. */
 export const holdWrites = (on = true) => { fake.setMockHolding(on); };
 /** 기다리던 저장을 서버가 받아들이거나 거절한다 */

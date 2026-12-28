@@ -8,7 +8,7 @@ import { Members, MembersProvider, useMembers } from '..';
 jest.mock('firebase/firestore', () => require('../../../__mocks__/firebase'));
 jest.mock('../../config/firebase', () => ({ db: {}, auth: {} }));
 
-const { resetMockDb, seedMockDb, onSnapshot } = require('../../../__mocks__/firebase');
+const { resetMockDb, seedMockDb, setMockCold, onSnapshot } = require('../../../__mocks__/firebase');
 const normalSnapshot = onSnapshot.getMockImplementation();
 
 let seen: Members;
@@ -17,6 +17,12 @@ function Probe() {
   return <Text>{`${seen.me.name}/${seen.partner.name}`}</Text>;
 }
 const show = () => render(<MembersProvider><Probe /></MembersProvider>);
+/** 구독이 바로 실패한다 */
+const refuse = (_ref: unknown, ...args: unknown[]) => {
+  const [, fail] = args.filter(a => typeof a === 'function') as ((e: Error) => void)[];
+  fail!(new Error('offline'));
+  return () => {};
+};
 
 const COUPLE = { memberIds: ['u1', 'u2'], status: 'active', createdAt: new Date('2026-01-20T03:00:00Z'), anniversaryDate: new Date('2026-01-15T00:00:00Z') };
 
@@ -56,15 +62,31 @@ it('[BR-CV3] 켜자마자 이 기기에 남은 값으로 그리고, 서버를 �
   await waitFor(async () => expect(await AsyncStorage.getItem('members:u1')).toContain('바다'));
   await first.unmount();
 
-  onSnapshot.mockImplementation((_ref: unknown, _ok: unknown, fail: (e: Error) => void) => { fail(new Error('offline')); return () => {}; });
+  onSnapshot.mockImplementation(refuse);
   await show();
   await waitFor(() => expect(screen.getByText('하늘/바다')).toBeTruthy());
   expect(seen.couple?.anniversaryDate).toEqual(COUPLE.anniversaryDate);
   expect(seen.error).toBe(false);
 });
 
+it('[regression] [BR-CV3] 인터넷 없이 켜도 남은 이름과 사진을 비우지 않고, 이어지면 새 값으로 바뀐다', async () => {
+  const saved = async () => JSON.parse((await AsyncStorage.getItem('members:u1'))!).users;
+  const first = await show();
+  await waitFor(async () => expect((await saved()).u2.name).toBe('바다'));
+  await first.unmount();
+
+  setMockCold([]); // Firestore 는 읽지 못한 문서를 "없음(확인하지 못함)"으로 알린다
+  seedMockDb('users/u2', { displayName: '파도', photo: null });
+  await show();
+  await waitFor(() => expect(screen.getByText('하늘/바다')).toBeTruthy());
+  expect(seen.partner.photo).toBe('data:image/jpeg;base64,QUJD');
+  expect(await saved()).toMatchObject({ u1: { name: '하늘' }, u2: { name: '바다' } });
+  await act(async () => { setMockCold(null); });
+  expect(screen.getByText('하늘/파도')).toBeTruthy();
+});
+
 it('남은 값도 서버 값도 없으면 실패를 알린다', async () => {
-  onSnapshot.mockImplementation((_ref: unknown, _ok: unknown, fail: (e: Error) => void) => { fail(new Error('offline')); return () => {}; });
+  onSnapshot.mockImplementation(refuse);
   await show();
   expect(seen).toMatchObject({ error: true, loading: false, couple: null });
 });

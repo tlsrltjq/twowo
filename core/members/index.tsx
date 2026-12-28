@@ -3,6 +3,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 
 import { db } from '../config/firebase';
 import type { Couple } from '../couple/types';
+import { listenDoc } from '../firestore-hooks/listen';
 import { useAuthStore } from '../stores/auth.store';
 import { toKSTYMD } from '../utils/date';
 import { recallMembers, rememberMembers } from './cache';
@@ -31,7 +32,7 @@ export interface Members {
 interface Loaded {
   couple: Couple | null;
   users: Record<string, { name: string; photo: string | null }>;
-  /** 읽지 못한 사람. 상대가 계정을 지우면 여기에 든다. 마지막으로 본 이름이 있으면 그것을 계속 쓴다. */
+  /** 읽지 못했거나 문서가 없는 사람. 상대가 계정을 지우면 여기에 든다. 마지막으로 본 이름이 있으면 그것을 계속 쓴다. */
   unreadable: Record<string, true>;
   error: boolean;
 }
@@ -86,14 +87,15 @@ export function MembersProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!uid || !coupleId) return;
-    const stops = [uid, partnerUid].filter((id): id is string => id !== null).map(id => onSnapshot(
-      doc(db, 'users', id),
-      snap => {
-        const { displayName, photo } = snap.data() ?? {};
-        setState(prev => ({ ...prev, users: { ...prev.users, [id]: { name: asText(displayName)?.trim() ?? '', photo: asText(photo) } } }));
-      },
-      () => setState(prev => ({ ...prev, unreadable: { ...prev.unreadable, [id]: true } })),
-    ));
+    const stops = [uid, partnerUid].filter((id): id is string => id !== null).map(id => {
+      const lost = () => setState(prev => ({ ...prev, unreadable: { ...prev.unreadable, [id]: true } }));
+      return listenDoc(
+        doc(db, 'users', id),
+        snap => { const { displayName, photo } = snap.data()!; return { name: asText(displayName)?.trim() ?? '', photo: asText(photo) }; },
+        person => { if (person) setState(prev => ({ ...prev, users: { ...prev.users, [id]: person } })); else lost(); },
+        lost,
+      );
+    });
     return () => stops.forEach(stop => stop());
   }, [uid, coupleId, partnerUid, attempt]);
 

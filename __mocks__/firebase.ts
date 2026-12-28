@@ -25,14 +25,32 @@ const read = (value: any): any => {
   return value;
 };
 
+/**
+ * 켠 뒤로 서버와 한 번도 맞춰 보지 못한 상태. 실제 SDK 처럼 구독에는 이 기기에 남은 것(cached)만 "확인하지 못함"으로 오고,
+ * 없는 문서는 "없음(확인하지 못함)"으로 온다. 문서 하나를 읽으면 unavailable 로 실패한다.
+ * null 로 되돌리면 서버의 답이 온다. 내용이 그대로면 저장 상태까지 듣겠다고 한 구독에만 온다.
+ */
+let mockCached: string[] | null = null;
+const unconfirmed = new Set<() => void>();
+export const setMockCold = (cached: string[] | null) => {
+  mockCached = cached;
+  if (cached !== null) return;
+  const all = [...unconfirmed];
+  unconfirmed.clear();
+  all.forEach(tell => tell());
+};
+const onDevice = (path: string) => mockCached === null || mockCached.includes(path);
+const offlineMeta = { fromCache: true, hasPendingWrites: false };
+
 const emitDoc = (path: string) => {
+  if (!onDevice(path)) return; // 끊긴 동안 서버에서 바뀐 것은 이어진 뒤에야 온다
   const data = read(store.get(path));
   listeners.get(path)?.forEach(cb => cb({
     exists: () => data !== undefined,
     data:   () => data,
     id:     path.split('/').pop(),
     ref:    { path, id: path.split('/').pop() },
-    metadata: noMeta,
+    metadata: mockCached === null ? noMeta : offlineMeta,
   }));
   queryListeners.forEach(tell => tell());
 };
@@ -56,7 +74,9 @@ export const answerMockWrites = (accepted: boolean) => {
 const stamped = new WeakSet<object>();
 const unstamped = (data: Record<string, any>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v && typeof v === 'object' && stamped.has(v) ? null : v]));
 
-export const resetMockDb = () => { store.clear(); listeners.clear(); queryListeners.clear(); held.clear(); mockHolding = false; _autoId = 1; };
+export const resetMockDb = () => {
+  store.clear(); listeners.clear(); queryListeners.clear(); held.clear(); unconfirmed.clear(); mockHolding = false; mockCached = null; _autoId = 1;
+};
 export const seedMockDb  = (path: string, data: Record<string, any>) => { store.set(path, data); emitDoc(path); };
 export const getMockDb   = () => new Map(store);
 
@@ -73,6 +93,7 @@ export const collection = jest.fn((_db: any, ...segments: string[]): QueryRef =>
 }));
 
 export const getDoc = jest.fn(async (ref: DocRef) => {
+  if (!onDevice(ref.path)) throw Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' });
   const data = read(store.get(ref.path));
   return { exists: () => data !== undefined, data: () => data, id: ref.id, ref };
 });
@@ -82,12 +103,14 @@ let _autoId = 1;
 export const addDoc = jest.fn(async (colRef: QueryRef, data: Record<string, any>) => {
   const id   = `auto_${_autoId++}`;
   const path = `${colRef.__collection}/${id}`;
+  mockCached?.push(path);
   store.set(path, data);
   emitDoc(path);
   return { id, path };
 });
 
 export const setDoc = jest.fn(async (ref: DocRef, data: Record<string, any>, opts?: { merge?: boolean }) => {
+  mockCached?.push(ref.path); // 이 기기에서 쓴 것은 바로 보인다
   if (opts?.merge && store.has(ref.path)) {
     store.set(ref.path, { ...store.get(ref.path), ...data });
   } else {
@@ -150,6 +173,7 @@ const runQuery = (ref: QueryRef) => {
     const slash = path.lastIndexOf('/');
     if (path.slice(0, slash) !== ref.__collection) continue;
     const id = path.slice(slash + 1);
+    if (!onDevice(path)) continue;
     if (!filters.every(f => !Array.isArray(f) || compare(f[1], f[0] === '__name__' ? id : data[f[0]], f[2]))) continue;
     const waits = held.has(path);
     docs.push({
@@ -167,12 +191,13 @@ const runQuery = (ref: QueryRef) => {
   });
   const from = after === undefined ? 0 : docs.findIndex(d => d.id === after) + 1;
   const shown = docs.slice(from, from + max);
-  return { docs: shown, metadata: noMeta, empty: shown.length === 0, size: shown.length, docChanges: () => shown, forEach: (cb: (d: any) => void) => shown.forEach(cb) };
+  return { docs: shown, metadata: mockCached === null ? noMeta : offlineMeta, empty: shown.length === 0, size: shown.length, docChanges: () => shown, forEach: (cb: (d: any) => void) => shown.forEach(cb) };
 };
 
 /** (참조, 콜백) 과 (참조, 옵션, 콜백) 을 모두 받는다. 쿼리도 문서가 바뀌면 다시 알린다. */
 export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
   const cb = args.find(a => typeof a === 'function') as (snap: any) => void;
+  const hearsMeta = args.some(a => a?.includeMetadataChanges === true);
   if ('__collection' in ref) {
     // 실제 SDK 처럼, 결과에서 빠진 문서도 바뀐 것으로 알린다.
     let before: any[] = [];
@@ -182,15 +207,23 @@ export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
       before = snap.docs;
       cb({ ...snap, docChanges: () => [...snap.docs, ...gone] });
     };
+    const confirm = () => { if (hearsMeta || runQuery(ref).size !== before.length) tell(); };
     queryListeners.add(tell);
+    if (mockCached !== null) unconfirmed.add(confirm);
     tell();
-    return () => { queryListeners.delete(tell); };
+    return () => { queryListeners.delete(tell); unconfirmed.delete(confirm); };
   }
+  const answer = () => {
+    const known = onDevice(ref.path);
+    const data = known ? read(store.get(ref.path)) : undefined;
+    cb({ exists: () => data !== undefined, data: () => data, id: ref.id, ref, metadata: mockCached === null ? noMeta : offlineMeta });
+  };
+  const confirm = () => { if (hearsMeta || store.has(ref.path)) answer(); };
   if (!listeners.has(ref.path)) listeners.set(ref.path, new Set());
   listeners.get(ref.path)!.add(cb);
-  const data = read(store.get(ref.path));
-  cb({ exists: () => data !== undefined, data: () => data, id: ref.id, ref, metadata: noMeta });
-  return () => { listeners.get(ref.path)?.delete(cb); };
+  if (mockCached !== null) unconfirmed.add(confirm);
+  answer();
+  return () => { listeners.get(ref.path)?.delete(cb); unconfirmed.delete(confirm); };
 });
 
 export const serverTimestamp = jest.fn(() => { const now = new Date(); stamped.add(now); return now; });

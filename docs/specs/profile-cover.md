@@ -27,7 +27,7 @@
 - **BR-AN1**: 사귄 날은 `couples/{coupleId}.anniversaryDate`. 둘 중 누구나 정하고 고치며 오늘(KST)까지만 고를 수 있다. 정하지 않았으면 연결한 날부터 센다. 날짜는 달력에서 고르고 며칠째인지 바로 보인다. 달력에 표시된 날이 곧 고른 날이다. iOS 달력은 이미 표시된 날을 다시 누른 것을 알려 주지 않아, 따로 누르게 하면 오늘부터 만난 두 사람은 넘어갈 수 없다. 끊긴 연결의 사귄 날은 바꿀 수 없다.
 - **BR-CV1**: 커버 사진은 `couples/{coupleId}.coverPhoto = {ref, thumb, by, at}`. 둘 중 누구나 바꾸고 상대 화면도 바뀐다. 이 커플의 `photoData`만 걸 수 있고, 해제된 연결에서는 바꿀 수 없다.
 - **BR-CV2**: 커버를 바꾸거나 빼면 예전 원본을 같은 트랜잭션에서 지운다. 일정 사진을 커버로 걸 때도 따로 복사하므로 그 사진을 지워도 커버는 남는다.
-- **BR-CV3**: 커버의 작은 사진, 사귄 날, 두 사람의 이름은 이 기기에 남겨 켜자마자 그린다.
+- **BR-CV3**: 커버의 작은 사진, 사귄 날, 두 사람의 이름은 이 기기에 남겨 켜자마자 그린다. 인터넷 없이 켜서 서버를 확인하지 못했으면 남은 값을 비우지 않는다.
 
 ## BR ↔ 테스트 매핑
 
@@ -39,4 +39,4 @@
 | BR-AN1 | 단위·화면·통합 | core/couple/since.test.ts, \_\_tests\_\_/app/tabs-and-settings.test.tsx, \_\_tests\_\_/app/start-flow.test.tsx, \_\_tests\_\_/integration/profile-cover-rules.test.ts | 오늘까지만, 바로 셈, '[regression] [BR-AN1] 달력에 표시된 오늘이 곧 고른 날…', 둘 다 고침, 남과 끊긴 연결 거부 |
 | BR-CV1 | 화면·통합 | \_\_tests\_\_/app/profile-cover.test.tsx, \_\_tests\_\_/integration/profile-cover-rules.test.ts | 걸기·바꾸기, 실패 안내, 위조 거부 |
 | BR-CV2 | 통합 | \_\_tests\_\_/integration/profile-cover-rules.test.ts | 바꿀 때와 뺄 때 원본 삭제 |
-| BR-CV3 | 화면 | core/members/\_\_tests\_\_/members.test.tsx | 기기에 남은 값으로 먼저 그림 |
+| BR-CV3 | 화면 | core/members/\_\_tests\_\_/members.test.tsx | 기기에 남은 값으로 먼저 그림, 인터넷 없이 켜도 비우지 않음 |
