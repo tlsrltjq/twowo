@@ -69,13 +69,8 @@ function Camera({ onDone }: { onDone: Done }) {
   };
 
   const fromAlbum = async () => {
-    try {
-      const [photo] = await pickPhotos();
-      if (photo) onDone(photo);
-    } catch (error) {
-      console.error('[camera] 앨범을 열지 못했어요', error);
-      setProblem('앨범을 열지 못했어요');
-    }
+    const [photo] = await pickPhotos();
+    if (photo) onDone(photo);
   };
 
   const allowed = permission?.granted === true;

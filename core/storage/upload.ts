@@ -6,6 +6,7 @@ import { auth, db } from '../config/firebase';
 import { encodeJpeg, makePhotoWrite, toDataUrl } from '../photos';
 import { toKSTYMD } from '../utils/date';
 import { tsToDate } from '../utils/firestore';
+import { RecordError } from '../utils/putDoc';
 
 /** BR-5: 일정 하나에 붙일 수 있는 사진 */
 export const MAX_PHOTOS = 20;
@@ -46,7 +47,7 @@ export async function uploadPhoto(
     const eventRef = doc(db, 'calendarEvents', ctx.eventId);
     const metaRef = doc(db, 'photos', photoId);
     const [event, previous] = await Promise.all([tx.get(eventRef), tx.get(metaRef)]);
-    if (!event.exists() || event.data().coupleId !== ctx.coupleId) throw new Error('일정이 삭제되었거나 연결이 변경되었습니다');
+    if (!event.exists() || event.data().coupleId !== ctx.coupleId) throw new RecordError('gone');
     if (previous.exists()) {
       const data = previous.data();
       if (data.eventId !== ctx.eventId || data.coupleId !== ctx.coupleId) throw new Error('다른 작업의 사진 ID입니다');

@@ -2,9 +2,12 @@ import { act } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ActionSheetIOS, Alert, Keyboard } from 'react-native';
 
-import { choosePhoto, choosePhotos } from '../pick';
+import { choosePhoto, choosePhotos, pickPhotos } from '../pick';
 
-jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn() }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
+}));
 
 const photo = (name: string) => ({ uri: `file:///${name}.jpg`, width: 40, height: 30, exif: { GPSLatitude: 37 } });
 let sheet: jest.SpyInstance;
@@ -42,6 +45,25 @@ it('여러 장은 고른 순서대로 정한 수까지만, 위치 같은 덧붙�
   await choose('앨범에서 고르기');
   await expect(picking).resolves.toEqual([{ uri: 'file:///b.jpg', width: 40, height: 30 }, { uri: 'file:///a.jpg', width: 40, height: 30 }]);
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ selectionLimit: 2, orderedSelection: true }));
+});
+
+it('[regression] 줄이지 못하는 모양의 사진(10비트 HEIC)도 올릴 수 있게, 널리 쓰는 모양으로 받는다', async () => {
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: true, assets: null });
+  await expect(pickPhotos()).resolves.toEqual([]);
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ preferredAssetRepresentationMode: 'compatible' }));
+});
+
+it('[regression] 고른 사진을 받지 못하면 앨범을 못 열었다고 하지 않고, 까닭과 할 일을 알린다', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockRejectedValue(new Error('Cannot load representation of type public.jpeg'));
+  const picking = choosePhotos(2);
+  await act(async () => {});
+  await choose('앨범에서 고르기');
+  await expect(picking).resolves.toEqual([]);
+  expect(alert).toHaveBeenCalledWith('사진을 가져오지 못했어요', expect.stringContaining('iCloud'));
+  await expect(pickPhotos({ limit: 20 })).resolves.toEqual([]); // 캘린더와 카메라 화면은 메뉴 없이 바로 연다
+  expect(alert).toHaveBeenCalledTimes(2);
 });
 
 it('카메라를 허용하지 않았으면 설정에서 켜는 방법을 알린다', async () => {

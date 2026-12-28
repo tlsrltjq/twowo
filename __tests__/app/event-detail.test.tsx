@@ -8,7 +8,7 @@ import EventDetailScreen from '../../app/event/[id]';
 import { handPhotos } from '../../components/event/useEventUploads';
 import { choosePhotos } from '../../core/photos/pick';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { answerAlert, erase, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, erase, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhotos: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -24,7 +24,7 @@ const open = async (patch?: Record<string, unknown>) => { seed('calendarEvents/e
 let alert: jest.SpyInstance;
 const auth = require('../../core/config/firebase').auth;
 beforeEach(() => {
-  resetApp(); setClock('2026-12-28 14:00'); setParams({ id: 'e1' }); auth.currentUser = { uid: 'u1' };
+  resetApp(); setClock('2026-12-28 14:00'); setParams({ id: 'e1' }); auth.currentUser = { uid: 'u1' }; handPhotos('', []);
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 afterEach(restoreApp);
@@ -136,8 +136,43 @@ describe('일정 사진', () => {
     await act(async () => { screen.unmount(); });
     await act(async () => { fail(new Error('읽을 수 없는 사진')); });
     await waitFor(() => expect(alert).toHaveBeenCalledWith('사진을 올리지 못했어요', '성수 데이트', expect.anything()));
-    await answerAlert(alert, '일정 열기');
+    await answerAlert(alert, '다시 올리기');
     expect(router.push).toHaveBeenCalledWith('/event/e1');
+  });
+
+  it('[regression] 떠난 뒤 여러 장이 실패해도 창은 한 번만 뜨고, 다시 올리기를 누르면 그 사진들을 이어 올린다', async () => {
+    let fail = (_: Error) => {};
+    const { manipulateAsync } = require('expo-image-manipulator');
+    manipulateAsync.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    (choosePhotos as jest.Mock).mockResolvedValue(['a', 'b', 'c'].map(name => ({ uri: `file:///${name}.jpg`, width: 100, height: 100 })));
+    await open();
+    await tap('btn-first-photo');
+    await waitFor(() => expect(manipulateAsync).toHaveBeenCalled());
+    await act(async () => { screen.unmount(); });
+    auth.currentUser = null; // 나머지 두 장도 실패한다
+    await act(async () => { fail(new Error('끊김')); });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(alert.mock.calls.map(([title]) => title)).toEqual(['사진 3장을 올리지 못했어요']);
+    auth.currentUser = { uid: 'u1' };
+    await answerAlert(alert, '다시 올리기');
+    await renderApp(<EventDetailScreen />);
+    await waitFor(() => expect(stored('calendarEvents/e1')!.photoIds).toHaveLength(3));
+  });
+
+  it('[regression] 올리는 사이 일정이 지워졌으면 떠난 사람에게 알리지 않는다', async () => {
+    let done = (_: unknown) => {};
+    const { manipulateAsync } = require('expo-image-manipulator');
+    manipulateAsync.mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+    (choosePhotos as jest.Mock).mockResolvedValue([{ uri: 'file:///a.jpg', width: 100, height: 100 }]);
+    await open();
+    await tap('btn-first-photo');
+    await waitFor(() => expect(manipulateAsync).toHaveBeenCalled());
+    await act(async () => { screen.unmount(); });
+    await erase('calendarEvents/e1');
+    await act(async () => { done({ uri: 'file:///out.jpg', base64: 'QUJD', width: 100, height: 100 }); });
+    await settle();
+    expect(alert).not.toHaveBeenCalled();
+    expect(storedUnder('photos/')).toHaveLength(0);
   });
 
   it('[BR-5] 스무 장이면 넣기 칸이 사라진다', async () => {

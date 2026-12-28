@@ -39,7 +39,7 @@ export function EventRow({ event, today, showDay = false, last = false }: EventR
   const sub = [showDay && shortDay(day), eventClock(event), event.placeName].filter(Boolean).join(' · ');
 
   const addPhotos = async () => {
-    const photos = await pickPhotos({ limit: MAX_PHOTOS }).catch(() => []);
+    const photos = await pickPhotos({ limit: MAX_PHOTOS });
     if (photos.length === 0) return;
     handPhotos(event.id, photos);
     router.push(`/event/${event.id}`);
