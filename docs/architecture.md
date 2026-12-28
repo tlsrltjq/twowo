@@ -275,6 +275,8 @@ coupleId 있음? → 메인 화면
 | `calendarEvents` (coupleId ASC, type ASC, date DESC) | 운동 뷰(`type=='exercise'`) / 데이트 뷰(`type=='date'`) | 2차 |
 | `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 활성 세션 조회(`status=='in_progress'`, 최신) | 2차 |
 | `bingoBoards` (coupleId ASC, status ASC) | 활성 보드 조회(`status=='active'`) | 2차 |
+| `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `foodLogs` (coupleId ASC, date DESC) | 지난 밥 기록(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
 | `dateCandidates` (coupleId ASC, createdAt ASC) | 후보 목록(coupleId + 생성순) | 2차 |
 
 > 컨디션 "오늘/상대" 조회는 docId(`{coupleId}_{userId}_{YYYY-MM-DD}`) 직접 get → 인덱스 불필요(ADR-009).

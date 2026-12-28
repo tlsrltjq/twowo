@@ -154,19 +154,19 @@ export function subscribeTodayFood(
   );
 }
 
-// 히스토리: 오늘 이전 기록, 날짜 내림차순 (복합 인덱스 없이 클라이언트 정렬)
+// 히스토리: 오늘 이전 기록, 최신 날짜부터. 같은 날은 끼니 순.
 export async function getFoodHistory(
   coupleId: string,
   limitDays = 30,
 ): Promise<FoodLog[]> {
-  const today = getTodayKST();
   const snap = await getDocs(query(
     collection(db, 'foodLogs'),
     where('coupleId', '==', coupleId),
+    where('date', '<', getTodayKST()),
+    orderBy('date', 'desc'),
     limit(limitDays * 4 * 2 + 20),
   ));
   return snap.docs
     .map(d => fromFirestore(d.id, d.data() as DocumentData))
-    .filter(l => l.date < today)
     .sort((a, b) => b.date.localeCompare(a.date) || a.mealType.localeCompare(b.mealType));
 }

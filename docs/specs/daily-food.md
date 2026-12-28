@@ -54,6 +54,7 @@
 - **BR-DF3**: 오늘(KST) 기록만 표시. 어제 기록은 보이지 않음.
 - **BR-DF4**: 실시간 구독 — 상대가 추가하면 즉시 표시.
 - **BR-DF5**: 기록 삭제 가능 (내 기록만).
+- **BR-DF6**: 지난 기록은 최신 날짜부터 읽는다. 얼마나 오래 쌓였든 최근 기록이 빠지지 않는다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -141,6 +142,7 @@ match /foodLogs/{docId} {
 | BR-DF3 | 단위 | features/daily-food/__tests__/subscribeTodayFood.test.ts | '[BR-DF3] 어제 로그는 null' |
 | BR-DF4 | 단위 | features/daily-food/__tests__/subscribeTodayFood.test.ts | '[BR-DF4] 새 로그 추가 후 콜백 호출' |
 | BR-DF5 | 단위 | features/daily-food/__tests__/logFood.test.ts | '[BR-DF5] deleteFood 호출 후 문서 삭제' |
+| BR-DF6 | 통합 | __tests__/integration/regression-history-order.test.ts | '[regression] [BR-DF6] 지난 밥 기록은 어제부터 30일이 두 사람 모두 빠짐없이 나온다' |
 
 ## 2026-11-15 사진 정합성 보강
 

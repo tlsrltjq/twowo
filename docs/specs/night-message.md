@@ -54,6 +54,7 @@
 - **BR-NM3**: 상대방 메시지와 내 메시지를 모두 실시간 구독. 상대방이 보내면 즉시 반영.
 - **BR-NM4**: 오늘 날짜(KST) 기준으로 메시지를 필터링. 어제 메시지는 표시 안 함.
 - **BR-NM5**: 메시지는 삭제 불가. 수정만 가능(덮어쓰기).
+- **BR-NM6**: 지난 메시지는 최신 날짜부터 읽는다. 얼마나 오래 쌓였든 최근 기록이 빠지지 않는다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -142,3 +143,4 @@ match /nightMessages/{docId} {
 | BR-NM3 | 단위 | features/night-message/__tests__/subscribeTodayMessages.test.ts | '[BR-NM3] 상대 메시지 저장 후 구독 콜백 호출' |
 | BR-NM4 | 단위 | features/night-message/__tests__/subscribeTodayMessages.test.ts | '[BR-NM4] 어제 메시지는 null 반환' |
 | BR-NM5 | 단위 | features/night-message/__tests__/sendNightMessage.test.ts | '[BR-NM5] 수정(upsert) 후 text 갱신 확인' |
+| BR-NM6 | 통합 | __tests__/integration/regression-history-order.test.ts | '[regression] [BR-NM6] 지난 한 마디는 어제부터 30일이 빠짐없이 나온다' |

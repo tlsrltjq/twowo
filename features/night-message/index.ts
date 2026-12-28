@@ -5,6 +5,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -80,27 +81,15 @@ export async function getMessageHistory(
   partnerUid: string,
   limitDays = 30,
 ): Promise<MessageHistoryEntry[]> {
-  const today = getTodayKST();
-  // 두 유저 메시지를 각각 조회 (복합 인덱스 없이 equality 필터만 사용)
-  const [mySnap, partnerSnap] = await Promise.all([
-    getDocs(query(
-      collection(db, 'nightMessages'),
-      where('coupleId', '==', coupleId),
-      where('userId', '==', myUid),
-      limit(limitDays * 2),
-    )),
-    getDocs(query(
-      collection(db, 'nightMessages'),
-      where('coupleId', '==', coupleId),
-      where('userId', '==', partnerUid),
-      limit(limitDays * 2),
-    )),
-  ]);
-
-  const all = [
-    ...mySnap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData)),
-    ...partnerSnap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData)),
-  ].filter(m => m.date !== today);
+  // 하루에 최대 네 건(두 사람 × 잘자·좋은 아침). 최신 날짜부터 읽어야 오래 쌓여도 최근 기록이 빠지지 않는다.
+  const snap = await getDocs(query(
+    collection(db, 'nightMessages'),
+    where('coupleId', '==', coupleId),
+    where('date', '<', getTodayKST()),
+    orderBy('date', 'desc'),
+    limit(limitDays * 4),
+  ));
+  const all = snap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData));
 
   // (date, type) 기준으로 그룹화
   const map = new Map<string, MessageHistoryEntry>();
