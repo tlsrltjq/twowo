@@ -18,7 +18,7 @@ export async function pickPhotos({ limit = 1, square = false }: { limit?: number
 }
 
 /** 설정에서 권한을 켜는 방법을 알린다. 거부한 권한을 앱이 다시 물을 수는 없다. */
-export function askToOpenSettings(what: '카메라' | '사진' | '알림'): void {
+export function askToOpenSettings(what: '카메라' | '사진'): void {
   Alert.alert(`설정에서 ${eulReul(what)} 허용해 주세요`, undefined, [
     { text: '닫기', style: 'cancel' },
     { text: '설정 열기', onPress: () => { void Linking.openSettings(); } },

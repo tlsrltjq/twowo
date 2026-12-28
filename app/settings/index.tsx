@@ -11,7 +11,6 @@ import { useExportRecords } from '../../components/useExportRecords';
 import { useSignOut } from '../../components/useSignOut';
 import { useMembers } from '../../core/members';
 import { useNotificationsAllowed } from '../../core/notifications/useAllowed';
-import { askToOpenSettings } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { ReminderSetting, ThemeMode, useDeviceStore } from '../../core/stores/device.store';
 import { formatYMD } from '../../core/utils/date';
@@ -40,9 +39,9 @@ export default function SettingsScreen() {
   const { exporting, exportRecords } = useExportRecords();
   const signOut = useSignOut();
 
-  /** 켤 때만 시스템에 묻는다. 허락받지 못하면 켜지 않는다. */
+  /** 켤 때만 시스템에 묻는다. 허락받지 못하면 켜지 않고, 스위치 위에 기기 설정으로 가는 줄이 나온다. */
   const toggle = async (key: 'eventReminder' | 'todoReminder', setting: ReminderSetting, on: boolean) => {
-    if (on && !await ask()) { askToOpenSettings('알림'); return; }
+    if (on && !await ask()) return;
     useDeviceStore.setState({ [key]: { ...setting, on } });
   };
 

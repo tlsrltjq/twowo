@@ -111,9 +111,11 @@ describe('알림', () => {
   it('[BR-ST5] 허락하지 않으면 켜지지 않고, 그 뒤로는 기기 설정으로 가는 줄을 둔다', async () => {
     phoneAllows(permission(false), permission(false, false));
     const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await renderApp(<SettingsScreen />);
     expect(screen.queryByTestId('notifications-blocked')).toBeNull();
     await flip('todo-reminder', true);
+    expect(alert).not.toHaveBeenCalled(); // 방금 거절한 사람에게 창으로 다시 부탁하지 않는다
     expect(device().todoReminder.on).toBe(false);
     expect(isOn('todo-reminder')).toBe(false);
     await tap('notifications-blocked');
