@@ -1,0 +1,263 @@
+// 로컬 에뮬레이터(firebase.emulator.json)에 가짜 계정 둘과 지어낸 기록을 넣는다. 운영 Firebase 에는 붙지 않는다.
+//   npm run emulator            에뮬레이터 켜기
+//   npm run emulator:seed       지금 있는 데이터를 비우고 다시 채우기
+//   npm run emulator:seed -- --photos <폴더>   그린 그림 대신 폴더의 JPG 사용(폴더의 사진은 저장소에 넣지 않는다)
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, setLogLevel, Timestamp, writeBatch } from 'firebase/firestore';
+
+const PROJECT = 'demo-coupleapp';
+const { emulators } = JSON.parse(readFileSync(new URL('../firebase.emulator.json', import.meta.url), 'utf8'));
+const AUTH = `http://127.0.0.1:${emulators.auth.port}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`;
+
+// 에뮬레이터에서만 쓰는 계정. 운영에는 없고 만들지 않는다.
+const A = { uid: 'seed-haneul', email: 'haneul@example.com', password: 'twowolocal', name: '하늘' };
+const B = { uid: 'seed-bada',   email: 'bada@example.com',   password: 'twowolocal', name: '바다' };
+const COUPLE = 'seed-couple';
+
+// ─── 날짜 (하루는 한국 시각 기준) ─────────────────────────────────────────────
+const DAY = 86_400_000;
+const KST = 9 * 3_600_000;
+const kstDate = (offset = 0) => new Date(Date.now() + KST + offset * DAY).toISOString().slice(0, 10);
+/** 앱이 종일 일정을 저장하는 방식: 고른 날의 UTC 0시 */
+const allDay = (offset) => Timestamp.fromDate(new Date(`${kstDate(offset)}T00:00:00Z`));
+/** 한국 시각으로 offset 일의 HH:mm */
+const at = (offset, time) => Timestamp.fromDate(new Date(`${kstDate(offset)}T${time}:00+09:00`));
+const pick = (list, i) => list[i % list.length];
+
+// ─── 사진 ────────────────────────────────────────────────────────────────────
+const dir = mkdtempSync(join(tmpdir(), 'twowo-seed-'));
+
+/** 하늘과 언덕을 그린 BMP. 실제 사진을 저장소에 두지 않으려고 그때그때 만든다. */
+function drawBmp(path, index) {
+  const [w, h] = index % 3 === 1 ? [600, 800] : [800, 600];
+  const [top, bottom, hill] = pick([
+    [[90, 150, 220], [250, 214, 180], [60, 110, 90]],
+    [[250, 160, 120], [255, 225, 170], [120, 80, 100]],
+    [[60, 80, 140], [190, 150, 200], [40, 50, 80]],
+    [[130, 200, 210], [240, 245, 225], [90, 150, 100]],
+  ], index);
+  const pixels = Buffer.alloc(w * h * 3);
+  const sun = { x: w * (0.25 + 0.15 * (index % 4)), y: h * 0.32, r: h * 0.09 };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const ridge = h * (0.68 + 0.08 * Math.sin(x / (60 + 10 * (index % 5)) + index));
+    const isSun = (x - sun.x) ** 2 + (y - sun.y) ** 2 < sun.r ** 2;
+    const color = y > ridge ? hill : isSun ? [255, 244, 214] : top.map((c, i) => c + (bottom[i] - c) * (y / h));
+    const o = ((h - 1 - y) * w + x) * 3; // BMP 는 아래 줄부터, 색은 파랑·초록·빨강 순
+    pixels[o] = color[2]; pixels[o + 1] = color[1]; pixels[o + 2] = color[0];
+  }
+  const header = Buffer.alloc(54);
+  header.write('BM'); header.writeUInt32LE(54 + pixels.length, 2); header.writeUInt32LE(54, 10);
+  header.writeUInt32LE(40, 14); header.writeInt32LE(w, 18); header.writeInt32LE(h, 22);
+  header.writeUInt16LE(1, 26); header.writeUInt16LE(24, 28);
+  writeFileSync(path, Buffer.concat([header, pixels]));
+}
+
+function loadSources() {
+  const at = process.argv.indexOf('--photos');
+  if (at > 0) {
+    const folder = process.argv[at + 1];
+    return readdirSync(folder).filter(f => /\.jpe?g$/i.test(f)).map(f => join(folder, f));
+  }
+  return Array.from({ length: 6 }, (_, i) => { const p = join(dir, `draw-${i}.bmp`); drawBmp(p, i); return p; });
+}
+
+function jpeg(source, maxSide) {
+  const out = join(dir, 'out.jpg');
+  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '60', '-Z', String(maxSide), source, '--out', out], { stdio: 'pipe' });
+  const size = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', out]).toString();
+  const [width, height] = [/pixelWidth: (\d+)/, /pixelHeight: (\d+)/].map(r => Number(r.exec(size)[1]));
+  return { base64: readFileSync(out).toString('base64'), width, height };
+}
+
+const photos = loadSources().map(source => {
+  const large = jpeg(source, 1000);
+  return { ...large, thumb: `data:image/jpeg;base64,${jpeg(source, 400).base64}` };
+});
+
+// ─── 쓰기 ────────────────────────────────────────────────────────────────────
+const writes = [];
+const put = (path, data) => { writes.push([path, data]); };
+let photoCount = 0;
+/** 원본을 photoData 에 넣고 참조와 썸네일을 돌려준다. */
+function photo(createdBy, createdAt) {
+  const source = pick(photos, photoCount);
+  const id = `seed-photo-${++photoCount}`;
+  put(`couples/${COUPLE}/photoData/${id}`, {
+    data: source.base64, width: source.width, height: source.height, createdBy, createdAt,
+  });
+  return { ref: `fsphoto:${COUPLE}/${id}`, thumb: source.thumb, width: source.width, height: source.height };
+}
+
+function seedCouple() {
+  for (const user of [A, B]) put(`users/${user.uid}`, { id: user.uid, displayName: user.name, coupleId: COUPLE });
+  put(`couples/${COUPLE}`, {
+    id: COUPLE, memberIds: [A.uid, B.uid], createdAt: at(-420, '20:00'), anniversaryDate: allDay(-412), status: 'active',
+  });
+  for (const featureId of ['couple-bingo', 'date-decision', 'night-message', 'compliment-jar', 'daily-food',
+    'first-moments', 'gift-wishlist', 'daily-gratitude', 'our-playlist']) {
+    put(`featureSettings/${COUPLE}_${featureId}`, { coupleId: COUPLE, featureId, enabled: true, updatedAt: at(-60, '12:00') });
+  }
+}
+
+function seedEvents() {
+  const today = new Date(`${kstDate()}T00:00:00Z`);
+  const untilSaturday = (6 - today.getUTCDay() + 7) % 7;
+  const monthEnd = Math.round((Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0) - today.getTime()) / DAY);
+  const events = [
+    [0, 'date', '저녁에 칼국수 먹기', '망원동', 0], [untilSaturday || 7, 'date', '토요일 전시 보기', '국립현대미술관', 0],
+    [monthEnd, 'general', '월말 정산하기', undefined, 0], [12, 'date', '부산 여행', '부산역', 0], [20, 'general', '엄마 생신', undefined, 0],
+    [-3, 'date', '비 오는 날 서점', '연남동', 3], [-9, 'exercise', '한강 달리기', '뚝섬', 1], [-16, 'date', '새로 생긴 빵집', '성수동', 4],
+    [-31, 'date', '강릉 당일치기', '안목해변', 6], [-45, 'date', '영화 보고 산책', undefined, 2], [-64, 'exercise', '배드민턴', '올림픽공원', 0],
+    [-98, 'date', '수목원 소풍', '포천', 5], [-190, 'date', '첫 캠핑', '가평', 4],
+  ];
+  events.forEach(([offset, type, title, placeName, count], i) => {
+    const id = `seed-event-${i}`;
+    const createdBy = i % 2 ? B.uid : A.uid;
+    const createdAt = at(Math.min(offset, 0) - 1, '21:10');
+    const photoIds = [];
+    for (let n = 0; n < count; n++) {
+      const image = photo(n % 2 ? B.uid : A.uid, createdAt);
+      const photoId = `${id}-p${n}`;
+      photoIds.push(photoId);
+      put(`photos/${photoId}`, {
+        id: photoId, eventId: id, coupleId: COUPLE, originalUrl: image.ref, thumbUrl: image.thumb,
+        width: image.width, height: image.height, createdAt,
+      });
+    }
+    put(`calendarEvents/${id}`, {
+      coupleId: COUPLE, createdBy, type, title, date: allDay(offset), endDate: offset === 12 ? allDay(13) : null, photoIds,
+      createdAt, updatedAt: createdAt,
+      ...(placeName ? { placeName } : {}),
+      ...(i % 3 === 0 ? { memo: '늦지 않게 만나기. 우산 챙기기.' } : {}),
+    });
+  });
+}
+
+function seedChat() {
+  const lines = ['오늘 뭐 먹을까?', '칼국수 어때', '좋아 거기 만두도 있지', '여섯 시쯤 끝날 것 같아', '천천히 와 기다릴게',
+    '사진 봤어?', '너무 잘 나왔다', '주말에 비 온대', '그럼 전시 보러 갈까', '예매해 둘게', 'ㅋㅋㅋㅋ', '집에 잘 들어갔어?',
+    '응 방금 씻었어', '내일 회의가 아침이라 일찍 자야 해. 끝나고 점심에 전화할게, 괜찮지?', '잘 자'];
+  const total = 130; // 한 쪽(50개)을 넘겨 이전 대화를 이어서 읽게 한다
+  for (let i = 0; i < total; i++) {
+    const day = -Math.floor((total - 1 - i) / 13);
+    const minute = (i % 13) * 7;
+    const time = `${String(9 + Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+    const createdAt = day === 0 ? Timestamp.fromMillis(Date.now() - (total - i) * 90_000) : at(day, time);
+    const senderId = Math.floor(i / 2) % 2 ? B.uid : A.uid;
+    const image = i % 41 === 20 ? photo(senderId, createdAt).ref : null;
+    put(`couples/${COUPLE}/messages/seed-${String(i).padStart(4, '0')}`, {
+      senderId, text: image ? '' : pick(lines, i), createdAt, ...(image ? { imageUrl: image } : {}),
+    });
+  }
+  put(`couples/${COUPLE}/readStates/${A.uid}`, { chatReadAt: Timestamp.fromMillis(Date.now() - 4 * 90_000) });
+}
+
+function seedDaily() {
+  const moods = ['great', 'good', 'okay', 'good', 'bad'];
+  for (let d = 0; d > -7; d--) {
+    for (const [n, user] of [A, B].entries()) {
+      if (d === 0 && user === A) continue; // 오늘 내 컨디션은 비워 두어 입력 화면을 볼 수 있게 한다
+      put(`moodChecks/${COUPLE}_${user.uid}_${kstDate(d)}`, {
+        coupleId: COUPLE, userId: user.uid, date: kstDate(d), energy: 2 + ((n - d) % 4), mood: pick(moods, n - d),
+        canMeet: pick(['yes', 'maybe', 'no'], n - d), memo: (n - d) % 2 ? '저녁엔 괜찮아질 것 같아' : null,
+        createdAt: at(d, '08:20'), updatedAt: at(d, '08:20'),
+      });
+    }
+  }
+  const night = ['오늘도 고생했어. 푹 자', '꿈에서 만나', '내일은 일찍 볼 수 있겠다', '따뜻하게 하고 자'];
+  const morning = ['잘 잤어?', '비 온대, 우산 챙겨', '오늘 회의 잘하고 와'];
+  const meals = [['breakfast', '08:10', '아침'], ['lunch', '12:30', '점심'], ['dinner', '19:10', '저녁']];
+  for (let d = -1; d > -42; d--) {
+    for (const [n, user] of [A, B].entries()) {
+      if ((n - d) % 5 === 0) continue; // 빠진 날도 있어야 한다
+      const base = { coupleId: COUPLE, userId: user.uid, date: kstDate(d) };
+      put(`nightMessages/${COUPLE}_${user.uid}_${kstDate(d)}_night`, { ...base, type: 'night', text: pick(night, n - d), sentAt: at(d, '23:40') });
+      if (d % 2) put(`nightMessages/${COUPLE}_${user.uid}_${kstDate(d)}_morning`, { ...base, type: 'morning', text: pick(morning, n - d), sentAt: at(d, '07:30') });
+      const [mealType, time, name] = pick(meals, n - d);
+      const image = photo(user.uid, at(d, time));
+      put(`foodLogs/${COUPLE}_${user.uid}_${kstDate(d)}_${mealType}`, { ...base, mealType, name, photoUrl: image.ref, loggedAt: at(d, time) });
+      if (d > -10) put(`gratitudeEntries/${COUPLE}_${user.uid}_${kstDate(d)}`, { ...base, message: '데리러 와 줘서 고마웠어', createdAt: at(d, '22:00'), updatedAt: at(d, '22:00') });
+    }
+  }
+  const lunch = photo(B.uid, at(0, '00:30'));
+  put(`foodLogs/${COUPLE}_${B.uid}_${kstDate()}_lunch`, {
+    coupleId: COUPLE, userId: B.uid, date: kstDate(), mealType: 'lunch', name: '점심', photoUrl: lunch.ref, loggedAt: at(0, '00:30'),
+  });
+}
+
+function seedCollections() {
+  [['첫 데이트', -412, '을지로에서 만나 청계천을 걸었다'], ['첫 여행', -350, '속초'], ['처음 같이 본 영화', -300], ['첫 캠핑', -190, '비가 와서 라면만 먹었다'], ['처음 같이 만든 김밥', -20]]
+    .forEach(([title, day, memo], i) => put(`firstMoments/seed-first-${i}`, {
+      coupleId: COUPLE, addedBy: i % 2 ? B.uid : A.uid, title, date: kstDate(day), createdAt: at(day, '21:00'), ...(memo ? { memo } : {}),
+    }));
+  ['발표 준비하는 모습이 멋졌어', '늘 먼저 물어봐 줘서 고마워', '운전 정말 잘한다', '오늘 옷 잘 어울렸어', '부모님께 다정하게 대해 줘서 든든했어', '웃는 소리가 좋아',
+    '약속 시간을 늘 지켜 줘', '맛있는 걸 먼저 덜어 줘서 고마워', '내 얘기를 끝까지 들어 줘서 좋아']
+    .forEach((text, i) => put(`compliments/seed-compliment-${i}`, {
+      coupleId: COUPLE, fromUid: i % 2 ? A.uid : B.uid, toUid: i % 2 ? B.uid : A.uid, text, createdAt: at(-i * 6, '21:30'),
+    }));
+  [['무선 이어폰', '10만 원대', '귀에 거는 것 말고 넣는 것'], ['겨울 장갑', '3만 원쯤'], ['동네 서점 상품권'], ['커피 그라인더', '5만 원대', '손으로 돌리는 것'], ['파란색 머플러', undefined, '받았다!']]
+    .forEach(([name, priceRange, memo], i) => put(`wishlistItems/seed-wish-${i}`, {
+      coupleId: COUPLE, addedBy: i % 2 ? A.uid : B.uid, name, received: i === 4, createdAt: at(-40 + i, '20:00'),
+      ...(priceRange ? { priceRange } : {}), ...(memo ? { memo } : {}),
+    }));
+  [['밤 산책', '새벽 라디오', '처음 만난 겨울', '걸으면서 같이 들었던 노래'], ['여름 버스', '초록 창문', '강릉 가던 길'], ['빗소리', '작은 방'], ['주말 아침', '느린 커피', undefined, '빵 굽는 날에 틀기'], ['집으로 가는 길', '먼 동네']]
+    .forEach(([title, artist, period, memo], i) => put(`playlistSongs/seed-song-${i}`, {
+      coupleId: COUPLE, addedBy: i % 2 ? B.uid : A.uid, title, artist, period: period ?? null, memo: memo ?? null, createdAt: at(-i * 11, '19:00'),
+    }));
+}
+
+function seedBingoAndVote() {
+  const items = ['한강 자전거', '새벽 시장', '도자기 만들기', '심야 영화', '바다 보기', '김밥 싸기', '서점 데이트', '야구장', '찜질방', '방 탈출', '별 보기', '전시 보기',
+    '손 편지', '케이크 굽기', '등산', '벚꽃 산책', '노래방', '보드게임', '캠핑', '수족관', '고궁 산책', '빙수 먹기', '같은 책 읽기', '사진 찍기', '기차 여행'];
+  const board = (checked, by) => ({
+    items, checkedItems: Object.fromEntries(checked.map(i => [i, true])),
+    checkedBy: Object.fromEntries(checked.map((i, n) => [i, { uid: by(n), at: at(-n * 4, '18:00') }])),
+  });
+  const alternate = n => (n % 2 ? B.uid : A.uid);
+  put('bingoBoards/seed-bingo-shared', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'active', ...board([0, 1, 2, 3, 4, 6, 12, 19], alternate), completedLines: [0], startedAt: at(-60, '20:00') });
+  put('bingoBoards/seed-bingo-mine', { coupleId: COUPLE, boardType: 'personal', ownerUid: A.uid, status: 'active', ...board([5, 7, 13], () => A.uid), completedLines: [], startedAt: at(-20, '20:00') });
+  put('bingoBoards/seed-bingo-done', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'completed', ...board([...Array(25).keys()], alternate), completedLines: [...Array(12).keys()], startedAt: at(-200, '20:00'), completedAt: at(-90, '21:00') });
+  [['을지로 골목 식당', 'food'], ['쌀국수', 'food'], ['클라이밍', 'activity'], ['전주', 'travel'], ['만화 카페', 'etc'], ['수제버거', 'food']]
+    .forEach(([title, category], i) => put(`dateCandidates/seed-candidate-${i}`, {
+      coupleId: COUPLE, title, category, createdBy: alternate(i), createdAt: at(-10 + i, '20:00'),
+    }));
+}
+
+async function createAccounts() {
+  const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+  const cleared = await fetch(`http://127.0.0.1:${emulators.auth.port}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE', headers });
+  if (!cleared.ok) throw new Error('Auth 에뮬레이터를 비우지 못했습니다');
+  for (const user of [A, B]) {
+    const body = JSON.stringify({ localId: user.uid, email: user.email, password: user.password, displayName: user.name });
+    const response = await fetch(AUTH, { method: 'POST', headers, body });
+    if (!response.ok) throw new Error(`계정을 만들지 못했습니다: ${await response.text()}`);
+  }
+}
+
+setLogLevel('error');
+try {
+  const environment = await initializeTestEnvironment({
+    projectId: PROJECT, firestore: { host: '127.0.0.1', port: emulators.firestore.port },
+  });
+  await environment.clearFirestore();
+  await createAccounts();
+  seedCouple(); seedEvents(); seedChat(); seedDaily(); seedCollections(); seedBingoAndVote();
+  await environment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    // 사진이 든 문서가 있어 한 번에 너무 크게 보내지 않는다.
+    for (let i = 0; i < writes.length; i += 20) {
+      const batch = writeBatch(db);
+      for (const [path, data] of writes.slice(i, i + 20)) batch.set(doc(db, path), data);
+      await batch.commit();
+    }
+  });
+  await environment.cleanup();
+  console.log(`계정 2개, 문서 ${writes.length}개(사진 ${photoCount}장)를 넣었습니다. 로그인 정보는 이 파일 위쪽에 있습니다.`);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

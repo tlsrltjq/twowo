@@ -220,3 +220,21 @@ npx expo run:ios --device --configuration Release
 - `npm run test:integration:local`은 Auth·Firestore·Storage 에뮬레이터를 함께 실행한다. 테스트 프로젝트는 demo-coupleapp이며 실계정 삭제는 하지 않는다.
 
 검증 범위: 잘못된 비밀번호 무변경, 정상 인증 계정 삭제 및 재로그인 실패, 서버 정리 원자성, 공유 기록 보존, 이전 토큰 차단, 마지막 단계 실패/재시도, 40일 지난 공유 기록의 예약 정리 제외. 기기 화면 전체와 운영 계정 탈퇴는 별도 검증 대상이다.
+
+
+## 11. 로컬 에뮬레이터로 앱 화면 보기
+
+로그인 뒤 화면은 운영 계정 대신 이 Mac의 에뮬레이터와 가짜 계정 두 개로 본다. 운영 Firebase에 테스트 계정이나 데이터를 만들지 않는다.
+
+```bash
+npm run emulator          # 1) Auth·Firestore·Storage 에뮬레이터 (firebase.emulator.json, 실제 규칙 사용)
+npm run emulator:seed     # 2) 가짜 계정 둘과 지어낸 기록. 다시 실행하면 비우고 새로 채운다
+npm run start:emulator    # 3) 에뮬레이터에 붙는 개발 서버
+```
+
+- 켜지는 조건은 **개발 빌드(`__DEV__`)이면서 `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST`가 있을 때**뿐이다. 배포 빌드는 값이 있어도 무시한다. `.env`에는 적지 않는다.
+- 붙었는지는 Metro 기록의 `[firebase] initialized project: demo-coupleapp (emulator …)`로 확인한다. 붙지 못해도 운영 값이 들어 있지 않아 운영 서버로 가지 않는다.
+- 가짜 계정의 이메일과 비밀번호는 `scripts/seed-emulator.mjs` 위쪽에 있다.
+- 사진은 그때그때 그린 그림이다. 사진다운 화면이 필요하면 `npm run emulator:seed -- --photos <JPG 폴더>`를 쓰고, 그 사진은 저장소에 넣지 않는다.
+- 통합 테스트는 자기 에뮬레이터를 비우므로 포트가 다르다: 앱 9098·8085·9198, 테스트 9099·8080·9199.
+- 실제 아이폰으로 볼 때는 `firebase.emulator.json`의 세 `host`를 `0.0.0.0`으로 잠시 바꾸고 변수에 이 Mac의 와이파이 주소를 넣는다. 같은 와이파이의 다른 기기도 붙을 수 있으니 확인이 끝나면 되돌린다.
