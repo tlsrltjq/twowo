@@ -321,7 +321,7 @@ try {
     }
   });
   await environment.cleanup();
-  console.log(`계정 2개, 문서 ${writes.length}개(사진 ${photoCount}장)를 넣었습니다. 로그인 정보는 이 파일 위쪽에 있습니다.`);
+  console.log(`계정 2개, 문서 ${writes.length}개(사진 ${photoCount}장)를 넣었습니다.\n로그인: ${[A, B].map(u => `${u.name} ${u.email} / ${u.password}`).join(', ')}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

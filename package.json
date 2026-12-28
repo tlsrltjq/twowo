@@ -6,6 +6,7 @@
   "scripts": {
     "start": "expo start",
     "start:emulator": "EXPO_PUBLIC_FIREBASE_EMULATOR_HOST=127.0.0.1 expo start",
+    "demo": "node scripts/demo.mjs",
     "emulator": "firebase --config firebase.emulator.json emulators:start --only auth,firestore,storage --project demo-coupleapp",
     "emulator:seed": "node scripts/seed-emulator.mjs",
     "ios": "expo run:ios",

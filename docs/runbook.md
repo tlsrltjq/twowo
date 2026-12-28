@@ -183,6 +183,8 @@ eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
 
 **빌드·설치 (Mac 없이 동작하도록 Release 구성)**
 ```bash
+# 패키지를 올린 뒤라면 먼저: 배포용 빌드에서만 생기는 문제가 있는지 (ADR-045)
+npm run check:release
 # 연결된 기기 확인
 xcrun devicectl list devices
 # 무료 팀으로 서명해 Release 빌드 설치 (기기 선택·서명 팀은 Xcode 계정 기준)
@@ -226,6 +228,8 @@ npx expo run:ios --device --configuration Release
 
 로그인 뒤 화면은 운영 계정 대신 이 Mac의 에뮬레이터와 가짜 계정 두 개로 본다. 운영 Firebase에 테스트 계정이나 데이터를 만들지 않는다.
 
+한 번에 켜고 눌러 보기만 할 때는 `npm run demo`를 쓴다. 화면마다 볼 것과 아이폰에서 보는 순서는 [앱 직접 보기](../tasks/look-around.md)에 있다. 개발하면서 하나씩 켤 때는 아래 순서다.
+
 ```bash
 npm run emulator          # 1) Auth·Firestore·Storage 에뮬레이터 (firebase.emulator.json, 실제 규칙 사용)
 npm run emulator:seed     # 2) 가짜 계정 둘과 지어낸 기록. 다시 실행하면 비우고 새로 채운다
@@ -237,5 +241,5 @@ npm run start:emulator    # 3) 에뮬레이터에 붙는 개발 서버
 - 가짜 계정의 이메일과 비밀번호는 `scripts/seed-emulator.mjs` 위쪽에 있다.
 - 사진은 그때그때 그린 그림이다. 사진다운 화면이 필요하면 `npm run emulator:seed -- --photos <JPG 폴더>`를 쓰고, 그 사진은 저장소에 넣지 않는다.
 - 통합 테스트는 자기 에뮬레이터를 비우므로 포트가 다르다: 앱 9098·8085·9198, 테스트 9099·8080·9199.
-- 화면 흐름을 되풀이해 볼 때는 [Maestro](https://docs.maestro.dev)로 `.maestro/`의 흐름을 돌린다. 위 세 가지를 켜고 개발 빌드를 시뮬레이터에 올린 뒤 `npm run e2e -- --device <시뮬레이터 UDID>`. 시작할 때 데이터를 비우고 다시 채운다. 흐름은 에뮬레이터의 가짜 계정만 쓴다. 눌러서 되는지만 보므로 모양은 눈으로 본다.
+- 화면 흐름을 되풀이해 볼 때는 [Maestro](https://docs.maestro.dev)로 `.maestro/`의 흐름을 돌린다. 위 세 가지를 켜고 개발 빌드를 시뮬레이터에 올린 뒤 `npm run e2e -- --device <시뮬레이터 UDID>`. 시작할 때 데이터를 비우고 다시 채운다. 흐름은 에뮬레이터의 가짜 계정만 쓴다. 눌러서 되는지만 보므로 모양은 눈으로 본다. iOS 27에서는 암호를 저장할지 묻는 카드가 글자로 찾아지지 않아 흐름이 멈추므로, 시뮬레이터 설정에서 암호 자동 완성을 끄고 돌린다.
 - 실제 아이폰으로 볼 때는 `firebase.emulator.json`의 세 `host`를 `0.0.0.0`으로 잠시 바꾸고 변수에 이 Mac의 와이파이 주소를 넣는다. 같은 와이파이의 다른 기기도 붙을 수 있으니 확인이 끝나면 되돌린다.

@@ -9,7 +9,7 @@
 4. `tasks/stage-N.md` — 그 단계의 체크박스 작업 목록
 
 ## 화면 개편 (2026-12-28~)
-[`redesign.md`](./redesign.md)가 공통 원칙과 화면별 스펙의 목록이다. 아직 만들지 않은 화면은 스펙에 "화면 설계 (2026-12-28 확정)" 절이 있고, 만든 화면은 그 절을 본문에 합쳤다. 새 화면: [`today.md`](./today.md), [`us.md`](./us.md), [`photo-viewer.md`](./photo-viewer.md), [`profile-cover.md`](./profile-cover.md).
+[`redesign.md`](./redesign.md)가 공통 원칙과 화면별 스펙의 목록이다. 위젯을 뺀 모든 화면을 만들었고, 확정된 설계는 화면별 스펙의 본문에 합쳤다. 새로 생긴 화면: [`today.md`](./today.md), [`us.md`](./us.md), [`photo-viewer.md`](./photo-viewer.md), [`profile-cover.md`](./profile-cover.md).
 
 ## 단계 ↔ 스펙 매핑
 | 단계 | 스펙 파일 | 주요 컬렉션 |

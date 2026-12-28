@@ -13,6 +13,9 @@
 - `qa-checklist.md` — 수동 E2E 체크리스트. 7단계 TestFlight 직전에 사용.
 - `wireframes/app-wireframe-board.html` — 초기 와이어프레임 보드. 현재는 `docs/specs/*.md` 의 ASCII 와이어프레임이 SSOT.
 
+### 지난 기록
+- `progress-2026.md` — 2026-06~11의 진행 기록. 지금 상태는 `tasks/current.md`
+
 ### 기획 원본
 - `커플앱_프로젝트_계획서.docx` — 최초 기획 원본 (내용은 docs/* 와 specs/* 로 이관됨)
 - `Claude_Code_하네스_자동화_가이드.docx` — 하네스 설계 원본 (CLAUDE.md/HARNESS.md 로 이관됨)

@@ -8,15 +8,16 @@ Expo (React Native / TypeScript) · Firebase (Auth/Firestore/Storage) · Zustand
 ## 디렉토리
 ```
 app/                  Expo Router 화면 ((auth)/(tabs)/(features)/event/album/settings/legal)
-core/                 공통 모듈 (auth, couple, calendar, storage, notifications, stores, utils, firestore-hooks, features)
-features/             실험 기능 (각 폴더 독립, registry 등록 필수)
+core/                 공통 모듈 (auth, couple, members, calendar, album, photos, notifications, stores, utils, firestore-hooks, features)
+components/           여러 화면이 함께 쓰는 부품과 훅 (사진 보기, 저장하기, 설정·시작·오늘·우리 탭의 조각)
+features/             기능별 화면과 저장 (각 폴더 독립, registry 등록 필수)
 feature-registry/     기능 ON/OFF (registry.ts, types.ts)
 design-system/        tokens.ts (진실 소스) + 공통 컴포넌트
-hooks/                공통 커스텀 훅
 assets/               Pretendard 폰트, 이미지
 docs/                 architecture / decisions / specs / _archive/qa-checklist (디테일 참고용)
-tasks/                current.md (진행 SSOT) + stage-N.md (계획서)
-__mocks__/, __tests__/, .github/workflows/
+tasks/                current.md (진행 SSOT) + stage-N.md (계획서) + look-around.md (앱 직접 보기)
+scripts/              지어낸 기록 채우기, 한 번에 켜기
+test-utils/, __mocks__/, __tests__/, .maestro/, .github/workflows/
 ```
 
 ## 로드맵
@@ -59,7 +60,7 @@ __mocks__/, __tests__/, .github/workflows/
 
 ## 참고 (디테일이 필요할 때만)
 - 데이터 모델: `docs/architecture.md`
-- 기술 결정 사유: `docs/decisions.md` (ADR-001~043)
+- 기술 결정 사유: `docs/decisions.md` (ADR-001~045)
 - 기능별 명세: `docs/specs/README.md`
 - 디자인/프론트/테스트/환경/E2E 디테일: `docs/_archive/` (룰북으로 대체됨)
   - `design-system.md` / `frontend.md` / `testing.md` / `dev-environment.md` / `qa-checklist.md`
