@@ -1,7 +1,8 @@
-import { collection, deleteDoc, doc, DocumentData, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, DocumentData, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
+import { transact } from '../../core/utils/transact';
 
 export const TITLE_MAX = 60;
 
@@ -75,19 +76,27 @@ export async function getVoteHistory(coupleId: string, count = 30): Promise<Vote
   return (await getDocsFromServer(latest(coupleId, 'revealed', count))).docs.map(toSession);
 }
 
-/** 고르기를 시작한다. 상대가 먼저 시작했으면 그 라운드에 함께한다. pool 은 "이 둘로 다시"처럼 후보를 좁힐 때만 준다. */
-export async function startNewRound(coupleId: string, pool?: string[]): Promise<string> {
-  const open = await getDocsFromServer(latest(coupleId, 'in_progress', 1));
-  if (!open.empty) return open.docs[0]!.id;
+/**
+ * 고르기를 시작하고 그 라운드의 ID 를 돌려준다. 상대가 먼저 시작했으면 그 라운드에 함께한다.
+ * pool 은 "이 둘로 다시"처럼 후보를 좁힐 때만 준다.
+ */
+export async function startNewRound(coupleId: string, uid: string, pool?: string[]): Promise<string> {
+  const open = async (count: number) => (await getDocsFromServer(latest(coupleId, 'in_progress', count))).docs;
+  const [already] = await open(1);
+  if (already) return already.id;
   const ref = doc(sessions());
   await setDoc(ref, { coupleId, status: 'in_progress', choices: {}, ...(pool ? { pool } : {}), startedAt: serverTimestamp() });
-  return ref.id;
+  // 둘이 함께 눌러 두 개가 생겼으면 나중 것만 남긴다. 먼저 것이 남으면 이번 고르기가 끝난 뒤에 다시 떠오른다.
+  // 겹쳤는지 보지 못했거나, 상대도 같은 것을 거두는 중이라 거절돼도 시작은 된 것이다.
+  const [kept, ...extra] = await open(5).catch(() => []);
+  await Promise.all(extra.map(round => cancelRound(round.id, uid).catch(() => {})));
+  return kept?.id ?? ref.id;
 }
 
 /** 하나를 고른다. 두 사람이 모두 고르면 같은 쓰기에서 공개된다(BR-5). */
 export async function castVote(sessionId: string, uid: string, candidate: Pick<DateCandidate, 'id' | 'title'>, memberIds: string[]): Promise<void> {
   const ref = doc(db, 'voteSessions', sessionId);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const data = (await tx.get(ref)).data();
     if (!data) throw new Error('session not found');
     // 답을 받지 못해 다시 누른 경우. 이미 저장돼 있다.
@@ -101,7 +110,7 @@ export async function castVote(sessionId: string, uid: string, candidate: Pick<D
 /** 공개하지 않고 그만둔다. 후보는 그대로 남는다. */
 export async function cancelRound(sessionId: string, uid: string): Promise<void> {
   const ref = doc(db, 'voteSessions', sessionId);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     if ((await tx.get(ref)).data()?.['status'] === 'in_progress') tx.update(ref, { status: 'cancelled', cancelledBy: uid, cancelledAt: serverTimestamp() });
   });
 }
@@ -109,7 +118,7 @@ export async function cancelRound(sessionId: string, uid: string): Promise<void>
 /** 서로 다르게 골랐을 때 둘 중 하나를 뽑는다. 두 휴대폰이 함께 눌러도 먼저 뽑힌 것 하나로 정해진다. */
 export async function drawOne(sessionId: string): Promise<void> {
   const ref = doc(db, 'voteSessions', sessionId);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const data = (await tx.get(ref)).data();
     if (!data || data['drawnId']) return;
     const picked = Object.values<string>(data['choices']);

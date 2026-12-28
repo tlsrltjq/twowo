@@ -20,14 +20,14 @@ interface ResultProps {
   round: VoteSession;
   candidates: DateCandidate[];
   /** 이 결과를 보는 동안 새로 시작된 고르기 */
-  next: VoteSession | null;
+  open: VoteSession | null;
   /** 방금 공개된 결과를 처음 보는 중 */
   celebrate: boolean;
   onClose: () => void;
 }
 
 /** 두 사람의 선택. 같으면 일정으로 이어 주고, 다르면 둘로 다시 고르거나 하나를 뽑는다. */
-export function Result({ round, candidates, next, celebrate, onClose }: ResultProps) {
+export function Result({ round, candidates, open, celebrate, onClose }: ResultProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const coupleId = useAuthStore(s => s.coupleId)!;
@@ -39,6 +39,8 @@ export function Result({ round, candidates, next, celebrate, onClose }: ResultPr
   const same = decided !== null && round.drawnId === null;
   const title = decided && titleIn(round, decided, candidates);
   const busy = again.busy || draw.busy;
+  // 내가 다시 시작하는 중이면 답이 오기 전에도 새 고르기가 보인다. 상대가 시작한 것이 아니다.
+  const next = again.busy || again.failed ? null : open;
   // "이 둘로 다시"는 두 후보가 모두 남아 있어야 한다.
   const both = picks.every(p => candidates.some(c => c.id === p.id));
 
@@ -73,7 +75,7 @@ export function Result({ round, candidates, next, celebrate, onClose }: ResultPr
           <Button testID="btn-make-event" size="lg" label="일정으로 만들기" onPress={() => router.push({ pathname: '/event/new', params: { title: title!, type: 'date' } })} />
         ) : !next && (
           <>
-            {both && <Button testID="btn-again" size="lg" label="이 둘로 다시" loading={again.busy} disabled={busy} onPress={() => { void again.submit(() => startNewRound(coupleId, picks.map(p => p.id)), onClose); }} />}
+            {both && <Button testID="btn-again" size="lg" label="이 둘로 다시" loading={again.busy} disabled={busy} onPress={() => { void again.submit(() => startNewRound(coupleId, me.uid, picks.map(p => p.id)), onClose); }} />}
             <Button testID="btn-draw" size="lg" label="하나 뽑아 주기" variant={both ? 'secondary' : 'primary'} loading={draw.busy} disabled={busy} onPress={() => { void draw.submit(() => drawOne(round.id)); }} />
           </>
         )}

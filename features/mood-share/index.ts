@@ -1,9 +1,10 @@
-import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenDoc } from '../../core/firestore-hooks/listen';
 import { getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
+import { transact } from '../../core/utils/transact';
 import { MoodCheck, MoodCheckInput, moodCheckInputSchema, moodLabel } from './schema';
 
 const moodRef = (coupleId: string, uid: string, date: string) => doc(db, 'moodChecks', `${coupleId}_${uid}_${date}`);
@@ -21,7 +22,7 @@ export async function setTodayMood(input: MoodCheckInput): Promise<void> {
   const { coupleId, userId, mood, canMeet, memo } = moodCheckInputSchema.parse(input);
   const date = getTodayKST();
   const ref = moodRef(coupleId, userId, date);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const before = await tx.get(ref);
     await tx.set(ref, {
       ...(before.exists() ? before.data() : { createdAt: serverTimestamp() }),

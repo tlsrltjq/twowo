@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import DateDecisionScreen from '../../features/date-decision/DateDecisionScreen';
-import { answerAlert, failNextWrite, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, answerWrites, failNextWrite, failReads, holdWrites, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, storedUnder, tap } from '../../test-utils/app';
 
 const candidate = (id: string, title: string, by = 'u2', minute = 0) => seed(`dateCandidates/${id}`, { coupleId: 'c1', title, createdBy: by, createdAt: new Date(Date.UTC(2026, 11, 20, 0, minute)) });
 const round = (id: string, patch: Record<string, unknown>) => seed(`voteSessions/${id}`, { coupleId: 'c1', status: 'in_progress', choices: {}, startedAt: new Date('2026-12-28T04:00:00Z'), ...patch });
@@ -57,6 +57,39 @@ describe('후보 모으기', () => {
     expect(screen.getByTestId('candidate-input').props.value).toBe('전시회');
     await tap('candidate-send');
     await waitFor(() => expect(storedUnder('dateCandidates/')).toHaveLength(1));
+  });
+
+  it('[regression] 방금 적은 곳을 저장하는 동안 "이미 적어 둔 곳"이라고 하지 않는다', async () => {
+    await open();
+    await fireEvent.changeText(screen.getByTestId('candidate-input'), '전시회');
+    holdWrites();
+    await tap('candidate-send');
+    expect(storedUnder('dateCandidates/')).toHaveLength(1);
+    expect(screen.queryByText('이미 적어 둔 곳이에요')).toBeNull();
+    await answerWrites(true);
+    expect(screen.getByTestId('candidate-input').props.value).toBe('');
+  });
+
+  it('[regression] 적던 글은 상대가 고르기를 시작했다 그만둬도 남는다', async () => {
+    two();
+    await open();
+    await fireEvent.changeText(screen.getByTestId('candidate-input'), '한강에서 자전');
+    await act(async () => { round('v1', {}); });
+    expect(screen.queryByTestId('candidate-input')).toBeNull();
+    await act(async () => { round('v1', { status: 'cancelled' }); });
+    expect(screen.getByTestId('candidate-input').props.value).toBe('한강에서 자전');
+  });
+
+  it('[regression] [BR-8] 지우는 답을 기다리는 동안 다른 것도 지울 수 있고, 거절되면 돌아오고 알린다', async () => {
+    two();
+    await open();
+    holdWrites();
+    await tap('candidate-delete-escape');
+    await tap('candidate-delete-movie');
+    expect(storedUnder('dateCandidates/')).toEqual([]);
+    await answerWrites(false);
+    expect(screen.getByTestId('candidate-escape')).toBeTruthy();
+    expect(screen.getByText('지우지 못했어요. 다시 눌러 주세요')).toBeTruthy();
   });
 
   it('[BR-8] 하나씩 지운다. 화면 읽기의 동작 메뉴로도 지울 수 있다', async () => {
@@ -173,6 +206,17 @@ describe('결과', () => {
     expect(await screen.findByLabelText('나, 내 차례')).toBeTruthy();
     expect(screen.getAllByTestId(/^option-/)).toHaveLength(2);
     expect(storedUnder('voteSessions/').find(([, r]) => r.status === 'in_progress')![1].pool).toEqual(['escape', 'movie']);
+  });
+
+  it('[regression] [BR-12] 내가 다시 시작하는 동안 상대가 시작했다고 하지 않는다', async () => {
+    two(); revealed('v1', 'movie', 'escape');
+    await open();
+    holdWrites();
+    await tap('btn-again');
+    expect(screen.queryByText('지우가 고르기를 새로 시작했어요')).toBeNull();
+    expect(screen.getByText('서로 다르게 골랐어요')).toBeTruthy();
+    await answerWrites(true);
+    expect(await screen.findByLabelText('나, 내 차례')).toBeTruthy();
   });
 
   it('[BR-13] 못 본 결과는 들어올 때 한 번 먼저 나오고, 그다음부터는 목록 위 한 줄로 남는다', async () => {

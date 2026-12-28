@@ -35,6 +35,11 @@ const NO_AWAIT_IN_BRANCH = {
   message: '배포용 빌드에서 값이 사라져요(Hermes 컴파일러의 버그, ADR-045). await 한 값을 먼저 변수에 담으세요.',
 };
 
+const NO_RAW_TRANSACTION = {
+  selector: "ImportSpecifier[imported.name='runTransaction']",
+  message: '트랜잭션은 core/utils/transact 로 하세요. 두 사람이 같은 순간에 누르면 늦은 쪽이 거절돼요.',
+};
+
 export default [
   ...filteredExpoConfig,
 
@@ -65,7 +70,7 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_AWAIT_IN_BRANCH],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_AWAIT_IN_BRANCH, NO_RAW_TRANSACTION],
     },
   },
 
@@ -77,6 +82,12 @@ export default [
   {
     files: ['design-system/Text.tsx'],
     rules: { 'no-restricted-syntax': 'off' },
+  },
+
+  // 연결과 계정 삭제에서는 거절이 곧 답이다(되돌릴 수 없음, 이미 이어짐). 다시 해 보지 않는다.
+  {
+    files: ['core/couple/**', 'core/auth/**', 'core/utils/transact.ts'],
+    rules: { 'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_AWAIT_IN_BRANCH] },
   },
 
   // core/**는 onSnapshot 직접 사용 허용 (wrapper 구현체)

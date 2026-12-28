@@ -1,5 +1,5 @@
 // 일정 사진 업로드 (ADR-032: Cloud Storage 대신 Firestore 에 저장)
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 
 import { albumData, albumRef } from '../album';
 import { auth, db } from '../config/firebase';
@@ -7,6 +7,7 @@ import { encodeJpeg, makePhotoWrite, toDataUrl } from '../photos';
 import { toKSTYMD } from '../utils/date';
 import { tsToDate } from '../utils/firestore';
 import { RecordError } from '../utils/putDoc';
+import { transact } from '../utils/transact';
 
 /** BR-5: 일정 하나에 붙일 수 있는 사진 */
 export const MAX_PHOTOS = 20;
@@ -43,7 +44,7 @@ export async function uploadPhoto(
 
   const photo = makePhotoWrite(ctx.coupleId, uid, original);
   const thumbUrl = toDataUrl(thumb.base64);
-  const result = await runTransaction(db, async tx => {
+  const result = await transact(async tx => {
     const eventRef = doc(db, 'calendarEvents', ctx.eventId);
     const metaRef = doc(db, 'photos', photoId);
     const [event, previous] = await Promise.all([tx.get(eventRef), tx.get(metaRef)]);

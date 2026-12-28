@@ -16,7 +16,7 @@ import { Colors } from '../../design-system/themes';
 import { space } from '../../design-system/tokens';
 import { CandidateList } from './CandidateList';
 import { Choosing } from './Choosing';
-import { DateCandidate, subscribeCandidates, subscribeLastResult, subscribeOpenRound, VoteSession } from './index';
+import { DateCandidate, newCandidateId, subscribeCandidates, subscribeLastResult, subscribeOpenRound, VoteSession } from './index';
 import { PastResults } from './PastResults';
 import { Result } from './Result';
 import { useSeenResult } from './useSeenResult';
@@ -34,6 +34,8 @@ export default function DateDecisionScreen() {
   /** 보고 있는 결과. 상대가 새로 시작해도 내가 닫을 때까지 남는다. */
   const [viewing, setViewing] = useState<string | null>(null);
   const [past, setPast] = useState(false);
+  /** 적던 후보. 상대가 고르기를 시작해 목록이 사라져도 남는다. 보내기를 다시 눌러도 둘 생기지 않게 ID 를 먼저 정해 둔다. */
+  const [draft, setDraft] = useState(() => ({ id: newCandidateId(), text: '' }));
 
   const fresh = last.data != null && isNew(last.data);
   const result = last.data && (viewing === last.data.id || fresh) ? last.data : null;
@@ -52,9 +54,9 @@ export default function DateDecisionScreen() {
       />
       {failed ? <View style={styles.body}><LoadFailed onRetry={() => { candidates.retry(); open.retry(); }} /></View>
         : !ready ? <View style={styles.body}><SkeletonBlock lines={4} /></View>
-        : result ? <Result key={result.id} round={result} candidates={list} next={open.data ?? null} celebrate={fresh} onClose={() => setViewing(null)} />
+        : result ? <Result key={result.id} round={result} candidates={list} open={open.data ?? null} celebrate={fresh} onClose={() => setViewing(null)} />
         : open.data ? <Choosing key={open.data.id} round={open.data} candidates={list} />
-        : <CandidateList candidates={list} last={last.data ?? null} onOpenLast={() => setViewing(last.data!.id)} />}
+        : <CandidateList candidates={list} draft={draft} onDraft={setDraft} last={last.data ?? null} onOpenLast={() => setViewing(last.data!.id)} />}
       <PastResults visible={past} onClose={() => setPast(false)} candidates={list ?? []} />
     </SafeAreaView>
   );

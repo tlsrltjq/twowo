@@ -1,9 +1,10 @@
-import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, DocumentSnapshot, getDocsFromServer, limit, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenDoc } from '../../core/firestore-hooks/listen';
 import { getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
+import { transact } from '../../core/utils/transact';
 import { GratitudeEntry, GratitudeInput, gratitudeInputSchema } from './schema';
 
 const entryRef = (coupleId: string, uid: string, date: string) => doc(db, 'gratitudeEntries', `${coupleId}_${uid}_${date}`);
@@ -18,7 +19,7 @@ export async function setTodayGratitude(input: GratitudeInput): Promise<void> {
   const { coupleId, userId, message } = gratitudeInputSchema.parse(input);
   const date = getTodayKST();
   const ref = entryRef(coupleId, userId, date);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const before = await tx.get(ref);
     await tx.set(ref, {
       coupleId, userId, date, message,

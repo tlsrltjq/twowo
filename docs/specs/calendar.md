@@ -71,7 +71,7 @@
 - **BR-5**: 사진은 일정마다 20장까지. 화면과 저장 트랜잭션이 함께 검사해 두 사람이 동시에 올려도 넘지 않는다.
 - **BR-6**: 큰 사진은 긴 변 1280·품질 0.7, 썸네일은 400·0.6에서 시작해 크기 상한에 맞을 때까지 줄인다.
 - **BR-7**: 큰 사진·사진 정보·일정의 `photoIds`·사진 목록을 한 트랜잭션으로 쓴다. 다시 올릴 때 같은 작업 ID를 써서 두 장이 되지 않는다.
-- **BR-8**: 일정을 지우면 사진 정보와 큰 사진, 사진 목록까지 한 트랜잭션으로 지운다. 동시에 올라온 사진도 함께 정리한다. 서버가 거부하면 모두 남긴다. 잘못된 참조와 200장 초과는 멈춘다. 예전 Storage 파일의 정리 실패만 넘어간다.
+- **BR-8**: 일정을 지우면 사진 정보와 큰 사진, 사진 목록까지 한 트랜잭션으로 지운다. 동시에 올라온 사진도 함께 정리한다. 두 사람이 같은 사진이나 같은 일정을 함께 지우면 둘 다 지운 것이 된다(ADR-047). 서버가 거부하면 모두 남긴다. 잘못된 참조와 200장 초과는 멈춘다. 예전 Storage 파일의 정리 실패만 넘어간다.
 - **BR-9**: 유형 점의 색은 데이트 코랄, 운동 노랑(`accent.warm`), 일정 회색이다(`components/event/types.ts`). 달력 칸의 점은 유형과 무관하게 코랄이다.
 - **BR-10**: 유형별 조회는 최근 것부터 100개까지 읽는다. 연속 기록에만 쓴다.
 - **BR-11**: 하루의 기준은 기기 시간대와 무관하게 KST다(ADR-009). `date`는 고른 날의 UTC 00:00으로 저장하고, 비교는 KST `YYYY-MM-DD`로 한다. 날짜 선택기가 돌려준 값만 기기 시간대로 읽는다. 주는 일요일에 시작한다.
@@ -134,7 +134,7 @@ syncEventReminders(plans): Promise<void>
 | BR-5 | 단위·통합·화면 | core/storage/\_\_tests\_\_/upload.test.ts, \_\_tests\_\_/integration/photo-recovery.test.ts, \_\_tests\_\_/app/event-detail.test.tsx | 한도, 동시에 올리기, 넣기 칸이 사라짐 |
 | BR-6 | 단위 | core/photos/\_\_tests\_\_/photos.test.ts | 크기와 품질을 단계적으로 줄임. 실제 JPEG와 EXIF 제거는 휴대폰에서 확인 |
 | BR-7 | 통합·화면 | photo-recovery.test.ts, event-detail.test.tsx | 거부·장애·응답 유실 뒤 중복 없음, 그 칸에서 다시 올리기 |
-| BR-8 | 단위·통합·화면 | core/calendar/\_\_tests\_\_/deleteEvent.test.ts, core/storage/\_\_tests\_\_/delete.test.ts, \_\_tests\_\_/integration/export-and-photo-delete.test.ts, \_\_tests\_\_/app/event-form.test.tsx | 함께 지움, 거부하면 남김, 사진 수를 알림 |
+| BR-8 | 단위·통합·화면 | core/calendar/\_\_tests\_\_/deleteEvent.test.ts, core/storage/\_\_tests\_\_/delete.test.ts, \_\_tests\_\_/integration/export-and-photo-delete.test.ts, at-once.test.ts, \_\_tests\_\_/app/event-form.test.tsx | 함께 지움, 거부하면 남김, 사진 수를 알림, 둘이 같은 순간에 지움 |
 | BR-9 | 수동 | tasks/redesign.md | 유형 점의 색 |
 | BR-10 | 단위 | core/calendar/\_\_tests\_\_/subscribeEvents.test.ts | '[BR-10] …' |
 | BR-11 | 단위·화면 | core/utils/date.test.ts, subscribeEvents.test.ts, \_\_tests\_\_/app/calendar.test.tsx, event-form.test.tsx | 새벽·말일·토요일, 고른 날 그대로 저장 |

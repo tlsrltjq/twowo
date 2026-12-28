@@ -1,4 +1,4 @@
-import { collection, doc, DocumentData, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, DocumentData, orderBy, query, QueryDocumentSnapshot, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
@@ -6,6 +6,7 @@ import { forgetPhoto } from '../../core/photos';
 import { deleteRecord, dropPhoto, putPhoto, readyPhoto } from '../../core/photos/attached';
 import { getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
+import { transact } from '../../core/utils/transact';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'extra';
 
@@ -60,7 +61,7 @@ export const foodId = (coupleId: string, userId: string, date: string, mealType:
 async function writeMealPhoto(id: string, coupleId: string, userId: string, date: string, mealType: MealType, localUri: string): Promise<void> {
   const foodRef = doc(db, 'foodLogs', id);
   const photo = await readyPhoto(coupleId, userId, { uri: localUri });
-  const previous = await runTransaction(db, async tx => {
+  const previous = await transact(async tx => {
     const current = await tx.get(foodRef);
     const old = current.exists() ? current.data() : null;
     if (old && (old.coupleId !== coupleId || old.userId !== userId)) throw new Error('내 식사 기록만 변경할 수 있습니다');

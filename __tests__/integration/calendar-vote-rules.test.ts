@@ -87,7 +87,7 @@ describe('어디 갈까', () => {
   /** a 는 방탈출, b 는 영화관을 골라 공개된 라운드 */
   const split = async () => {
     currentDb = as('a');
-    const id = await startNewRound('pair');
+    const id = await startNewRound('pair', 'a');
     await castVote(id, 'a', ESCAPE, BOTH);
     currentDb = as('b');
     await castVote(id, 'b', MOVIE, BOTH);
@@ -103,9 +103,9 @@ describe('어디 갈까', () => {
   });
 
   it('[BR-3][BR-5] 상대가 시작한 라운드에 함께하고, 둘 다 고르면 이름과 함께 공개된다', async () => {
-    const id = await startNewRound('pair');
+    const id = await startNewRound('pair', 'a');
     currentDb = as('b');
-    expect(await startNewRound('pair')).toBe(id);
+    expect(await startNewRound('pair', 'b')).toBe(id);
     expect((await openRound())!.id).toBe(id);
     await castVote(id, 'b', ESCAPE, BOTH);
     currentDb = as('a');
@@ -116,7 +116,7 @@ describe('어디 갈까', () => {
   });
 
   it('[BR-12] 이 둘로 다시에서는 좁힌 후보만 고를 수 있고, 범위는 바꿀 수 없다', async () => {
-    const id = await startNewRound('pair', ['escape', 'movie']);
+    const id = await startNewRound('pair', 'a', ['escape', 'movie']);
     await expect(castVote(id, 'a', { id: 'walk', title: '한강' }, BOTH)).rejects.toThrow();
     await assertFails(updateDoc(doc(currentDb, 'voteSessions', id), { pool: ['walk', 'movie'] }));
     await castVote(id, 'a', MOVIE, BOTH);
@@ -136,7 +136,7 @@ describe('어디 갈까', () => {
   });
 
   it('[BR-11] 공개 전에는 누구나 그만둘 수 있고, 공개된 뒤에는 그만두거나 지울 수 없다', async () => {
-    const id = await startNewRound('pair');
+    const id = await startNewRound('pair', 'a');
     await castVote(id, 'a', ESCAPE, BOTH);
     currentDb = as('b');
     await cancelRound(id, 'b');
@@ -148,7 +148,7 @@ describe('어디 갈까', () => {
   });
 
   it('남의 이름으로 그만두거나, 상대가 고른 후보의 이름을 바꾸거나, 공개 전에 뽑을 수 없다', async () => {
-    const id = await startNewRound('pair');
+    const id = await startNewRound('pair', 'a');
     await castVote(id, 'a', ESCAPE, BOTH);
     const mine = doc(as('b'), 'voteSessions', id);
     await assertFails(updateDoc(mine, { status: 'cancelled', cancelledBy: 'a', cancelledAt: serverTimestamp() }));
@@ -158,7 +158,7 @@ describe('어디 갈까', () => {
   });
 
   it('제목을 적지 않는 예전 앱도 고를 수 있다', async () => {
-    const id = await startNewRound('pair');
+    const id = await startNewRound('pair', 'a');
     await assertSucceeds(updateDoc(doc(currentDb, 'voteSessions', id), { choices: { a: 'escape' } }));
     currentDb = as('b');
     await castVote(id, 'b', MOVIE, BOTH);

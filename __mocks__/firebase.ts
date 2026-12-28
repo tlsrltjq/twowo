@@ -57,7 +57,7 @@ const emitDoc = (path: string) => {
 
 /**
  * 서버의 답을 기다리는 쓰기. 실제 SDK 처럼 이 기기에는 바로 보이고, 답이 올 때까지 끝나지 않으며, 서버가 넣는 시각은 비어 있다.
- * setMockHolding(true) 뒤의 setDoc·updateDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
+ * setMockHolding(true) 뒤의 setDoc·updateDoc·deleteDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
  */
 const held = new Map<string, { ok: () => void; no: (e: Error) => void; was: Record<string, any> | undefined }>();
 let mockHolding = false;
@@ -146,8 +146,11 @@ export const updateDoc = jest.fn(async (ref: DocRef, patch: Record<string, any>)
 });
 
 export const deleteDoc = jest.fn(async (ref: DocRef) => {
+  const was = store.get(ref.path);
   store.delete(ref.path);
+  const answer = waitForServer(ref.path, was);
   emitDoc(ref.path);
+  await answer;
 });
 
 export const runTransaction = jest.fn(async (_db: any, updateFn: (tx: any) => Promise<any>) => {

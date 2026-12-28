@@ -46,7 +46,7 @@ it('상대방 이름으로 개인 빙고를 생성하거나 상대방 보드를 
 });
 it('실제 서비스로 두 사람이 각자 투표하면 결과 공개, 이후 변경은 차단한다', async () => {
   await env.withSecurityRulesDisabled(ctx => deleteDoc(doc(ctx.firestore(), 'voteSessions/v'))); // 고르는 중인 라운드가 있으면 새로 만들지 않는다
-  const id = await startNewRound('pair');
+  const id = await startNewRound('pair', 'a');
   await castVote(id, 'a', DINNER, ['a', 'b']);
   expect((await getDoc(doc(currentDb, 'voteSessions', id))).data()?.status).toBe('in_progress');
   currentDb = env.authenticatedContext('b').firestore() as unknown as Firestore;

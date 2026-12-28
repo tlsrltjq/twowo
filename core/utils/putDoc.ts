@@ -1,6 +1,6 @@
-import { DocumentReference, runTransaction } from 'firebase/firestore';
+import { DocumentReference } from 'firebase/firestore';
 
-import { db } from '../config/firebase';
+import { transact } from './transact';
 
 type Values = Record<string, unknown>;
 
@@ -21,7 +21,7 @@ export const onlyChanged = (values: Values, changed: readonly string[] | null): 
  * first 는 처음 만들 때만 적는 값이다. 고치기만 할 때는 null 을 주고, 그때 문서가 없으면 다시 만들지 않고 던진다.
  */
 export async function putDoc(ref: DocumentReference, values: Values, first: Values | null): Promise<void> {
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const snap = await tx.get(ref);
     if (snap.exists()) {
       if (Object.keys(values).length > 0) await tx.update(ref, values);

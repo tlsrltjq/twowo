@@ -1,10 +1,10 @@
 // 기록 한 건에 붙는 사진 한 장(오늘의 밥·처음 한 것들·빙고 칸·위시리스트).
 // 큰 사진은 photoData 에, 썸네일은 기록이나 사진 목록에 두고, 기록과 같은 트랜잭션에서 쓰고 지운다.
-import { DocumentReference, getDocFromServer, runTransaction, Transaction } from 'firebase/firestore';
+import { DocumentReference, getDocFromServer, Transaction } from 'firebase/firestore';
 
 import { albumData, AlbumInput, albumRef } from '../album';
-import { db } from '../config/firebase';
 import { RecordError } from '../utils/putDoc';
+import { transact } from '../utils/transact';
 import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple, toDataUrl } from './index';
 import type { PickedPhoto } from './pick';
 
@@ -73,7 +73,7 @@ interface RecordWrite {
 export async function saveRecord(ref: DocumentReference, { coupleId, uid, values, first, photo, album }: RecordWrite): Promise<void> {
   const borrowed = photo !== null && photo !== 'keep' && 'borrow' in photo;
   const ready = photo === null || photo === 'keep' ? null : borrowed ? await borrowPhoto(coupleId, uid, photo.borrow) : await readyPhoto(coupleId, uid, photo as PhotoSource);
-  const replaced = await runTransaction(db, async tx => {
+  const replaced = await transact(async tx => {
     const snap = await tx.get(ref);
     const old = snap.exists() ? snap.data() : null;
     if (!old && !first) throw new RecordError('gone');
@@ -98,7 +98,7 @@ export async function saveRecord(ref: DocumentReference, { coupleId, uid, values
 
 /** 기록을 붙은 사진과 함께 지운다. 이미 없으면 그대로 끝난다. */
 export async function deleteRecord(ref: DocumentReference): Promise<void> {
-  const gone = await runTransaction(db, async tx => {
+  const gone = await transact(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists()) return null;
     const { coupleId, photoUrl } = snap.data() as { coupleId: string; photoUrl?: string | null };
@@ -111,7 +111,7 @@ export async function deleteRecord(ref: DocumentReference): Promise<void> {
 
 /** 기록은 두고 붙은 사진 url 만 뺀다. 그 사이 다른 사진으로 바뀌었으면 url 은 이미 지워졌으므로 그대로 둔다. */
 export async function deleteRecordPhoto(ref: DocumentReference, url: string): Promise<void> {
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const snap = await tx.get(ref);
     const { coupleId, photoUrl } = (snap.data() ?? {}) as { coupleId?: string; photoUrl?: string | null };
     if (!coupleId || photoUrl !== url) return;

@@ -10,7 +10,6 @@ import {
   orderBy,
   query,
   QueryDocumentSnapshot,
-  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -22,6 +21,7 @@ import {
 import { db } from '../../core/config/firebase';
 import { listenDoc, readEach } from '../../core/firestore-hooks/listen';
 import { encodeJpeg, makePhotoWrite, toDataUrl } from '../../core/photos';
+import { transact } from '../../core/utils/transact';
 import type { ChatPage, Message } from './types';
 
 export type { ChatPage, Message };
@@ -131,7 +131,7 @@ export async function sendImageMessage(
   ]);
   const msgRef = messageRef(coupleId, operationId ?? newMessageId(coupleId));
   const photo = makePhotoWrite(coupleId, senderId, large);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const existing = await tx.get(msgRef);
     if (existing.exists()) {
       if (existing.data().senderId !== senderId) throw new Error('다른 사람의 전송 ID입니다');

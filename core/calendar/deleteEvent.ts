@@ -1,9 +1,10 @@
-import { collection, doc, getDoc, getDocsFromServer, query, runTransaction,where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocsFromServer, query, where } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
 import { forgetPhoto, photoDataRefForCouple } from '../photos';
+import { transact } from '../utils/transact';
 
 // BR-8: 이벤트 삭제 시 photos 메타와 사진 데이터 모두 정리
 //   - ADR-032 이후: originalUrl 이 가리키는 photoData 문서 삭제 (썸네일은 photos 문서 안에 있음)
@@ -18,7 +19,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (photosSnap.size > 200) throw new Error('사진이 많아 한 번에 삭제하지 못했습니다');
   const legacyPaths: string[] = [];
   const originals: (string | undefined)[] = [];
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     legacyPaths.length = 0; originals.length = 0;
     const eventRef = doc(db, 'calendarEvents', eventId);
     const fresh = await tx.get(eventRef);

@@ -1,13 +1,11 @@
-import {
-  collection, deleteField, doc, DocumentData, DocumentReference, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp,
-  startAfter, Transaction, where, writeBatch,
-} from 'firebase/firestore';
+import { collection, deleteField, doc, DocumentData, DocumentReference, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, startAfter, Transaction, where, writeBatch } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
 import { forgetPhoto } from '../../core/photos';
 import { dropPhoto, PhotoSource, putPhoto, readyPhoto } from '../../core/photos/attached';
 import { getTodayKST } from '../../core/utils/date';
+import { transact } from '../../core/utils/transact';
 import { CELLS, checkLines } from './checkLines';
 import type { BingoBoard, CellPhoto } from './types';
 
@@ -74,7 +72,7 @@ type Raw = { coupleId: string; items: string[]; checkedItems?: Record<string, tr
 /** 판을 읽고 고친다. 바뀐 칸만 쓰므로 두 사람이 서로 다른 칸을 함께 눌러도 덮어쓰지 않는다. */
 async function changeBoard<T>(boardId: string, change: (board: Raw, tx: Transaction, ref: DocumentReference) => Promise<T>): Promise<T> {
   const ref = doc(db, 'bingoBoards', boardId);
-  return runTransaction(db, async tx => {
+  return transact(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('빙고판을 찾을 수 없습니다');
     return change(snap.data() as Raw, tx, ref);

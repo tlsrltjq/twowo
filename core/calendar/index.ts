@@ -6,7 +6,6 @@ import {
   limit,
   orderBy,
   query,
-  runTransaction,
   setDoc,
   Timestamp,
   updateDoc,
@@ -18,6 +17,7 @@ import { db } from '../config/firebase';
 import { listenDoc, listenQuery } from '../firestore-hooks/listen';
 import { addDaysYMD, kstDayEnd, kstDayStart, toKSTYMD } from '../utils/date';
 import { tsToDate } from '../utils/firestore';
+import { transact } from '../utils/transact';
 import { deleteEvent } from './deleteEvent';
 import { CalendarEvent, CalendarEventInput, reminderSchema } from './schema';
 import { byTime } from './when';
@@ -79,7 +79,7 @@ export async function updateEvent(id: string, patch: Partial<CalendarEventInput>
   const ref = doc(db, 'calendarEvents', id);
   if (patch.date === undefined) { await updateDoc(ref, data); return; }
   const day = toKSTYMD(patch.date);
-  await runTransaction(db, async tx => {
+  await transact(async tx => {
     const event = await tx.get(ref);
     if (!event.exists()) throw new Error('일정이 삭제되었습니다');
     const { coupleId, photoIds = [] } = event.data() as { coupleId: string; photoIds?: string[] };

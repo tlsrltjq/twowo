@@ -1,12 +1,13 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
 import { forgetPhoto, photoDataRefForCouple } from '../photos';
+import { transact } from '../utils/transact';
 
 export async function deletePhoto(photoId: string): Promise<void> {
-  const removed = await runTransaction(db, async tx => {
+  const removed = await transact(async tx => {
     const photoRef = doc(db, 'photos', photoId);
     const photo = await tx.get(photoRef);
     if (!photo.exists()) return null;

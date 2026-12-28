@@ -1,4 +1,4 @@
-import { getMockDb, resetMockDb, seedMockDb } from '../../../__mocks__/firebase';
+import { getDocsFromServer, getMockDb, resetMockDb, seedMockDb, setDoc } from '../../../__mocks__/firebase';
 import { addCandidate, cancelRound, castVote, DateCandidate, decidedId, drawOne, getVoteHistory, removeCandidate, resultLine, startNewRound, titleIn, VoteSession } from '../index';
 
 jest.mock('firebase/firestore', () => require('../../../__mocks__/firebase'));
@@ -35,7 +35,7 @@ describe('후보', () => {
 describe('고르기 시작', () => {
   it('[BR-3] 아무도 고르지 않은 라운드가 생기고, 후보 목록은 그대로다(BR-6)', async () => {
     seedMockDb('dateCandidates/a', { coupleId: 'c1', title: '한강' });
-    const id = await startNewRound('c1');
+    const id = await startNewRound('c1', 'u1');
     expect(get(`voteSessions/${id}`)).toMatchObject({ coupleId: 'c1', status: 'in_progress', choices: {} });
     expect('pool' in get(`voteSessions/${id}`)).toBe(false);
     expect(under('dateCandidates/')).toHaveLength(1);
@@ -43,12 +43,42 @@ describe('고르기 시작', () => {
 
   it('[BR-3] 이미 고르는 중이면 새로 만들지 않고 그 라운드에 함께한다', async () => {
     seedRound();
-    expect(await startNewRound('c1')).toBe('v1');
+    expect(await startNewRound('c1', 'u1')).toBe('v1');
     expect(under('voteSessions/')).toHaveLength(1);
   });
 
+  /** 없는 것을 확인하고 새로 만드는 그 사이에 상대의 라운드가 먼저 생겼다 */
+  const partnerPresses = (startedAt: Date) => {
+    const real = setDoc.getMockImplementation()!;
+    setDoc.mockImplementationOnce(async (...args: Parameters<typeof setDoc>) => {
+      seedMockDb('voteSessions/theirs', { coupleId: 'c1', status: 'in_progress', choices: {}, startedAt });
+      return real(...args);
+    });
+  };
+
+  it('[regression] [BR-3] 둘이 함께 눌러 두 개가 생기면 나중 것만 남긴다. 먼저 것이 남으면 이번 고르기가 끝난 뒤에 다시 떠오른다', async () => {
+    partnerPresses(new Date(Date.now() - 500));
+    const id = await startNewRound('c1', 'u1');
+    expect(get('voteSessions/theirs')).toMatchObject({ status: 'cancelled', cancelledBy: 'u1' });
+    expect(get(`voteSessions/${id}`)['status']).toBe('in_progress');
+    expect(id).not.toBe('theirs');
+  });
+
+  it('[regression] [BR-3] 내 것이 먼저였으면 내 것을 거두고 상대의 라운드에 함께한다', async () => {
+    partnerPresses(new Date(Date.now() + 500));
+    expect(await startNewRound('c1', 'u1')).toBe('theirs');
+    expect(under('voteSessions/').map(([, r]) => r['status']).sort()).toEqual(['cancelled', 'in_progress']);
+  });
+
+  it('[BR-3] 겹쳤는지 보지 못해도 시작은 된 것이다', async () => {
+    const real = getDocsFromServer.getMockImplementation()!;
+    getDocsFromServer.mockImplementationOnce(real).mockRejectedValueOnce(new Error('읽기 실패'));
+    const id = await startNewRound('c1', 'u1');
+    expect(get(`voteSessions/${id}`)['status']).toBe('in_progress');
+  });
+
   it('[BR-12] 이 둘로 다시는 고를 수 있는 후보를 좁힌다', async () => {
-    const id = await startNewRound('c1', ['escape', 'movie']);
+    const id = await startNewRound('c1', 'u1', ['escape', 'movie']);
     expect(get(`voteSessions/${id}`)['pool']).toEqual(['escape', 'movie']);
   });
 });
