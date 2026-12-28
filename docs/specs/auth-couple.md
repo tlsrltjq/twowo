@@ -1,200 +1,57 @@
-# 스펙: 인증 + 커플 연결 (1단계)
+# 스펙: 시작 흐름과 커플 연결
 
-> 짝 문서: `tasks/stage-1.md` (작업 항목), `docs/architecture.md` (데이터 모델),
-> `firestore.rules` (권한), `docs/decisions.md` ADR-007 (invitations 분리).
+> 2026-12-28에 화면별로 확정하고 2026-12-29에 만들었다. 공통 원칙과 크기는 [화면 개편](./redesign.md)에 있다.
+> 화면은 `app/(auth)/`, 부품은 `components/start/`, 규칙은 `core/auth/`와 `core/couple/`에 있다.
+> 짝 문서: `docs/architecture.md`(users, couples, invitations), `firestore.rules`, ADR-007·016·018·020·042. 프로필·사귄 날·커버의 저장 규칙은 [profile-cover.md](./profile-cover.md), 연결 끊기와 계정 삭제는 [lab-settings.md](./lab-settings.md).
 
-## 개요
-사용자가 Firebase Auth 로 로그인하고, 두 사람을 하나의 `coupleId` 로 연결하는 단계.
-연결되지 않은 사용자는 메인 앱에 진입하지 못한다.
+## 하는 일
 
-## 사용자 스토리
-- **US-1**: 처음 가입한 A는 **이메일로** 로그인하고, 6자리 초대 코드를 발급받아 B에게 공유한다. (구글 로그인은 **2차** — ADR-018. 구글을 넣으면 Apple 로그인 의무가 동반되므로 1차에서는 제외)
-- **US-2**: B는 같은 방식으로 로그인한 뒤 코드를 입력하면 즉시 메인 화면에 진입한다.
-- **US-3**: 이미 연결된 사용자는 다음 실행 시 로그인 화면을 건너뛰고 메인으로 간다.
-- **US-4**: 잘못된 코드/만료된 코드를 입력하면 명확한 에러 메시지를 본다.
+- 이메일로 가입하고 로그인한다. 구글 로그인은 넣지 않는다(ADR-018). 넣으면 Apple 로그인도 함께 넣어야 한다.
+- 한 사람이 6자리 초대 코드를 만들어 보내고, 다른 사람이 그 코드를 넣으면 두 사람이 한 커플(`coupleId`)로 이어진다.
+- 이어지기 전에는 네 탭에 들어갈 수 없다.
 
-## 화면 흐름
-```
-앱 실행
-  ├── Auth 미인증     → 로그인 화면 (이메일 / 구글)
-  └── Auth 인증됨
-        ├── users/{uid}.coupleId 있음   → 메인 (탭 화면)
-        └── coupleId 없음                → 커플 연결 화면
-                                            ├── [코드 생성] → 코드 표시 + 공유
-                                            └── [코드 입력] → 검증 → 연결 완료
-```
-
-## 와이어프레임 (화면별 레이아웃)
-### 로그인 (`(auth)/login.tsx`)
-```text
-┌─ 둘다좋아 ───────────────────┐
-│  [이메일]       (TextField)   │
-│  [비밀번호]     (TextField sec)│
-│  [로그인]       (Button pri)  │
-│  회원가입 → signup            │
-│  오류 = 필드 하단 + Toast     │
-└──────────────────────────────┘
-```
-> Google 로그인은 **2차** (ADR-018). 1차 MVP는 이메일 전용.
-### 커플 연결 (`(auth)/couple-connect.tsx`)
-```text
-┌─ 커플 연결 ──────────────────┐
-│ [내 코드 만들기] (Button pri) │
-│   → 코드 "ABC123" 크게 + 복사 │
-│      만료 D-1 표시            │
-│ ──────  또는  ──────          │
-│ [코드 입력]     (TextField)   │
-│ [연결하기]      (Button pri)  │
-│ 오류: 만료/없음/본인/이미연결  │
-│   → 필드 하단 메시지(BR-4~7)  │
-│ 로딩 = Button loading         │
-└──────────────────────────────┘
-```
-- 코드 표시 후 공유 시트(Share). 연결 성공 → 햅틱 success → `/(tabs)` replace.
-
-## 비즈니스 룰
-- **BR-0**: 코드 발급 전 본인 `coupleId` 가 반드시 존재해야 한다. 최초 발급자는 `ensureCouple(uid)` 로 `couples/{id}`(`memberIds:[uid]`, `status:'active'`) 생성 + `users/{uid}.coupleId` 설정을 **먼저** 끝낸다. 이유: `firestore.rules` 의 invitations create 규칙이 `request.resource.data.coupleId == myCoupleId()` 를 요구하므로, coupleId 가 null 인 상태에서는 코드 발급 자체가 거부된다 (ADR-016-3 의 생성 순서와 연계).
-- **BR-1**: `users/{uid}` 문서는 로그인 직후 무조건 존재 (없으면 자동 생성, `coupleId: null`).
-- **BR-2**: 초대 코드는 6자리 영숫자(`A-Z0-9` 중 대문자만, 가독성 위해 `0OI1` 제외).
-- **BR-3**: 재발급은 `users.activeInviteCode`로 이전 문서를 읽고, 이전 코드 삭제·새 코드 생성·현재 코드 포인터 갱신을 하나의 트랜잭션으로 처리한다. 서버는 발급자의 현재 코드만 합류에 허용한다.
-- **BR-4**: 초대 코드 TTL = 24시간 (`expiresAt = createdAt + 24h`). 만료된 코드 입력 시 거부.
-- **BR-5**: 합류 트랜잭션은 ① 멤버 추가, ② 가입자 `coupleId` 설정, ③ 초대 `usedBy` 표시를 원자적으로 처리한다. 서버가 현재 초대·발급자·대상 커플·미사용·서버 시각 기준 만료·가입자의 미연결 상태를 검증한다. 내부 커플 ID만 아는 직접 요청은 거부한다. 사용된 초대 삭제는 커밋 후 수행하며 삭제 실패가 연결 성공을 취소하지 않는다.
-- **BR-6**: 본인이 만든 코드를 본인이 입력하는 시도는 거부 (`createdBy == auth.uid` 이면 에러).
-- **BR-7**: 이미 다른 커플에 연결된 사용자(`coupleId != null`)가 새 코드를 입력하는 시도는 거부. 활성 연결의 사용자 참조만 지우는 직접 요청도 서버에서 거부한다.
-- **BR-8**: 커플 정원은 2명. memberIds.size == 2 인 커플에는 더 추가 불가.
-
-- **BR-9**: 관리자만 `users.accessDisabled`를 변경할 수 있다. 값이 true이면 기존 인증 토큰이 남아 있어도 Firestore·Storage 접근과 해당 계정의 초대 사용을 거부한다. 일반 사용자는 가입·프로필 수정·연결 과정에서 이 필드를 추가·변경·삭제할 수 없다.
-
-- **BR-10**: 로그인·재실행에서 활성 멤버가 2명인 커플만 메인으로 이동한다. 단독 초대 대기는 연결 화면에 머무른다.
-- **BR-11**: 두 사람이 모두 초대를 만든 경우 단독 발급자는 내 초대를 취소한 뒤 상대방 코드로 연결할 수 있다. 취소는 초대 삭제·대기 커플 해제·사용자 참조 정리를 원자적으로 처리하며 이미 두 명이 된 커플은 취소로 해제하지 않는다.
-- **BR-12**: 서버에 묻지 못하면(인터넷 없음, 3초 넘게 응답 없음) 이 기기가 마지막으로 확인한 연결로 들어가고, 인터넷이 돌아오면 다시 확인해 바로잡는다. 기억한 연결이 없으면 연결 화면으로 보내지 않고 "인터넷에 연결되면 바로 열게요"로 기다린다. 서버가 거절한 계정에는 쓰지 않는다. 기억은 계정별로 기기에만 두며 연결이 끊기면 지운다.
-
-## Edge case
-| 상황 | 동작 |
-|------|------|
-| 네트워크 단절 중 코드 입력 | 트랜잭션 실패 → "다시 시도" 안내, 부분 적용 없음 |
-| 24h 지난 코드 입력 | "만료된 코드입니다" 에러 + 발급자에게 새 코드 요청 안내 |
-| 코드 자체가 존재하지 않음 | "잘못된 코드입니다" 에러 (오타 가능성 명시) |
-| Firebase Auth 로그아웃 후 재로그인 | `users/{uid}.coupleId` 가 있으면 자동 메인 진입 |
-| 구글 로그인 취소 | (2차, ADR-018 미구현) |
-| 동일 이메일로 다른 기기에서 동시 로그인 | Auth 가 처리, 우리는 추가 처리 없음 |
-| 인터넷 없이 앱을 켬 | BR-12. 마지막으로 확인한 연결로 메인 진입, 위쪽 띠로 오프라인 표시 |
-| 앱 강제 종료 후 재실행 | `auth.onAuthStateChanged` + `users/{uid}` 한 번에 조회 후 분기 |
-
-## API 시그니처 (TypeScript)
-```ts
-// core/auth/
-export async function signInWithEmail(email: string, password: string): Promise<User>
-export async function signUpWithEmail(email: string, password: string, displayName: string): Promise<User>
-export async function signInWithGoogle(): Promise<User>   // 2차 (ADR-018) — 1차 MVP 미구현
-export async function signOut(): Promise<void>
-export function subscribeAuthState(cb: (user: User | null) => void): () => void
-
-// core/couple/
-export async function ensureUserDoc(uid: string, displayName: string): Promise<void>
-export async function ensureCouple(uid: string): Promise<{ coupleId: string }>
-//   - BR-0: couples 문서 없으면 생성(memberIds:[uid], status:'active') + users.coupleId 설정. 이미 있으면 그대로 반환.
-export async function createInvite(uid: string): Promise<{ code: string; expiresAt: Date; coupleId: string }>
-export async function joinByCode(uid: string, code: string): Promise<{ coupleId: string }>
-//   - 트랜잭션 실패 시 throws JoinError({ reason: 'expired' | 'not_found' | 'self' | 'already_joined' | 'couple_full' })
-export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void): () => void
-```
-> 모든 함수 시그니처는 `any` 금지. 에러는 명시적 union 타입으로.
-
-## Firestore 쓰기 패턴
-
-구현 기준은 `core/couple/index.ts`의 `createInvite`·`joinByCode`이다.
-
-1. 발급자는 `ensureCouple`로 본인 연결을 확보한다.
-2. `createInvite`는 사용자와 커플을 읽어 단독 활성 멤버인지 확인한다. 이전 코드가 남아 있으면 삭제하고, 새 초대와 `activeInviteCode`를 같은 트랜잭션에 기록한다.
-3. `joinByCode`는 초대·사용자·커플을 읽은 뒤 멤버 추가·사용자 연결·초대 사용 표시를 같은 트랜잭션에 기록한다.
-4. Security Rules는 발급자의 현재 초대를 찾아 `get`의 미사용 상태와 `getAfter`의 가입자 사용 표시를 비교한다. 초대 업데이트도 반대로 커플·사용자의 합류 완료를 확인한다. 초대만 사용 처리하거나 멤버만 추가할 수 없다.
-5. 초대 삭제는 커밋 이후 정리 작업이다. 사용 표시는 지우기 전에도 재사용을 막는다.
-
-## 다른 기능과의 연계
-- **2단계 이후 전부**: 모든 coupleId 기반 쿼리는 `core/couple/getCoupleId()` 한 곳에서 가져옴.
-- **6단계 (커플 해제)**: 같은 `couples` 문서의 `status: 'disconnected'` 로 전환. 계정의 이전 연결 참조는 다음 연결 시 정리하고 새 초대로 연결한다. 기존 기록 자동 복원은 미구현.
-- **8단계 (공개 출시)**: Google 로그인 제공 시 **Sign in with Apple 의무 추가**(ADR-017-2). 인앱 **계정 삭제**(해제와 별개, Cloud Function purge)도 8단계. 신규 BR/매핑은 그때 보강.
-- **홈 화면**: 로그인 직후 BR-1 의 `ensureUserDoc` 이 끝난 뒤에만 진입.
-
-## 테스트 (Jest)
-- `createInvite`: 남아 있는 기존 코드만 트랜잭션에서 무효화하고 새 코드 발급.
-- `joinByCode`: 정상 / 만료 / 본인 코드 / 이미 가입 / 정원 초과 5가지 시나리오.
-- Firebase 에뮬레이터 권장 (`firebase emulators:start --only firestore`).
-
-## BR ↔ 테스트 매핑
-| BR | 종류 | 위치 | 테스트 이름 |
-|----|------|------|-------------|
-| BR-1 | 단위 | core/couple/ensureUserDoc.test.ts | '[BR-1] 로그인 직후 users 문서 자동 생성, coupleId=null' |
-| BR-2 | 단위 | core/couple/generateCode.test.ts | '[BR-2] 6자리 영숫자(가독성 제외 문자 없음)' |
-| BR-3 | 통합 | __tests__/integration/couple-invite-flow.test.ts | '[BR-3] 코드 재발급 시 이전 invitations 무효화' |
-| BR-4 | 단위 + 통합 | core/couple/joinByCode.test.ts | '[BR-4] 24h 지난 코드 입력 → JoinError(expired)' |
-| BR-5 | 통합 | __tests__/integration/couple-join-flow.test.ts | '[BR-5] join 트랜잭션 3단계 모두 성공/모두 실패' |
-| BR-6 | 단위 | core/couple/joinByCode.test.ts | '[BR-6] 본인이 만든 코드 본인 입력 시 JoinError(self)' |
-| BR-7 | 단위 | core/couple/joinByCode.test.ts | '[BR-7] 이미 coupleId 있는 사용자 거부 → JoinError(already_joined)' |
-| BR-8 | 단위 | core/couple/joinByCode.test.ts | '[BR-8] memberIds.size==2 시 JoinError(couple_full)' |
-| 권한 | 통합 | __tests__/integration/security-rules.test.ts | '비멤버가 couples 문서 get → PERMISSION_DENIED' |
-| BR-3~8 서버 검증 | 통합 | __tests__/integration/regression-invite-authorization.test.ts | 초대 없는 합류, 만료·사용·재발급·발급자·대상 위조, 부분 쓰기, 동시 합류, 정상 연결 검증 |
-| BR-9 | 통합 | __tests__/integration/regression-invite-authorization.test.ts / storage-rules.test.ts | 기존 인증 상태에서 접근 차단·보호 필드 변경 거부·정상 상대방 접근 유지 |
-| BR-10/11 | 단위·통합 | core/couple/pendingInvite.test.ts / __tests__/integration/couple-real-flow.test.ts | 대기 상태 재진입·두 사람 모두 초대 후 취소/합류·완료된 커플 취소 거부 |
-| BR-12 | 단위 | core/auth/session.test.ts | '[regression] [BR-12] 인터넷 없이 켜기' |
-
-## 화면 설계 (2026-12-28 확정)
-
-> 2026-12-28에 화면별로 확정한 설계다. **상태: 미구현.** 구현하면서 위의 화면 흐름·와이어프레임·BR과 매핑 표를 이 설계에 맞추고 이 줄의 상태를 바꾼다. 위 내용과 다르면 이 절이 앞선다. 공통 원칙·크기·데이터 변경 모음은 [화면 개편](./redesign.md)에 있다.
+## 화면
 
 ### 시작 흐름
 
-지금은 로그인 → 회원가입(이름·이메일·비밀번호) → 커플 연결 → 홈입니다. 사귄 날, 프로필 사진, 커버 사진, 약관 동의를 묻는 단계가 없습니다.
+가입한 사람은 다섯 걸음을 지난다. 위쪽에 진행 막대가 있다.
 
-새 흐름은 다섯 단계이고, 위쪽에 진행 막대를 둡니다.
+| 걸음 | 받는 것 | 건너뛰기 | 파일 |
+| --- | --- | --- | --- |
+| 1. 가입 | 이메일, 비밀번호, 약관 동의 | 불가 | `signup.tsx` |
+| 2. 프로필 | 이름, 프로필 사진 | 사진만 | `profile.tsx` |
+| 3. 커플 연결 | 코드 만들기 또는 받은 코드 넣기 | 불가 | `couple-connect.tsx` |
+| 4. 사귄 날 | 날짜 | 가능(연결한 날부터 셈) | `since.tsx` |
+| 5. 커버 사진 | 사진 한 장 | 가능 | `cover.tsx` |
 
-| 단계 | 받는 것 | 건너뛰기 |
-| --- | --- | --- |
-| 1. 가입 | 이메일, 비밀번호, 약관 동의 | 불가 |
-| 2. 프로필 | 이름, 프로필 사진 | 사진만 가능 |
-| 3. 커플 연결 | 초대 코드 만들기 또는 받은 코드 입력 | 불가 |
-| 4. 사귄 날 | 날짜 | 가능(연결한 날부터 셈) |
-| 5. 커버 사진 | 사진 한 장 | 가능 |
+4·5걸음은 둘 중 한 사람만 하면 된다. 상대가 먼저 정했으면 "지우가 1월 15일로 정했어요"를 보여 주고 "맞아요"와 "고칠게요"만 받는다. 내가 고르는 사이에 상대가 정해도 고르던 화면은 바뀌지 않는다.
 
-- 4·5단계는 둘 중 한 사람만 하면 됩니다. 상대가 먼저 정했으면 그 값을 보여 주고 "맞아요"만 받습니다.
-- 중간에 앱을 닫아도 마친 단계부터 이어집니다.
-- 알림 권한은 이 흐름에서 묻지 않습니다. 일정 알림을 처음 켤 때처럼 필요한 순간에, 무엇을 알려 주는지 한 줄로 설명한 뒤 묻습니다. 지금은 가입·로그인 직후 설명 없이 시스템 창이 뜹니다. 원격 푸시가 동작하지 않아 실제로 오는 것은 기기 알림(일정, 오늘 할 것)뿐이므로 설명도 그 범위로만 씁니다.
+알림 권한은 이 흐름에서 묻지 않는다. 알림을 처음 켤 때 묻는다([lab-settings.md](./lab-settings.md) BR-ST5).
 
-### 로그인과 가입
+### 첫 화면, 가입, 로그인
 
-바꿀 점:
+첫 화면은 "시작하기"와 "이미 계정이 있어요" 둘뿐이다.
 
-- 첫 화면은 "시작하기"(가입)와 "이미 계정이 있어요"(로그인) 둘만 둡니다.
-- 가입은 이메일과 비밀번호만 받고, 이름은 다음 단계로 넘깁니다.
-- 비밀번호 칸에 보기 버튼을 두고, 조건은 칸 아래에 "6자 이상"으로 미리 보여 줍니다.
-- 약관과 개인정보 처리방침 동의를 받습니다. "모두 동의" 한 줄이고, 펼치면 각각을 읽을 수 있습니다.
-- 로그인 화면에 "비밀번호를 잊었어요"를 둡니다. 이메일을 넣으면 재설정 메일을 보냅니다.
-- 문구를 "~요" 말투로 맞춥니다.
-
-상태별 모습:
+- 가입: 이메일, 비밀번호(칸 아래 "6자 이상", 눈 모양을 눌러 보기), "모두 동의" 한 줄. 펼치면 이용약관과 개인정보 처리방침을 각각 읽는다. 문서는 가입 화면 위에 덮어서 연다.
+- 로그인: 이메일, 비밀번호, "비밀번호를 잊었어요".
+- 재설정: 이메일을 받아 링크를 보낸다. 적던 이메일은 세 화면이 이어 쓴다.
 
 | 상태 | 모습 |
 | --- | --- |
 | 이메일 형식이 틀림 | 칸 아래 "이메일 주소를 다시 확인해 주세요" |
 | 이미 가입한 이메일 | "이미 가입한 이메일이에요"와 로그인으로 가기 |
-| 로그인 실패 | "이메일이나 비밀번호가 맞지 않아요". 어느 쪽인지는 알려 주지 않습니다 |
+| 로그인 실패 | "이메일이나 비밀번호가 맞지 않아요". 어느 쪽인지는 알려 주지 않는다 |
 | 시도가 너무 많음 | "잠시 뒤에 다시 해 주세요" |
-| 재설정 메일 보냄 | "메일을 보냈어요. 메일함을 확인해 주세요". 가입 여부와 무관하게 같은 문구 |
+| 들어간 뒤 계정을 확인하는 중 | 로그인 화면에 머물며 버튼에 진행 표시 |
+| 재설정 메일 보냄 | "메일을 보냈어요. 메일함을 확인해 주세요". 가입한 이메일인지와 무관하게 같은 말 |
 | 인터넷 끊김 | 버튼을 흐리게 두고 "인터넷 연결을 확인해 주세요" |
 
 ### 커플 연결
 
-바꿀 점:
+먼저 "코드 만들기"와 "받은 코드가 있어요" 가운데 하나를 고른다. 유효한 코드가 있으면 "내 코드 보기"가 된다. 오른쪽 위 메뉴에 지금 계정의 이메일과 로그아웃, 계정 삭제가 있다.
 
-- 처음에는 "코드 만들기"와 "받은 코드가 있어요" 둘 중 하나를 고릅니다.
-- 코드 화면: 코드를 크게(34), 그 아래 남은 시간. 분 단위로 갱신합니다.
-- "복사"와 "보내기" 버튼을 나란히 둡니다.
-- 유효한 코드가 있으면 다시 들어와도 그 코드를 보여 줍니다.
-- 오른쪽 위 메뉴에 로그아웃과 계정 삭제.
-- 코드 입력은 6칸으로 나누고, 붙여 넣으면 한 번에 채워집니다. 여섯 자가 차면 바로 확인합니다.
-
-상태별 모습:
+- 내 코드: 코드를 크게(34), 그 아래 남은 시간(1분마다 갱신), 복사와 보내기.
+- 코드 넣기: 여섯 칸. 붙여 넣으면 한 번에 채워지고, 여섯 자가 차면 바로 확인한다. 확인하는 동안에도 자판을 닫지 않는다.
 
 | 상태 | 모습 |
 | --- | --- |
@@ -202,30 +59,98 @@ export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void):
 | 기다리는 중 | "상대가 코드를 넣으면 자동으로 넘어가요" |
 | 1시간 미만 남음 | 남은 시간을 코랄로 |
 | 만료됨 | 코드를 흐리게, "코드가 만료됐어요"와 새 코드 만들기 |
+| 코드를 만들지 못함 | "코드를 만들지 못했어요"와 다시 만들기 |
 | 잘못된 코드 | 칸을 비우고 "코드를 다시 확인해 주세요" |
+| 만료된 코드 | "만료된 코드예요. 새 코드를 부탁해 주세요" |
 | 내가 만든 코드 | "내가 만든 코드예요. 상대가 넣어야 해요" |
-| 연결됨 | 두 프로필이 나란히 나오고 다음 단계로 |
+| 다른 사람과 이어진 코드 | "이미 다른 사람과 연결된 코드예요" |
+| 인터넷 때문에 확인하지 못함 | 적은 코드를 그대로 두고 다시 확인하기 |
+| 연결됨 | 두 프로필이 나란히 나오고 4걸음으로 |
+| 끊긴 뒤 새로 연결할 때 | "새로 연결하기 시작하면 지난 연결은 되돌릴 수 없어요". 만들거나 넣기 전에는 뒤로 갈 수 있다 |
 
-### 연결 끊기와 계정 삭제
+## 비즈니스 룰
 
-바꿀 점:
+### 들어갈 수 있는 곳
 
-- 두 화면으로 나눕니다.
-- 연결 끊기: 무슨 일이 생기는지 네 줄로 먼저 보여 줍니다. 확인은 상대 이름을 적는 것으로 받습니다. 이름을 다 적어야 버튼이 켜집니다.
-- 끊긴 뒤에는 둘 다 "연결이 끊겼어요" 화면을 봅니다. 끊은 사람에게는 "되돌리기", 상대에게는 "지우가 연결을 끊었어요"와 로그아웃.
-- 계정 삭제: 지워지는 것과 남는 것을 나눠 보여 주고, 비밀번호를 다시 받습니다.
-- 안내와 약관 문구를 실제 동작과 맞춥니다.
+- **BR-SU1**: 시작 흐름은 다섯 걸음이고, 앱을 닫았다 열어도 마친 걸음부터 이어진다. 연결한 뒤의 두 걸음(사귄 날, 커버)을 어디까지 했는지는 이 휴대폰에만 적어 둔다. 앞 연결에서 하다 만 걸음은 새 연결에 이어지지 않는다. 이 흐름이 생기기 전에 이어진 두 사람과 다른 휴대폰에서 로그인한 사람은 묻지 않고 오늘 탭으로 간다.
+- **BR-SU2**: 가입은 이메일·비밀번호(6자 이상)·약관 동의만 받는다. 이름은 다음 걸음에서 받는다. 실패한 까닭은 우리말로 알리되 이메일과 비밀번호 가운데 어느 쪽이 틀렸는지는 말하지 않는다. 동의했다는 기록은 따로 저장하지 않는다. 실패한 화면을 떠날 때는 비밀번호 칸을 비운다. 남겨 두면 iOS가 틀린 비밀번호를 저장할지 묻는다.
+- **BR-PW2**: 재설정 메일은 한국어로 보내고, 가입하지 않은 이메일이어도 보낸 것처럼 끝낸다. 누가 가입했는지 알아내지 못하게 한다.
+- **BR-10**: 두 사람이 이어진 활성 커플만 탭으로 간다. 초대만 만들고 혼자 기다리는 사람은 연결 화면에 머문다.
+- **BR-12**: 서버에 묻지 못하면(인터넷 없음, 3초 넘게 응답 없음) 이 기기가 마지막으로 확인한 연결로 들어가고, 인터넷이 돌아오면 다시 확인해 바로잡는다. 기억한 연결이 없으면 연결 화면으로 보내지 않고 "인터넷에 연결되면 바로 열게요"로 기다린다. 서버가 거절한 계정에는 쓰지 않는다. 기억은 계정별로 기기에만 두며 연결이 끊기면 지운다.
 
-상태별 모습:
+상태마다 열리는 화면은 [redesign.md](./redesign.md) BR-TB3이 정한다.
 
-| 상태 | 모습 |
-| --- | --- |
-| 이름을 덜 적음 | 버튼이 흐림 |
-| 끊는 중 | 버튼에 진행 표시, 뒤로 가기 잠금 |
-| 끊김(끊은 사람) | "연결을 끊었어요", 되돌리기, 새 코드로 다른 연결 시작 |
-| 끊김(상대) | "지우가 연결을 끊었어요", 로그아웃, 계정 삭제 |
-| 되돌림 | 두 사람 모두 원래 화면으로 |
-| 비밀번호가 틀림 | "비밀번호가 맞지 않아요" |
-| 삭제 실패 | "지우지 못했어요. 다시 해 주세요". 일부만 지워진 상태로 두지 않습니다 |
+### 초대와 연결
 
-데이터 영향: 계정 삭제는 지울 범위를 먼저 정해야 구현할 수 있습니다. Cloud Functions가 동작하지 않아 지금은 앱에서 직접 지워야 하고, 규칙도 고쳐야 합니다.
+- **BR-SU3**: 연결 화면은 유효한 코드가 있으면 새로 만들지 않고 그 코드를 다시 보여 준다. 남은 시간을 함께 적고, 1시간이 안 남으면 강조하고, 지나면 새 코드를 만들게 한다. 코드는 여섯 자가 차면 바로 확인한다. 받은 메시지를 통째로 붙여 넣어도 코드만 남는다. 거절되면 칸을 비우고 까닭을 적는다.
+- **BR-0**: 코드를 만들기 전에 내 커플 문서(`memberIds: [나]`)와 `users.coupleId`가 먼저 있어야 한다. 초대를 만드는 규칙이 내 커플인지 보기 때문이다(ADR-016-3). 새 코드를 만들면 새 커플이 끊긴 연결을 대신한다.
+- **BR-1**: 로그인한 사람의 `users/{uid}`는 늘 있다. 없으면 만든다(`coupleId: null`).
+- **BR-2**: 코드는 대문자와 숫자 6자리. 헷갈리는 `0 O I 1`은 쓰지 않는다.
+- **BR-3**: 다시 만들면 앞의 코드는 지운다. 앞 코드 지우기, 새 코드 만들기, `users.activeInviteCode` 바꾸기를 한 트랜잭션으로 하고, 서버는 지금 코드로만 합류하게 한다.
+- **BR-4**: 코드는 24시간 동안 쓸 수 있다.
+- **BR-5**: 합류는 멤버 추가, 가입자의 `coupleId`, 초대의 `usedBy`를 한꺼번에 쓴다. 서버가 지금 초대인지, 발급자와 커플이 맞는지, 쓰지 않았는지, 만료되지 않았는지, 가입자가 이어져 있지 않은지 확인한다. 커플 ID만 아는 요청은 거절한다. 쓴 초대는 그다음에 지우고, 지우지 못해도 연결은 성공이다.
+- **BR-6**: 내가 만든 코드는 내가 넣을 수 없다. 내 코드는 그대로 둔다.
+- **BR-7**: 이미 두 사람이 이어진 사람은 다른 코드를 넣을 수 없다. 이어진 채로 참조만 지우는 요청도 서버가 거절한다.
+- **BR-8**: 커플은 두 사람까지.
+- **BR-9**: `users.accessDisabled`는 관리자만 바꾼다. 값이 true면 로그인한 상태여도 읽기·쓰기·초대를 모두 거절한다.
+- **BR-11**: 둘 다 코드를 만들었어도 한 사람이 상대의 코드를 넣으면 된다. 내 초대는 저절로 거둔다. 그사이에 상대가 내 코드로 먼저 들어왔으면 그 연결을 지킨다. 코드를 먼저 확인한 뒤에 앞의 연결을 놓으므로, 틀린 코드를 넣었다고 되돌릴 기회를 잃지 않는다(BR-D4).
+
+## Edge case
+
+| 상황 | 동작 |
+|------|------|
+| 확인하는 중에 인터넷이 끊김 | 일부만 적용되지 않는다. 적은 코드를 두고 다시 확인하게 한다 |
+| 초대만 만들고 앱을 닫은 사이 상대가 들어옴 | 다시 열면 4걸음부터 |
+| 인터넷 없이 앱을 켬 | BR-12. 위쪽 띠로 끊김을 알린다 |
+| 다른 휴대폰에서 같은 계정으로 로그인 | 저마다 연결을 확인한다. 4·5걸음은 묻지 않는다 |
+| 지우다 만 계정으로 로그인 | 계정을 마저 지우는 화면([lab-settings.md](./lab-settings.md) BR-A3) |
+
+## 함수
+
+```ts
+// core/auth/
+signUpWithEmail(email, password): Promise<User>
+signInWithEmail(email, password): Promise<User>
+sendPasswordReset(email): Promise<void>
+watchAuthSession(): () => void                       // 로그인·연결 상태를 따라 auth.store 를 바꾼다
+enterCouple(uid, coupleId): Promise<void>            // 방금 이어짐. 4걸음부터
+passSetup(): void                                    // 4·5걸음을 마쳤거나 건너뜀
+placeOf(state): Place | null                         // 지금 있어야 할 곳
+
+// core/couple/
+ensureUserDoc(uid, displayName): Promise<{ name; coupleId; deleting }>
+createInvite(uid): Promise<{ code; expiresAt; coupleId }>
+myInvite(uid): Promise<Invite | null>                // 만들어 둔 코드. 만료됐어도 돌려준다
+joinByCode(uid, code): Promise<{ coupleId }>         // 실패하면 JoinError(not_found | expired | self | couple_full | already_joined)
+readConnection(coupleId): Promise<{ coupleId; ended }>
+subscribeCouple(coupleId, cb, onError?): () => void
+```
+
+## 쓰기 순서
+
+1. `createInvite`는 `ensureCouple`로 내 커플을 마련한 뒤, 앞 코드를 지우고 새 초대와 `activeInviteCode`를 한 트랜잭션에 쓴다.
+2. `joinByCode`는 초대와 커플을 먼저 읽어 쓸 수 있는 코드인지 확인하고, 앞의 연결(끊긴 연결이나 혼자 기다리던 초대)을 놓은 다음, 멤버·사용자·초대를 한 트랜잭션에 쓴다.
+3. 규칙은 발급자의 지금 초대를 찾아, 앞(`get`)에서는 쓰지 않은 초대이고 뒤(`getAfter`)에서는 가입자가 쓴 초대인지 견준다. 초대만 쓴 것으로 하거나 멤버만 더할 수 없다.
+4. 초대 문서는 커밋한 뒤에 지운다. 쓴 표시가 있어 지우기 전에도 다시 쓸 수 없다(ADR-020).
+
+## BR ↔ 테스트 매핑
+
+| BR | 종류 | 위치 | 테스트 |
+|----|------|------|--------|
+| BR-SU1 | 단위·화면 | core/auth/session.test.ts, \_\_tests\_\_/app/start-flow.test.tsx | 걸음을 차례로 묻고 이어 감, 상대가 정한 것 확인, 건너뛰기, 앞 연결의 걸음을 잇지 않음 |
+| BR-SU2 | 단위·화면 | core/auth/errors.test.ts, core/auth/deleteAccount.test.ts, start-flow.test.tsx | 동의해야 누름, 칸 아래 안내, 이미 가입한 이메일, 떠날 때 비밀번호를 비움, 어느 쪽이 틀렸는지 말하지 않음 |
+| BR-SU3 | 단위·화면 | core/couple/invite.test.ts, core/couple/timeLeft.test.ts, \_\_tests\_\_/app/couple-connect.test.tsx | '[regression] [BR-SU3] 결함 6…', 남은 시간, 바로 확인, 통째로 붙여 넣기, 거절한 까닭, 확인하는 동안 잠그지 않음 |
+| BR-PW2 | 단위·화면 | core/auth/deleteAccount.test.ts, start-flow.test.tsx, settings.test.tsx | 가입하지 않은 이메일도 같은 말, 보내지 못함, 설정에서 보내기 |
+| BR-0 | 단위·통합 | core/couple/invite.test.ts, \_\_tests\_\_/integration/couple-real-flow.test.ts | 새 코드를 만들면 새 연결이 대신함, 동시에 만들어도 하나 |
+| BR-1 | 단위 | core/couple/ensureUserDoc.test.ts | 로그인 직후 문서 생성, 바꾼 이름을 덮어쓰지 않음 |
+| BR-2 | 단위 | core/couple/generateCode.test.ts | 6자리, 헷갈리는 글자 없음 |
+| BR-3 | 단위·통합 | core/couple/invite.test.ts, \_\_tests\_\_/integration/couple-invite-flow.test.ts | 다시 들어와도 같은 코드, 다시 만들면 앞 코드 삭제 |
+| BR-4 | 단위·통합 | core/couple/joinByCode.test.ts, couple-real-flow.test.ts | 24시간이 지난 코드, 없는 코드 |
+| BR-5 | 단위·통합 | core/couple/joinByCode.test.ts, \_\_tests\_\_/integration/couple-join-flow.test.ts, regression-invite-authorization.test.ts | 한꺼번에 성공하거나 실패, 초대 없는 합류와 위조 거절, 지우지 못해도 성공 |
+| BR-6 | 단위·화면·통합 | joinByCode.test.ts, couple-connect.test.tsx, regression-invite-authorization.test.ts | 내 코드 거절, 내 코드는 그대로 |
+| BR-7 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts | 이미 이어진 사람 거절, 참조만 지우기 거절 |
+| BR-8 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts | 정원, 동시에 합류하면 한 사람만 |
+| BR-9 | 통합 | regression-invite-authorization.test.ts, storage-rules.test.ts | 막힌 계정, 보호된 필드 |
+| BR-10 | 단위·통합 | core/couple/connection.test.ts, couple-real-flow.test.ts | 혼자 기다리는 것은 연결이 아님 |
+| BR-11 | 단위·통합 | core/couple/invite.test.ts, couple-real-flow.test.ts | 내 초대를 거두고 연결, 먼저 들어온 연결을 지킴 |
+| BR-12 | 단위 | core/auth/session.test.ts | '[regression] [BR-12] 인터넷 없이 켜기' |

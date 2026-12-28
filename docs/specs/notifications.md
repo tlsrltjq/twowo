@@ -1,64 +1,45 @@
-# 원격 푸시 & 커플 해제 유예 — 기능 명세
+# 스펙: 알림
 
-> 2026-11-06: 아래 커플 해제 복원·30일 정리는 이전 단계 계획이다. 운영에서 원격 함수는 결제 계정 종료로 동작하지 않으며, 현재 앱은 새 초대로 새 커플을 만든다. 이전 데이터의 복원·삭제 정책은 미결정이다.
+> 2026-12-29에 지금 동작에 맞춰 다시 썼다. 예전 `home.md`(4단계)에 남아 있던 알림 규칙과 이 문서의 원격 푸시·30일 정리를 합쳤다.
+> 코드는 `core/notifications/`(계획과 예약), `components/Reminders.tsx`(언제 맞추고 누르면 어디로 가는지), `components/today/useTodoReminder.ts`에 있다. 켜고 끄는 곳은 [설정](./lab-settings.md)이다.
 
-> Cloud Functions v2 (Blaze 플랜 필요). 배포: `firebase deploy --only functions`
-> 관련 ADR: ADR-024 (Cloud Functions 선택)
+## 지금 있는 알림
 
-> 2026-12-28: 일정 알림(전날 저녁 9시, 1시간 전)은 이 문서의 원격 푸시가 아니라 휴대폰마다 거는 로컬 알림이다. 규칙은 [calendar.md](./calendar.md) BR-14, 까닭은 ADR-038에 있다.
+두 가지이고 모두 휴대폰이 스스로 거는 로컬 알림이다(ADR-038). 서버가 보내는 알림은 없다. 상대의 말이나 기록이 왔을 때는 알리지 않고, 앱에도 그런 약속을 적지 않는다.
 
-> 2026-11-07 설정 화면: 기기의 알림 권한과 오늘의 컨디션 로컬 알림을 안내하고, 상대의 메시지·기록에 대한 원격 알림은 현재 미지원임을 표시한다. 권한 조회/요청/설정 열기 오류를 처리하며 설정 앱에서 돌아오면 권한을 다시 읽는다. 유료 서비스는 활성화하지 않았다.
+| 알림 | 언제 | 켜고 끄기 | 규칙 |
+| --- | --- | --- | --- |
+| 일정 알림 | 일정에서 고른 때: 전날(시각은 휴대폰마다 고름), 1시간 전 | 휴대폰마다. 처음에는 켜져 있지만, 알림을 고른 일정이 없으면 울리지 않는다 | [calendar.md](./calendar.md) BR-14, [lab-settings.md](./lab-settings.md) BR-ST3 |
+| 오늘 할 것 알림 | 휴대폰마다 고른 시각에 하루 한 번 | 휴대폰마다. 처음에는 꺼져 있다 | lab-settings.md BR-ST4 |
 
-## 범위
-1. **원격 푸시** — 파트너 메시지/일정 생성 시 상대방에게 Expo Push 알림
-2. **커플 해제 30일 유예** — `disconnectedAt` 기준 30일 후 Scheduled Function 이 모든 데이터 삭제
+함께 따르는 것:
 
----
+- 권한은 처음 켤 때 묻고, 거절하면 스스로 다시 묻지 않는다(BR-ST5). 권한이 없으면 예약하지 않는다.
+- 앱을 열거나, 앞으로 돌아오거나, 일정과 설정이 바뀌면 이 휴대폰의 예약을 계획과 견줘 바뀐 것만 다시 건다. 종류마다 ID의 앞글자가 달라(`event:`, `todo:`) 서로 지우지 않는다.
+- iOS는 앱 하나의 예약을 64개까지만 받는다. 일정에 40개, 오늘 할 것에 14개를 쓴다.
+- 연결이 끊기거나 로그아웃하면 예약을 지운다.
+- 알림을 누르면 그 화면이 열린다. 앱이 꺼져 있었으면 들어갈 곳이 정해진 뒤에 연다. 이어져 있지 않으면 열지 않는다.
 
-## 비즈니스 규칙
+## 만들지 않은 것
 
-### 원격 푸시
+아래 둘은 서버 코드(Cloud Functions)가 필요하다. 결제 계정이 닫혀 지금은 배포할 수 없다(ADR-032). 소스는 `functions/src/`에 있고 운영에서 돌지 않는다. 테스트도 없다. 다시 쓰려면 BR과 테스트를 갖춘 뒤에 켠다.
+
+### 원격 푸시 (`functions/src/push.ts`)
 
 | ID | 규칙 |
 |----|------|
-| BR-N1 | 커플 채팅에 메시지가 생성되면(`couples/{coupleId}/messages` onCreate) 수신자에게 Expo 원격 푸시를 보낸다. 제목 = 발신자 `displayName`, 본문 = 메시지 본문(최대 60자 + `…`) 또는 `📷 사진` |
-| BR-N2 | 캘린더 일정이 생성되면(`calendarEvents` onCreate) 파트너에게 Expo 원격 푸시를 보낸다. 제목 = 작성자 `displayName`, 본문 = `📅 새 일정: {title}` |
-| BR-N3 | 수신자의 `userTokens/{uid}.expoPushToken` 이 없거나 `ExponentPushToken[` 으로 시작하지 않으면 푸시를 생략한다 (silent failure). |
+| BR-N1 | 채팅 메시지가 생기면 상대에게 푸시를 보낸다. 제목은 보낸 사람 이름, 본문은 메시지 60자까지 또는 "📷 사진" |
+| BR-N2 | 일정이 생기면 상대에게 푸시를 보낸다. 본문은 "📅 새 일정: {제목}" |
+| BR-N3 | 상대의 `userTokens/{uid}.expoPushToken`이 없거나 형식이 다르면 보내지 않는다 |
 
-### 커플 해제 30일 유예 및 데이터 삭제
+지킬 것 두 가지: 내가 한 일을 나에게 알리지 않는다. 앱이 상대의 토큰을 읽어 직접 보내지 않는다(토큰이 드러나고 아무나 보낼 수 있게 된다. ADR-018·022).
 
-| ID | 규칙 |
-|----|------|
-| BR-D3 | 매일 KST 01:00(UTC 16:00) Scheduled Function(`scheduledCleanup`)이 실행되어 `couples.status == 'disconnected'` AND `disconnectedAt ≤ now − 30일` 인 문서를 찾는다. |
-| BR-D4 | (기존) 30일 이내에는 `reconnectCouple`로 재연결 가능 — `status: 'active'`, `disconnectedAt/By null`. |
-| BR-D5 | 삭제 대상 커플의 Storage `couples/{coupleId}/` 경로 아래 모든 파일을 삭제한다. |
-| BR-D6 | 삭제 시 양쪽 `users/{uid}.coupleId` 를 `null` 로 초기화한다. |
-| BR-D7 | 삭제 대상 커플의 messages 서브컬렉션, 관련 최상위 컬렉션(calendarEvents/photos/featureSettings/moodChecks/nightMessages/compliments/foodLogs/firstMoments/wishlistItems/gratitudeEntries/playlistSongs/dateCandidates/voteSessions/bingoBoards/invitations)을 모두 삭제한 뒤 `couples` 문서를 삭제한다. |
+앱은 2026-12-29부터 푸시 토큰을 만들거나 저장하지 않는다. 쓰이지 않는데 가입 직후에 권한을 묻게 했기 때문이다. 전에 저장된 토큰은 계정을 지울 때 함께 지운다.
 
----
+### 끊은 지 30일 뒤 정리 (`functions/src/cleanup.ts`)
 
-## 구현 위치
-
-| 모듈 | 경로 |
-|------|------|
-| 원격 푸시 Functions | `functions/src/push.ts` |
-| 스케줄 정리 Function | `functions/src/cleanup.ts` |
-| Functions 진입점 | `functions/src/index.ts` |
-| Firebase 설정 | `firebase.json` (functions 섹션 추가) |
-
----
+끊긴 커플의 기록을 30일 뒤에 모두 지우는 예약 함수다. 되돌리기 조건(ADR-040)과 계정 삭제 범위(ADR-041)를 정하기 전의 것이라 그대로 켜면 안 된다. 지금은 끊긴 기록이 스스로 지워지지 않는다(lab-settings.md BR-D3).
 
 ## BR ↔ 테스트 매핑
 
-| BR | 테스트 파일 | 종류 | 상태 |
-|----|------------|------|------|
-| BR-N1 | — | Cloud Function 통합 (emulator) | ⬜ 2차 |
-| BR-N2 | — | Cloud Function 통합 (emulator) | ⬜ 2차 |
-| BR-N3 | — | Cloud Function 통합 (emulator) | ⬜ 2차 |
-| BR-D3 | — | Cloud Function 통합 (emulator) | ⬜ 2차 |
-| BR-D5 | — | 수동 (Storage 삭제 검증) | ⬜ 2차 |
-| BR-D6 | — | 수동 (users.coupleId null 확인) | ⬜ 2차 |
-| BR-D7 | — | 수동 (Firestore 문서 삭제 확인) | ⬜ 2차 |
-
-> Cloud Functions 단위 테스트는 `firebase-functions-test` + Admin SDK 에뮬레이터가 필요.
-> experimental 완화(TEST_STRATEGY 참고) 적용. `active` 승격 시 매핑 완성 필수.
+지금 있는 알림의 테스트는 calendar.md BR-14와 lab-settings.md BR-ST3~5의 표에 있다. BR-N1~N3은 만들지 않아 테스트가 없다.

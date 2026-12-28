@@ -5,8 +5,8 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
+import { PHOTO_REF_PREFIX } from './ref';
 
-export const PHOTO_REF_PREFIX = 'fsphoto:';
 /** Firestore 문서 한도(1MiB) 안에 들어가도록 잡은 base64 글자 수 상한. */
 export const MAX_BASE64_CHARS = 900_000;
 

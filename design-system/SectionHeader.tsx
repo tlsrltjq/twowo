@@ -17,7 +17,7 @@ export function SectionHeader({ title, right }: SectionHeaderProps) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.title} accessibilityRole="header">{title}</Text>
       {right}
     </View>
   );

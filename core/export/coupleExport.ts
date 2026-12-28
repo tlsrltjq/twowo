@@ -4,12 +4,14 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
+import { ExportError } from './error';
 
 const COLLECTIONS = [
   'calendarEvents', 'photos', 'featureSettings', 'dateCandidates', 'moodChecks', 'bingoBoards',
   'voteSessions', 'wishlistItems', 'firstMoments', 'foodLogs', 'compliments', 'nightMessages',
   'gratitudeEntries', 'playlistSongs',
 ] as const;
+
 const MAX_CHARS = 8_000_000;
 const MAX_RECORDS = 1000;
 const PAGE_SIZE = 200;
@@ -32,7 +34,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
     const user = await getDocFromServer(doc(db, 'users', uid));
     const pair = await getDocFromServer(doc(db, 'couples', coupleId));
     if (user.data()?.coupleId !== coupleId || pair.data()?.status !== 'active' || !pair.data()?.memberIds?.includes(uid)) {
-      throw new Error('현재 연결된 커플의 기록만 내보낼 수 있습니다');
+      throw new ExportError('지금 연결된 두 사람의 기록만 내보낼 수 있어요');
     }
     return pair.data()!;
   }
@@ -47,7 +49,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
   const external = new Set<string>();
   function accountFor(data: unknown) {
     chars += JSON.stringify(data).length;
-    if (chars > MAX_CHARS) throw new Error('기록 용량이 커서 한 파일로 내보낼 수 없습니다');
+    if (chars > MAX_CHARS) throw new ExportError('기록 용량이 커서 파일 하나에 담지 못해요');
   }
   if (typeof pair.coverPhoto?.ref === 'string') photoRefs.add(pair.coverPhoto.ref);
   for (const name of [...COLLECTIONS, 'messages']) {
@@ -60,7 +62,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
       if (cursor) filters.push(startAfter(cursor));
       const page = await getDocsFromServer(query(collection(db, path), ...filters));
       for (const snapshot of page.docs) {
-        if (rows.length >= MAX_RECORDS) throw new Error('기록이 많아 한 번에 내보낼 수 없습니다');
+        if (rows.length >= MAX_RECORDS) throw new ExportError('기록이 많아 한 번에 내보내지 못해요');
         const data = { ...snapshot.data(), id: snapshot.id };
         accountFor(data);
         rows.push(data);
@@ -91,7 +93,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
     }
   }
   result.externalPhotos = [...external];
-  if (JSON.stringify(result).length > MAX_CHARS) throw new Error('기록 용량이 커서 한 파일로 내보낼 수 없습니다');
+  if (JSON.stringify(result).length > MAX_CHARS) throw new ExportError('기록 용량이 커서 파일 하나에 담지 못해요');
   await checkMembership(); // 내보내는 중 해제/탈퇴된 연결의 파일 생성을 중단한다.
   return result;
 }

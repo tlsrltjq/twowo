@@ -1,7 +1,7 @@
 import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { deleteApp, FirebaseApp, initializeApp } from 'firebase/app';
 import { Auth, connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, Firestore, getDoc, getFirestore, setDoc } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, doc, Firestore, getDoc, getDocs, getFirestore, setDoc } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -38,22 +38,24 @@ describe('[BR-A1~4] 실제 Auth + Firestore 에뮬레이터 탈퇴', () => {
       await setDoc(doc(db, 'users', uid), { id: uid, coupleId: 'pair', displayName: 'Alice' });
       await setDoc(doc(db, 'users', 'partner'), { id: 'partner', coupleId: 'pair' });
       await setDoc(doc(db, 'couples', 'pair'), { memberIds: [uid, 'partner'], status: 'active', createdAt: new Date() });
-      await setDoc(doc(db, 'couples/pair/messages', 'record'), { senderId: uid, text: 'retained' });
+      await setDoc(doc(db, 'couples/pair/messages', 'mine'), { senderId: uid, text: '내가 한 말' });
+      await setDoc(doc(db, 'couples/pair/messages', 'theirs'), { senderId: 'partner', text: '상대가 한 말' });
     });
   });
   afterEach(async () => { await deleteApp(app); });
   afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
 
-  it('틀린 비밀번호로는 연결이 끊기지 않고 올바른 비밀번호로 탈퇴가 완료된다', async () => {
+  it('틀린 비밀번호로는 아무것도 바뀌지 않고, 맞으면 계정과 내가 남긴 것만 지운다', async () => {
     await expect(deleteAccount('wrong-password')).rejects.toThrow();
     expect((await getDoc(doc(currentDb, 'couples', 'pair'))).data()?.status).toBe('active');
+    expect((await getDocs(collection(currentDb, 'couples/pair/messages'))).size).toBe(2);
     await deleteAccount('local-test-password');
     expect(currentAuth.currentUser).toBeNull();
     await expect(signInWithEmailAndPassword(currentAuth, 'alice@example.test', 'local-test-password')).rejects.toThrow();
     await env.withSecurityRulesDisabled(async ctx => {
       expect((await getDoc(doc(ctx.firestore(), 'users', uid))).data()?.displayName).toBeUndefined();
       expect((await getDoc(doc(ctx.firestore(), 'users', uid))).data()?.deletionRequestedAt).toBeDefined();
-      expect((await getDoc(doc(ctx.firestore(), 'couples/pair/messages', 'record'))).exists()).toBe(true);
+      expect((await getDocs(collection(ctx.firestore(), 'couples/pair/messages'))).docs.map(d => d.id)).toEqual(['theirs']);
     });
   });
 });

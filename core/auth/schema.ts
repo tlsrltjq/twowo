@@ -1,15 +1,17 @@
 import { z } from 'zod';
 
-export const loginSchema = z.object({
-  email:    z.string().email('올바른 이메일을 입력해주세요'),
-  password: z.string().min(6, '비밀번호는 6자 이상이어야 합니다'),
-});
+export const PASSWORD_MIN = 6;
 
-export const signUpSchema = z.object({
-  displayName: z.string().min(1, '이름을 입력해주세요').max(20, '이름은 20자 이하여야 합니다'),
-  email:       z.string().email('올바른 이메일을 입력해주세요'),
-  password:    z.string().min(6, '비밀번호는 6자 이상이어야 합니다'),
-});
+const email = z.string().trim().email('이메일 주소를 다시 확인해 주세요');
+const newPassword = z.string().min(PASSWORD_MIN, `${PASSWORD_MIN}자 이상으로 적어 주세요`);
 
-export type LoginInput  = z.infer<typeof loginSchema>;
+export const signUpSchema = z.object({ email, password: newPassword });
+/** 로그인에서는 길이를 따지지 않는다. 틀렸는지는 서버가 답한다. */
+export const loginSchema = z.object({ email, password: z.string().min(1, '비밀번호를 적어 주세요') });
+export const resetSchema = z.object({ email });
+export const passwordSchema = z.object({ current: z.string().min(1, '지금 비밀번호를 적어 주세요'), next: newPassword });
+
 export type SignUpInput = z.infer<typeof signUpSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
+export type ResetInput = z.infer<typeof resetSchema>;
+export type PasswordInput = z.infer<typeof passwordSchema>;

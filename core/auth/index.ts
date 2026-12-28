@@ -8,35 +8,36 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
-  updateProfile,
+  updatePassword,
   User,
 } from 'firebase/auth';
 
 import { auth } from '../config/firebase';
 import { prepareAccountDeletion } from './accountDeletion';
+import { eraseMine } from './eraseMine';
+import { authCode } from './errors';
 
-export { isAccountDeletionPending } from './accountDeletion';
-
+/** 연결과 프로필은 정리됐는데 끝까지 지우지 못했다. 다시 하면 남은 것부터 지운다. */
 export class AccountDeletionPendingError extends Error {
-  constructor() {
-    super('연결 해제와 프로필 정리는 끝났습니다. 계정 삭제를 다시 시도해주세요');
+  constructor(readonly why: unknown) {
+    super('계정을 끝까지 지우지 못했어요');
     this.name = 'AccountDeletionPendingError';
   }
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
-  const cred = await signInWithEmailAndPassword(auth, email, password);
-  return cred.user;
+  return (await signInWithEmailAndPassword(auth, email, password)).user;
 }
 
-export async function signUpWithEmail(email: string, password: string, displayName: string): Promise<User> {
-  const cred = await createUserWithEmailAndPassword(auth, email, password);
-  await updateProfile(cred.user, { displayName });
-  return cred.user;
+/** 이름은 다음 걸음에서 받는다. */
+export async function signUpWithEmail(email: string, password: string): Promise<User> {
+  return (await createUserWithEmailAndPassword(auth, email, password)).user;
 }
 
+/** 가입하지 않은 이메일이어도 보낸 것처럼 끝낸다. 누가 가입했는지 알아내지 못하게 한다. */
 export async function sendPasswordReset(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email);
+  auth.languageCode = 'ko'; // 메일의 말
+  await sendPasswordResetEmail(auth, email).catch(error => { if (authCode(error) !== 'auth/user-not-found') throw error; });
 }
 
 export async function signOut(): Promise<void> {
@@ -47,18 +48,31 @@ export function subscribeAuthState(cb: (user: User | null) => void): () => void 
   return onAuthStateChanged(auth, cb);
 }
 
-// 비밀번호 검증 전에는 어떤 데이터도 변경하지 않는다.
-export async function deleteAccount(password: string): Promise<void> {
+/** 비밀번호를 다시 받아 본인인지 확인한다. */
+async function confirmMe(password: string): Promise<User> {
   const user = auth.currentUser;
-  if (!user || !user.email) throw new Error('로그인이 필요합니다');
-  const credential = EmailAuthProvider.credential(user.email, password);
-  await reauthenticateWithCredential(user, credential);
-  await getIdToken(user, true); // Rules에서도 최근 재인증을 확인하도록 갱신
+  if (!user?.email) throw new Error('로그인이 필요합니다');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  return user;
+}
+
+export async function changePassword(current: string, next: string): Promise<void> {
+  await updatePassword(await confirmMe(current), next);
+}
+
+/**
+ * 계정과 내가 남긴 것을 지운다(BR-A1~A3). 비밀번호를 확인하기 전에는 아무것도 바꾸지 않는다.
+ * 순서: 연결 끊기와 프로필 비우기(한 번에) → 내가 적고 올린 것 → 로그인 계정.
+ * 첫 단계가 끝난 뒤의 실패는 모두 AccountDeletionPendingError 로 알린다. 다시 부르면 남은 것부터 이어서 지운다.
+ */
+export async function deleteAccount(password: string): Promise<void> {
+  const user = await confirmMe(password);
+  await getIdToken(user, true); // 규칙에서도 방금 확인한 사람인지 본다
   await prepareAccountDeletion(user.uid);
   try {
-    await deleteUser(user);
-  } catch {
-    // 프로필 표식이 남아 기존 토큰의 데이터 접근은 계속 차단된다.
-    throw new AccountDeletionPendingError();
+    await eraseMine(user.uid);
+    await deleteUser(await confirmMe(password)); // 지우는 데 오래 걸렸으면 확인한 때가 지나 있다
+  } catch (error) {
+    throw new AccountDeletionPendingError(error);
   }
 }

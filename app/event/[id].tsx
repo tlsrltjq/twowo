@@ -17,7 +17,8 @@ import { EventPhoto, inOrder, subscribeEventPhotos } from '../../core/memory';
 import { choosePhotos } from '../../core/photos/pick';
 import { deletePhoto, MAX_PHOTOS } from '../../core/storage';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { formatClock, formatDayLong, relativeDay } from '../../core/utils/date';
+import { useDeviceStore } from '../../core/stores/device.store';
+import { formatClock, formatDayLong, formatHour, relativeDay } from '../../core/utils/date';
 import { iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
 import { EmptyState } from '../../design-system/EmptyState';
@@ -38,8 +39,8 @@ const openMap = (name: string) => {
   void Linking.openURL(Platform.OS === 'ios' ? `https://maps.apple.com/?q=${q}` : `geo:0,0?q=${q}`);
 };
 
-const reminderText = ({ reminders, time }: CalendarEvent) =>
-  [reminders.includes('dayBefore') && '전날 저녁 9시', time && reminders.includes('hourBefore') && '1시간 전'].filter(Boolean).join(', ');
+const reminderText = ({ reminders, time }: CalendarEvent, dayBeforeAt: string) =>
+  [reminders.includes('dayBefore') && `전날 ${formatHour(dayBeforeAt)}`, time && reminders.includes('hourBefore') && '1시간 전'].filter(Boolean).join(', ');
 
 export default function EventDetailScreen() {
   const colors = useColors();
@@ -48,6 +49,7 @@ export default function EventDetailScreen() {
   const { width } = useWindowDimensions();
   const coupleId = useAuthStore(s => s.coupleId);
   const today = useTodayKST();
+  const eventReminder = useDeviceStore(s => s.eventReminder);
   const { me, partner } = useMembers();
   const live = useLive<CalendarEvent | null>(`event:${id}`, (next, fail) => subscribeEvent(id, next, fail));
   const event = live.data ?? null;
@@ -70,7 +72,7 @@ export default function EventDetailScreen() {
 
   const day = eventDay(event);
   const past = day < today;
-  const reminder = past ? '' : reminderText(event);
+  const reminder = past || !eventReminder.on ? '' : reminderText(event, eventReminder.at);
   const maker = event.createdBy === me.uid ? me.name : event.createdBy === partner.uid ? partner.name : null;
   const any = hasPhotos || uploads.pending.length > 0;
   const add = async () => uploads.add(await choosePhotos(MAX_PHOTOS - event.photoIds.length - uploads.pending.length));

@@ -9,7 +9,6 @@ jest.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: jest.fn(),
   signInWithEmailAndPassword: jest.fn(),
   sendPasswordResetEmail: jest.fn(),
-  updateProfile: jest.fn(),
 }));
 // core/auth/index.ts 가 firebase/firestore 도 불러오므로 공용 mock 으로 대체 (실제 ESM 모듈 로드 방지)
 jest.mock('firebase/firestore', () => require('../../__mocks__/firebase'));

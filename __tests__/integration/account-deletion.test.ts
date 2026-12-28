@@ -5,7 +5,8 @@ import { join } from 'path';
 
 let currentDb: ReturnType<ReturnType<RulesTestEnvironment['authenticatedContext']>['firestore']>;
 jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; } }));
-import { isAccountDeletionPending, prepareAccountDeletion } from '../../core/auth/accountDeletion';
+import { prepareAccountDeletion } from '../../core/auth/accountDeletion';
+import { ensureUserDoc } from '../../core/couple';
 
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
 let env: RulesTestEnvironment;
@@ -33,9 +34,9 @@ beforeEach(async () => {
 });
 afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
 
-it('[BR-A2] 프로필·토큰·초대를 정리하고 공유 기록과 상대방 계정은 보존한다', async () => {
+it('[BR-A2] 첫 단계는 연결·프로필·토큰·초대만 정리하고 기록과 상대방 계정은 건드리지 않는다', async () => {
   await assertSucceeds(prepareAccountDeletion('alice'));
-  expect(await isAccountDeletionPending('alice')).toBe(true);
+  expect(await ensureUserDoc('alice', '')).toMatchObject({ deleting: true });
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
     const profile = (await getDoc(doc(db, 'users', 'alice'))).data()!;

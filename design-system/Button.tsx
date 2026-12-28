@@ -41,7 +41,7 @@ export function Button({
   const variantStyle = {
     primary:   { bg: colors.accent.primary,  text: colors.text.inverse,   border: 'transparent' },
     secondary: { bg: colors.bg.surface,      text: colors.text.primary,   border: colors.border.strong },
-    ghost:     { bg: 'transparent',          text: colors.accent.primary,  border: 'transparent' },
+    ghost:     { bg: 'transparent',          text: colors.text.secondary,  border: 'transparent' },
     danger:    { bg: colors.status.danger,   text: colors.text.inverse,   border: 'transparent' },
   };
 

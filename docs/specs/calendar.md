@@ -76,7 +76,7 @@
 - **BR-11**: 하루의 기준은 기기 시간대와 무관하게 KST다(ADR-009). `date`는 고른 날의 UTC 00:00으로 저장하고, 비교는 KST `YYYY-MM-DD`로 한다. 날짜 선택기가 돌려준 값만 기기 시간대로 읽는다. 주는 일요일에 시작한다.
 - **BR-12**: 저장은 화면이 닫힐 때까지 한 번만 받는다. 새 일정의 ID는 화면이 열릴 때 정해, 실패한 뒤 다시 눌러도 일정이 둘이 되지 않는다. 고칠 때는 바꾼 칸만 쓴다.
 - **BR-13**: 시각은 `time`에 KST 'HH:mm'으로 따로 둔다. 없으면 하루 종일이다. 같은 날에는 하루 종일이 먼저, 그다음 이른 시각부터.
-- **BR-14**: 알림은 전날 저녁 9시와 1시간 전(시각이 있을 때만) 두 가지고 처음에는 꺼져 있다. 고른 것은 일정에 저장해 두 사람이 함께 쓰고, 예약은 기기마다 한다. 앱을 열거나 일정이 바뀔 때 앞으로의 일정 가운데 가까운 40개를 다시 맞춘다. 상대 휴대폰에는 상대가 앱을 한 번 연 뒤에 예약된다. 알림을 누르면 앱이 꺼져 있었어도 그 일정이 열린다. 연결을 끊거나 로그아웃하면 예약을 지운다.
+- **BR-14**: 알림은 전날과 1시간 전(시각이 있을 때만) 두 가지고 처음에는 꺼져 있다. 고른 것은 일정에 저장해 두 사람이 함께 쓰고, 예약은 기기마다 한다. 전날 알림이 울릴 시각과 이 휴대폰에서 알릴지는 휴대폰마다 고른다([lab-settings.md](./lab-settings.md) BR-ST3). 전날 시각은 처음에 저녁 9시다. 앱을 열거나 일정이 바뀔 때 앞으로의 일정 가운데 가까운 40개를 다시 맞춘다. 상대 휴대폰에는 상대가 앱을 한 번 연 뒤에 예약된다. 알림을 누르면 앱이 꺼져 있었어도 그 일정이 열린다. 연결을 끊거나 로그아웃하면 예약을 지운다.
 - **BR-15**: 대표 사진은 `coverPhotoId`다. 정하지 않았거나 지워졌으면 마지막에 올린 사진을 쓴다. 달력 칸과 상세가 같은 사진을 쓴다.
 - **BR-16**: 달력 칸은 사진 → 점 → 숫자만 순서로 그린다. 화면 읽기는 "12월 28일 월요일, 오늘, 일정 1개, 사진 있음"으로 읽는다.
 - **BR-17**: 유형을 고르면 달력과 목록이 그 유형만 보여 준다. 연속은 이틀부터, 이번 달에서만 나온다. 오늘 아직 안 했으면 어제까지 센다. 앞으로 잡아 둔 일정은 세지 않는다.
@@ -139,7 +139,7 @@ syncEventReminders(plans): Promise<void>
 | BR-11 | 단위·화면 | core/utils/date.test.ts, subscribeEvents.test.ts, \_\_tests\_\_/app/calendar.test.tsx, event-form.test.tsx | 새벽·말일·토요일, 고른 날 그대로 저장 |
 | BR-12 | 화면 | event-form.test.tsx | 두 번 눌러도, 실패한 뒤에도 하나, 바꾼 칸만 |
 | BR-13 | 단위·화면·통합 | core/calendar/\_\_tests\_\_/when.test.ts, event-form.test.tsx, event-detail.test.tsx, calendar-vote-rules.test.ts | 하루 종일, 순서, 형식이 다르면 거부 |
-| BR-14 | 단위·화면·통합 | when.test.ts, core/notifications/\_\_tests\_\_/events.test.ts, event-form.test.tsx, \_\_tests\_\_/app/event-reminders.test.tsx, calendar-vote-rules.test.ts | 울릴 때, 바뀐 것만 다시, 권한, 꺼진 앱에서 열기 |
+| BR-14 | 단위·화면·통합 | when.test.ts, core/notifications/\_\_tests\_\_/events.test.ts, event-form.test.tsx, \_\_tests\_\_/app/reminders.test.tsx, calendar-vote-rules.test.ts | 울릴 때, 바뀐 것만 다시, 권한, 꺼진 앱에서 열기 |
 | BR-15 | 단위·화면·통합 | when.test.ts, event-detail.test.tsx, calendar-vote-rules.test.ts | 정한 사진, 지워졌을 때, 보기에서 바꾸기 |
 | BR-16 | 화면 | calendar.test.tsx | 점과 사진, 고르기와 달 목록 |
 | BR-17 | 단위·화면 | when.test.ts, calendar.test.tsx | 횟수와 연속, 유형을 고른 채 잡기 |

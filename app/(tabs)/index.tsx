@@ -1,6 +1,7 @@
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useCamera } from '../../components/camera/useCamera';
@@ -8,12 +9,12 @@ import { PhotoViewer } from '../../components/PhotoViewer';
 import { Cover } from '../../components/today/Cover';
 import { TodoRow } from '../../components/today/TodoRow';
 import { useLastYear } from '../../components/today/useLastYear';
+import { useTodoReminder } from '../../components/today/useTodoReminder';
 import { useTodos } from '../../components/today/useTodos';
 import { CalendarEvent, pickNext, subscribeUpcoming } from '../../core/calendar';
 import { useFeatures } from '../../core/features/useFeatures';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
-import { scheduleMoodReminderIfNeeded } from '../../core/notifications';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { daysBetween, formatClock, relativeDay, toKSTYMD, weekdayOf } from '../../core/utils/date';
 import { eunNeun } from '../../core/utils/josa';
@@ -38,6 +39,9 @@ export default function TodayScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const coupleId = useAuthStore(s => s.coupleId);
   const focused = useIsFocused();
+  // 새 일정은 카드로 덮여서 위쪽에 커버 사진이 그대로 비친다. 그동안에도 상태 표시줄 글자를 밝게 둔다.
+  const selected = useNavigationState(tabs => tabs.routes[tabs.index]?.name === 'index');
+  const behindCard = usePathname() === '/event/new' && selected;
   const offline = useOffline();
   const today = useTodayKST();
   const hour = useHourKST();
@@ -51,10 +55,9 @@ export default function TodayScreen() {
   const [moodOpen, setMoodOpen] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
 
+  useTodoReminder(todos.leftAt);
+
   const myMood = todos.myMood.data;
-  useEffect(() => {
-    if (myMood !== undefined) scheduleMoodReminderIfNeeded(myMood !== null).catch(() => {});
-  }, [myMood, today]);
 
   const mealUpload = (id: Todo['id']) => uploads.find(u => u.meal === id);
   const start = async (id: Todo['id']) => {
@@ -79,7 +82,7 @@ export default function TodayScreen() {
   const nextSub = next && [next.time && formatClock(next.time), next.placeName].filter(Boolean).join(' · ');
   return (
     <View testID="screen-today" style={styles.screen}>
-      {focused && couple?.coverPhoto && <StatusBar style="light" />}
+      {(focused || behindCard) && couple?.coverPhoto && <StatusBar style="light" />}
       <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="never">
         <Cover today={today} />
         <OfflineStrip />

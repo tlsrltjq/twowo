@@ -31,9 +31,10 @@
 | 쌓는 기록 | 플레이리스트 | [our-playlist.md](./our-playlist.md) |
 | 쌓는 기록 | 칭찬 저금통 | [compliment-jar.md](./compliment-jar.md) |
 | 쌓는 기록 | 선물 위시리스트 | [gift-wishlist.md](./gift-wishlist.md) |
-| 시작과 설정 | 가입·로그인·연결·끊기·계정 삭제 | [auth-couple.md](./auth-couple.md) |
+| 시작과 설정 | 가입·로그인·커플 연결 | [auth-couple.md](./auth-couple.md) |
 | 시작과 설정 | 프로필·사귄 날·커버 | [profile-cover.md](./profile-cover.md) |
-| 시작과 설정 | 설정 | [lab-settings.md](./lab-settings.md) |
+| 시작과 설정 | 설정·연결 끊기·계정 삭제 | [lab-settings.md](./lab-settings.md) |
+| 시작과 설정 | 알림 | [notifications.md](./notifications.md) |
 
 ## 크기
 
@@ -79,13 +80,25 @@
 
 - **BR-TB1**: 탭은 오늘·채팅·캘린더·우리 네 개이고 순서와 이름이 바뀌지 않는다. 기능을 꺼도 탭은 그대로다.
 - **BR-TB2**: 읽지 않은 말이 있으면 채팅 아이콘에 점을 붙이고, 화면을 소리로 읽을 때도 알 수 있게 한다. 숫자는 쓰지 않는다.
-- **BR-TB3**: 로그인하지 않았으면 로그인으로, 연결되지 않았으면 연결 화면으로, 지우던 계정이면 마무리 화면으로 보낸다.
+- **BR-TB3**: 들어갈 수 있는 화면은 상태가 정한다(ADR-042). 화면이 스스로 옮겨 가지 않는다. 상태가 바뀌면 들어갈 수 없게 된 화면은 사라지고 그 상태의 첫 화면이 열린다.
+
+  | 상태 | 첫 화면 |
+  | --- | --- |
+  | 로그인 전 | 첫 화면(시작하기) |
+  | 이름을 적지 않음 | 시작 흐름 2걸음 |
+  | 이어지지 않음 | 3걸음 |
+  | 방금 이어짐 | 4걸음, 5걸음 |
+  | 연결이 끊김 | 끊긴 화면 |
+  | 지우다 만 계정 | 계정 마저 지우기 |
+  | 이어짐 | 오늘 탭 |
+
+  약관과 계정 삭제는 여러 상태에서 열리므로 보는 사이에 상태가 바뀌어도 남는다. 뒤에 있던 화면이 모두 사라졌으면 뒤로 가기는 지금 상태의 첫 화면으로 간다(`components/goBack.ts`).
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
 | BR-TB1 | 화면 | \_\_tests\_\_/app/tabs-and-settings.test.tsx | 네 탭이 정해진 순서로 있다 |
 | BR-TB2 | 화면 | tabs-and-settings.test.tsx | 읽지 않은 말이 있으면 점이 붙고 소리로도 안다 |
-| BR-TB3 | 화면 | tabs-and-settings.test.tsx | 상태마다 정해진 화면으로 보낸다 |
+| BR-TB3 | 단위·화면 | core/auth/session.test.ts, \_\_tests\_\_/app/routes.test.tsx, leaving.test.tsx | 상태마다 있을 곳, 들어갈 수 있는 화면, '[regression] [BR-TB3] 약관이나 계정 삭제를 보는 사이에…' |
 
 ## 햅틱
 

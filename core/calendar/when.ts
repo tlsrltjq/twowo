@@ -36,11 +36,10 @@ export function coverOf(event: Pick<CalendarEvent, 'photoIds' | 'coverPhotoId'>)
   return coverPhotoId && photoIds.includes(coverPhotoId) ? coverPhotoId : photoIds.at(-1) ?? null;
 }
 
-const REMIND_AT = '21:00';
 const HOUR_MS = 3_600_000;
 
-/** 알림이 울릴 순간. 1시간 전은 시각이 있는 일정에만 있다. */
-export function reminderMoment(event: Timed, kind: Reminder): Date | null {
-  if (kind === 'dayBefore') return kstMoment(addDaysYMD(eventDay(event), -1), REMIND_AT);
+/** 알림이 울릴 순간. 전날 알림의 시각은 휴대폰마다 고른다. 1시간 전은 시각이 있는 일정에만 있다. */
+export function reminderMoment(event: Timed, kind: Reminder, dayBeforeAt: string): Date | null {
+  if (kind === 'dayBefore') return kstMoment(addDaysYMD(eventDay(event), -1), dayBeforeAt);
   return event.time ? new Date(kstMoment(eventDay(event), event.time).getTime() - HOUR_MS) : null;
 }

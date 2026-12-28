@@ -75,6 +75,9 @@ export function formatClock(time: string): string {
   return `${part} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
 }
 
+/** '21:00' → '저녁 9시' · '21:30' → '저녁 9:30' */
+export const formatHour = (time: string): string => formatClock(time).replace(/:00$/, '시');
+
 /** 어떤 순간이 KST 로 몇 시 몇 분인지 'HH:mm' */
 export function toKSTTime(d: Date): string {
   return new Date(d.getTime() + KST_OFFSET_MS).toISOString().slice(11, 16);

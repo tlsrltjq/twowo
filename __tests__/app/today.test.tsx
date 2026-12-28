@@ -1,11 +1,12 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
 
 import TodayScreen from '../../app/(tabs)/index';
-import { comeBack, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, tap } from '../../test-utils/app';
+import { useDeviceStore } from '../../core/stores/device.store';
+import { comeBack, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, settle, stored, tap } from '../../test-utils/app';
 
-jest.mock('../../core/notifications', () => ({ scheduleMoodReminderIfNeeded: jest.fn(async () => {}) }));
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
 
@@ -219,5 +220,40 @@ describe('[BR-TD8] 시간이 흐름', () => {
     expect(todoIds()).toEqual(['morning', 'mood', 'breakfast']);
     await act(async () => { jest.advanceTimersByTime(11 * 60 * 1000); });
     expect(todoIds()).toEqual(['lunch', 'mood', 'snack']);
+  });
+});
+
+describe('[BR-ST4] 오늘 할 것 알림', () => {
+  const booked = async () => { await settle(); return (await Notifications.getAllScheduledNotificationsAsync()).map(n => n.identifier).sort(); };
+  const turnOn = (at = '22:00') => useDeviceStore.setState({ todoReminder: { on: true, at } });
+  beforeEach(() => Notifications.cancelAllScheduledNotificationsAsync());
+
+  it('꺼 두면 걸지 않고, 켜면 남은 것이 있는 오늘부터 두 주치를 건다', async () => {
+    await renderApp(<TodayScreen />);
+    expect(await booked()).toEqual([]);
+    await act(async () => { turnOn(); });
+    expect(await booked()).toHaveLength(14);
+    expect((await booked())[0]).toBe('todo:2026-12-28');
+    await act(async () => { useDeviceStore.setState({ todoReminder: { on: false, at: '22:00' } }); });
+    expect(await booked()).toEqual([]);
+  });
+
+  it('오늘 할 것을 다 하면 오늘 알림만 거둔다', async () => {
+    turnOn();
+    for (const id of ['daily-food', 'date-decision', 'compliment-jar', 'night-message']) seed(`featureSettings/${id}`, { coupleId: 'c1', featureId: id, enabled: false });
+    mood('u1', '2026-12-28');
+    await renderApp(<TodayScreen />);
+    expect(await booked()).toHaveLength(14);
+    await act(async () => { seed('gratitudeEntries/c1_u1_2026-12-28', { coupleId: 'c1', userId: 'u1', date: '2026-12-28', message: '고마워', createdAt: new Date() }); });
+    expect((await booked())[0]).toBe('todo:2026-12-29');
+  });
+
+  it('일부를 읽지 못했으면 걸어 둔 것을 그대로 둔다', async () => {
+    await Notifications.scheduleNotificationAsync({ identifier: 'todo:2026-12-28', content: {}, trigger: null });
+    turnOn();
+    failReads('gratitudeEntries');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByTestId('todo-failed')).toBeTruthy();
+    expect(await booked()).toEqual(['todo:2026-12-28']);
   });
 });

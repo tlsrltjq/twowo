@@ -3,19 +3,18 @@ import '../core/config/firebase';
 import NetInfo from '@react-native-community/netinfo';
 import * as Sentry from '@sentry/react-native';
 import { useFonts } from 'expo-font';
-import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
+import { Stack, useNavigationContainerRef } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { EventReminders } from '../components/EventReminders';
+import { Reminders } from '../components/Reminders';
+import { usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
-import { subscribeCouple } from '../core/couple';
 import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
-import { useAuthStore } from '../core/stores/auth.store';
-import { useThemeStore } from '../core/stores/theme.store';
+import { useDeviceStore, useIsDark } from '../core/stores/device.store';
 import { ThemeProvider } from '../design-system/ThemeContext';
 
 const routingInstrumentation = Sentry.reactNavigationIntegration();
@@ -42,33 +41,19 @@ NetInfo.configure({
 
 function RootLayout() {
   const ref = useNavigationContainerRef();
-  const router = useRouter();
-  const [loaded] = useFonts({
+  const [fonts] = useFonts({
     'Pretendard-Regular':  require('../assets/fonts/Pretendard-Regular.otf'),
     'Pretendard-Medium':   require('../assets/fonts/Pretendard-Medium.otf'),
     'Pretendard-SemiBold': require('../assets/fonts/Pretendard-SemiBold.otf'),
     'Pretendard-Bold':     require('../assets/fonts/Pretendard-Bold.otf'),
   });
 
-  const { coupleId, setCoupleId } = useAuthStore();
-  const isDark = useThemeStore(s => s.isDark);
+  const place = usePlace();
+  const isDark = useIsDark();
+  const loaded = useDeviceStore(s => s.ready) && fonts;
 
   useEffect(watchPhotoCacheSession, []);
-
-  useEffect(() => {
-    if (!coupleId) return;
-    return subscribeCouple(coupleId, (couple) => {
-      if (useAuthStore.getState().coupleId !== coupleId) return;
-      if (couple.status === 'disconnected') {
-        setCoupleId(null);
-        if (!useAuthStore.getState().deletingAccount && !useAuthStore.getState().accountDeletionPending) {
-          router.replace('/(auth)/couple-connect');
-        }
-      }
-    });
-  }, [coupleId, setCoupleId, router]);
-
-  useEffect(() => watchAuthSession(() => router.replace('/danger-zone')), [router]);
+  useEffect(() => watchAuthSession(), []);
 
   useEffect(() => {
     if (ref) routingInstrumentation.registerNavigationContainer(ref);
@@ -85,17 +70,37 @@ function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <MembersProvider>
+        {/* BR-TB3: 상태가 바뀌면 들어갈 수 없게 된 화면은 사라지고, 남은 것이 없으면 들어갈 수 있는 첫 화면이 열린다. 그래서 차례가 중요하다. */}
         <Stack screenOptions={{ headerShown: false }} ref={ref}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(features)" />
-          <Stack.Screen name="event/new" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="event/[id]" />
-          <Stack.Screen name="event/edit/[id]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="legal/[slug]" />
-          <Stack.Screen name="danger-zone" />
+          <Stack.Protected guard={place === null}>
+            <Stack.Screen name="index" />
+          </Stack.Protected>
+          <Stack.Protected guard={place === 'app'}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(features)" />
+            <Stack.Screen name="event/new" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="event/[id]" />
+            <Stack.Screen name="event/edit/[id]" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="album/[period]" />
+            <Stack.Screen name="settings/index" />
+            <Stack.Screen name="settings/profile" />
+            <Stack.Screen name="settings/since" />
+            <Stack.Screen name="settings/cover" />
+            <Stack.Screen name="settings/features" />
+            <Stack.Screen name="settings/password" />
+            <Stack.Screen name="settings/about" />
+            <Stack.Screen name="settings/disconnect" />
+          </Stack.Protected>
+          <Stack.Protected guard={place !== null && place !== 'app' && place !== 'deleting'}>
+            <Stack.Screen name="(auth)" />
+          </Stack.Protected>
+          <Stack.Protected guard={place !== null && place !== 'welcome'}>
+            <Stack.Screen name="settings/delete-account" />
+          </Stack.Protected>
+          {/* 가입하다가 열면 그 위에 덮는다. 밀어서 옮기면 적던 칸이 사라져 iOS 가 비밀번호를 저장할지 묻는다. */}
+          <Stack.Screen name="legal/[slug]" options={{ presentation: place === 'welcome' ? 'modal' : 'card' }} />
         </Stack>
-        <EventReminders />
+        <Reminders />
         </MembersProvider>
       </GestureHandlerRootView>
     </ThemeProvider>

@@ -7,7 +7,6 @@ import TabsLayout from '../../app/(tabs)/_layout';
 import FeaturesScreen from '../../app/settings/features';
 import SinceScreen from '../../app/settings/since';
 import { setSince } from '../../core/couple/since';
-import { useAuthStore } from '../../core/stores/auth.store';
 import { failNextWrite, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); });
@@ -30,15 +29,6 @@ describe('탭', () => {
     setPath('/chat');
     await screen.rerender(<TabsLayout />);
     expect(screen.queryByTestId('tab-chat-dot')).toBeNull();
-  });
-
-  it.each([
-    [{ user: null }, '/(auth)/login'], [{ accountDeletionPending: true }, '/danger-zone'], [{ coupleId: null }, '/(auth)/couple-connect'],
-  ])('[BR-TB3] %o 이면 %s 로 보낸다', async (state, href) => {
-    useAuthStore.setState(state);
-    await renderApp(<TabsLayout />);
-    expect(screen.getByText(`이동 ${href}`)).toBeTruthy();
-    expect(screen.queryByTestId('tab-today')).toBeNull();
   });
 });
 

@@ -1,4 +1,3 @@
-import { Redirect } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,24 +7,17 @@ import { useColors } from '../design-system/ThemeContext';
 import { Colors } from '../design-system/themes';
 import { space, typography } from '../design-system/tokens';
 
+/** 로그인과 연결을 확인하는 동안의 화면. 확인이 끝나면 들어갈 수 있는 화면이 대신 열린다(app/_layout.tsx). */
 export default function Index() {
-  const { user, coupleId, loading, accountDeletionPending, waitingForNetwork } = useAuthStore();
+  const waitingForNetwork = useAuthStore(s => s.waitingForNetwork);
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <Spinner />
-        {waitingForNetwork && <Text style={styles.waiting}>인터넷에 연결되면 바로 열게요</Text>}
-      </View>
-    );
-  }
-
-  if (!user) return <Redirect href="/(auth)/login" />;
-  if (accountDeletionPending) return <Redirect href="/danger-zone" />;
-  if (!coupleId) return <Redirect href="/(auth)/couple-connect" />;
-  return <Redirect href="/(tabs)" />;
+  return (
+    <View style={styles.center} testID="screen-waiting">
+      <Spinner />
+      {waitingForNetwork && <Text style={styles.waiting}>인터넷에 연결되면 바로 열게요</Text>}
+    </View>
+  );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({

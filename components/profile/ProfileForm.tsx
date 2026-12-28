@@ -46,7 +46,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {heading !== undefined && <Text style={styles.heading}>{heading}</Text>}
+        {heading !== undefined && <Text style={styles.heading} accessibilityRole="header" lineBreakStrategyIOS="hangul-word">{heading}</Text>}
         <Pressable testID="btn-profile-photo" onPress={changePhoto} disabled={saving} accessibilityRole="button" accessibilityLabel="프로필 사진 바꾸기" style={styles.photo}>
           <Avatar person={{ name: name || '?', photo }} size="xl" />
           <View style={styles.badge}><Camera size={size.icon.sm} color={colors.text.inverse} strokeWidth={1.8} /></View>
@@ -70,7 +70,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
       </ScrollView>
       <View style={styles.footer}>
         {failed && <SaveFailed />}
-        <Button testID="btn-profile-save" label={submitLabel} onPress={save} loading={saving} disabled={!ready} />
+        <Button testID="btn-profile-save" label={submitLabel} size="lg" onPress={save} loading={saving} disabled={!ready} />
       </View>
     </KeyboardAvoidingView>
   );

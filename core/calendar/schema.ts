@@ -9,7 +9,7 @@ export type Mood = z.infer<typeof moodSchema>;
 /** 'HH:mm'(KST). 없으면 하루 종일이다. */
 export const eventTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
-/** 전날 저녁 9시, 1시간 전(시간이 있는 일정만) */
+/** 전날(시각은 휴대폰마다 고른다), 1시간 전(시간이 있는 일정만) */
 export const reminderSchema = z.enum(['dayBefore', 'hourBefore']);
 export type Reminder = z.infer<typeof reminderSchema>;
 

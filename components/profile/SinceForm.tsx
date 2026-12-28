@@ -15,7 +15,7 @@ import { DatePicker } from '../DatePicker';
 import { useSubmit } from '../useSubmit';
 
 /** 사귄 날 고르기. 가입 네 번째 단계와 설정이 함께 쓴다. 고르면 며칠째인지 바로 보여 준다. */
-export function SinceForm({ heading, onSaved }: { heading?: string; onSaved: () => void }) {
+export function SinceForm({ heading, submitLabel = '저장', onPick, onSaved }: { heading?: string; submitLabel?: string; onPick?: () => void; onSaved: () => void }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { couple } = useMembers();
@@ -23,20 +23,21 @@ export function SinceForm({ heading, onSaved }: { heading?: string; onSaved: () 
   const saved = couple?.anniversaryDate ? toKSTYMD(couple.anniversaryDate) : null;
   const [picked, setPicked] = useState<string | null>(null);
   const { busy: saving, failed, submit } = useSubmit('since');
-  const day = picked ?? saved;
+  // iOS 달력은 늘 하루가 골라져 있고 그날을 다시 눌러도 알려 주지 않는다. 그래서 표시된 날을 고른 날로 본다.
+  const day = picked ?? saved ?? today;
 
-  const save = () => { if (couple && day) void submit(() => setSince(couple.id, day), onSaved); };
+  const save = () => { if (couple) void submit(() => setSince(couple.id, day), onSaved); };
 
   return (
     <View style={styles.fill}>
       <ScrollView contentContainerStyle={styles.body}>
-        {heading !== undefined && <Text style={styles.heading}>{heading}</Text>}
-        <DatePicker testID="picker-since" value={day ?? today} max={today} onChange={ymd => { haptic.select(); setPicked(ymd); }} />
-        <Text style={styles.days} testID="since-days">{day ? `${daysBetween(day, today) + 1}일째` : '날짜를 골라 주세요'}</Text>
+        {heading !== undefined && <Text style={styles.heading} accessibilityRole="header" lineBreakStrategyIOS="hangul-word">{heading}</Text>}
+        <DatePicker testID="picker-since" value={day} max={today} onChange={ymd => { haptic.select(); setPicked(ymd); onPick?.(); }} />
+        <Text style={styles.days} testID="since-days">{daysBetween(day, today) + 1}일째</Text>
       </ScrollView>
       <View style={styles.footer}>
         {failed && <SaveFailed />}
-        <Button testID="btn-since-save" label="저장" onPress={save} loading={saving} disabled={!day || (picked === null && saved !== null)} />
+        <Button testID="btn-since-save" label={submitLabel} size="lg" onPress={save} loading={saving} disabled={picked === null && saved !== null} />
       </View>
     </View>
   );

@@ -28,6 +28,25 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // ---------- 계정을 지우는 동안 (BR-A2) ----------
+    // 탈퇴 표식이 찍힌 사람은 isSignedIn 이 아니어서 아무 기록도 읽고 쓰지 못한다.
+    // 자기가 적거나 올린 것을 찾아 지우는 것만 따로 연다. 평소에는 이 규칙이 걸리지 않는다.
+    function isLeaving() {
+      let me = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return me.get('deletionRequestedAt', null) != null && me.get('accessDisabled', false) == false;
+    }
+
+    function isLeavingAuthor(author) {
+      return isLeaving() && author == request.auth.uid;
+    }
+
+    // 'fsphoto:{coupleId}/{photoId}' 의 원본을 올린 사람인지. 올린 사람이 따로 적히지 않은 곳에 쓴다.
+    function isLeavingUploader(url) {
+      let at = url.split('[:/]');
+      return isLeaving()
+        && get(/databases/$(database)/documents/couples/$(at[1])/photoData/$(at[2])).data.createdBy == request.auth.uid;
+    }
+
     function myUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -81,6 +100,25 @@ service cloud.firestore {
           && request.resource.data.status == 'disconnected'
           && resource.data.status == 'active'
           && request.resource.data.disconnectedBy == request.auth.uid;
+    }
+
+    // 끊은 사람이 되돌린다(ADR-040). 두 사람 모두 아직 이 연결을 가리킬 때만이다.
+    // 어느 한쪽이라도 새 연결을 시작했거나 계정을 지웠으면 가리키는 곳이 바뀌어 있다.
+    function isRestoreUpdate(coupleId) {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'disconnectedAt', 'disconnectedBy'])
+          && resource.data.status == 'disconnected'
+          && resource.data.disconnectedBy == request.auth.uid
+          && request.resource.data.status == 'active'
+          && !request.resource.data.keys().hasAny(['disconnectedAt', 'disconnectedBy'])
+          && resource.data.memberIds.size() == 2
+          && stillPointsTo(resource.data.memberIds[0], coupleId)
+          && stillPointsTo(resource.data.memberIds[1], coupleId);
+    }
+
+    function stillPointsTo(userId, coupleId) {
+      let user = get(/databases/$(database)/documents/users/$(userId)).data;
+      return user.get('coupleId', null) == coupleId && user.get('accessDisabled', false) == false;
     }
 
     // 커버 사진: 이 커플의 사진만 걸 수 있고, 건 사람은 본인이다. null 이면 뺀다.
@@ -210,12 +248,14 @@ service cloud.firestore {
                       || !exists(/databases/$(database)/documents/couples/$(resource.data.coupleId))
                       || getAfter(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.status == 'disconnected');
       // coupleId 신규 설정 — couples 문서에 uid 포함 증명(join 트랜잭션만 통과)
+      // 이어진 커플만 가리킬 수 있다. 새 연결을 시작한 뒤 끊긴 연결로 돌아가 되돌리지 못하게 한다.
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled', 'deletionRequestedAt'])
                     && hasValidProfile(request.resource.data)
                     && request.resource.data.coupleId is string
-                    && request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds;
+                    && request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds
+                    && getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.status == 'active';
       // 최근 재인증 + 연결 해제 + 토큰/초대 정리가 같은 요청에서 완료돼야 한다.
       allow update: if isMe(userId) && isAccountDeletion(userId);
       allow delete: if false;
@@ -242,6 +282,8 @@ service cloud.firestore {
         || resource.data.memberIds.size() == 1
       );
       allow list: if false; // inviteCode 기반 list 쿼리 금지 (invitations 사용)
+      // 계정을 지우는 사람이 거쳐 온 커플을 찾는다.
+      allow list: if isLeaving() && request.auth.uid in resource.data.memberIds;
 
       // 생성: 본인을 memberIds[0] 로 단독 시작, status active
       allow create: if isSignedIn()
@@ -251,7 +293,7 @@ service cloud.firestore {
 
       // 업데이트:
       //   (a) 초대 join: size 1→2, 기존 멤버 유지, 본인이 두 번째로 추가, status active 유지
-      //   (b) 기존 멤버: memberIds·createdAt 불변 + 허용 필드(기념일/해제/커버/고정)만
+      //   (b) 기존 멤버: memberIds·createdAt 불변 + 허용 필드(기념일/해제/되돌리기/커버/고정)만
       allow update: if isSignedIn() && (
         (
           resource.data.memberIds.size() == 1
@@ -271,6 +313,16 @@ service cloud.firestore {
           && (isAnniversaryUpdate() || isDisconnectUpdate() || isCoverUpdate(coupleId) || isPinUpdate(coupleId))
         )
       );
+      // 되돌리기는 상대의 계정까지 읽으므로 따로 둔다.
+      allow update: if isMemberOf(resource.data)
+                    && request.resource.data.memberIds == resource.data.memberIds
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && isRestoreUpdate(coupleId);
+      // 계정을 지우는 사람이 건 커버를 뺀다.
+      allow update: if isLeavingAuthor(resource.data.coverPhoto.by)
+                    && request.auth.uid in resource.data.memberIds
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coverPhoto'])
+                    && request.resource.data.coverPhoto == null;
 
       // 삭제: 클라이언트 불가. 30일 경과 후 Scheduled Function 만.
       allow delete: if false;
@@ -288,6 +340,7 @@ service cloud.firestore {
                       );
         allow update: if false;
         allow delete: if false;
+        allow list, delete: if isLeavingAuthor(resource.data.senderId);
       }
 
       // ---------- readStates (사람별 마지막으로 읽은 시각) ----------
@@ -299,6 +352,7 @@ service cloud.firestore {
                       && request.resource.data.keys().hasOnly(['chatReadAt'])
                       && request.resource.data.chatReadAt is timestamp
                       && request.resource.data.chatReadAt <= request.time;
+        allow delete: if isLeavingAuthor(userId);
       }
 
       // ---------- photoData (ADR-032: 사진을 Firestore 에 base64 로 저장) ----------
@@ -312,6 +366,8 @@ service cloud.firestore {
                       && request.resource.data.data.size() <= 900000;
         allow update: if false;
         allow delete: if isMyCouple(coupleId);
+        allow list, delete: if isLeavingAuthor(resource.data.createdBy);
+        allow delete: if isLeaving() && resource == null;
       }
 
       // ---------- wishHolds (찜해 둔 상대의 위시) ----------
@@ -322,6 +378,7 @@ service cloud.firestore {
                       && request.resource.data.keys().hasOnly(['ids'])
                       && request.resource.data.ids is list
                       && request.resource.data.ids.size() <= 300;
+        allow delete: if isLeavingAuthor(userId);
       }
 
       // ---------- album (ADR-036: 사진의 날짜와 출처 목록) ----------
@@ -342,6 +399,9 @@ service cloud.firestore {
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date'])
                       && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
         allow delete: if isMyCouple(coupleId);
+        allow list, delete: if isLeavingAuthor(resource.data.by);
+        allow delete: if isLeavingUploader(resource.data.ref);
+        allow delete: if isLeaving() && resource == null;
       }
     }
 
@@ -393,6 +453,7 @@ service cloud.firestore {
                     && request.resource.data.title.size() <= 100
                     && validEventExtras();
       allow delete: if isMyCouple(resource.data.coupleId);
+      allow list, delete: if isLeavingAuthor(resource.data.createdBy);
 
       // 시각(한국 시각 'HH:mm')·알림·대표 사진. 예전 앱은 이 칸들을 쓰지 않으므로 없어도 된다.
       function validEventExtras() {
@@ -415,6 +476,10 @@ service cloud.firestore {
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.coupleId == resource.data.coupleId;
       allow delete: if isMyCouple(resource.data.coupleId);
+      allow list, delete: if isLeavingAuthor(resource.data.uploadedBy);
+      // 2026-12-28 이전 사진에는 올린 사람이 없다. 원본을 올린 사람으로 가린다.
+      allow list, delete: if isLeavingUploader(resource.data.originalUrl);
+      allow delete: if isLeaving() && resource == null;
     }
 
     // ---------- featureSettings ----------
@@ -438,6 +503,7 @@ service cloud.firestore {
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.coupleId == resource.data.coupleId;
       allow delete: if isMyCouple(resource.data.coupleId);
+      allow list, delete: if isLeavingAuthor(resource.data.createdBy);
     }
 
     // ---------- moodChecks (3b 오늘의 컨디션) ----------
@@ -460,6 +526,7 @@ service cloud.firestore {
         return request.resource.data.get('memo', null) == null || request.resource.data.memo.size() <= 200;
       }
       allow delete: if false;
+      allow list, delete: if isLeavingAuthor(resource.data.userId);
     }
 
     // ---------- bingoBoards (3c 데이트 빙고) ----------
@@ -480,6 +547,7 @@ service cloud.firestore {
       allow delete: if isMyCouple(resource.data.coupleId)
                     && (resource.data.get('boardType', 'couple') != 'personal'
                         || resource.data.ownerUid == request.auth.uid);
+      allow list, delete: if isLeavingAuthor(resource.data.ownerUid);
     }
 
     // ---------- voteSessions (3a 어디 갈까) ----------
@@ -562,6 +630,7 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['received'])
                     && request.resource.data.received is bool;
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
+      allow list, delete: if isLeavingAuthor(resource.data.addedBy);
 
       function validWish(data) {
         return data.name is string && data.name.size() >= 1 && data.name.size() <= 60
@@ -584,6 +653,11 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'date', 'memo', 'photoUrl', 'thumb'])
                     && validMoment(request.resource.data);
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
+      allow list, delete: if isLeavingAuthor(resource.data.addedBy);
+      // 상대가 적은 기록에 내가 붙인 사진은 그 자리만 비운다.
+      allow update: if isLeavingUploader(resource.data.photoUrl)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'thumb'])
+                    && request.resource.data.photoUrl == null && request.resource.data.thumb == null;
 
       function validMoment(data) {
         return data.title is string && data.title.size() >= 1 && data.title.size() <= 60
@@ -610,6 +684,7 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartAt'])
                     && request.resource.data.heartAt in [null, request.time];
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.userId == request.auth.uid;
+      allow list, delete: if isLeavingAuthor(resource.data.userId);
     }
 
     // ---------- compliments (칭찬 저금통) ----------
@@ -627,6 +702,7 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
                     && request.resource.data.readAt == request.time;
       allow delete: if false;
+      allow list, delete: if isLeavingAuthor(resource.data.fromUid);
     }
 
     // ---------- nightMessages (자기 전 한 마디) ----------
@@ -644,6 +720,7 @@ service cloud.firestore {
                     && request.resource.data.date == resource.data.date
                     && request.resource.data.type == resource.data.type;
       allow delete: if false;
+      allow list, delete: if isLeavingAuthor(resource.data.userId);
     }
 
     // ---------- gratitudeEntries (오늘의 고마움) ----------
@@ -662,6 +739,7 @@ service cloud.firestore {
                     && request.resource.data.message.size() >= 1
                     && request.resource.data.message.size() <= 100;
       allow delete: if false;
+      allow list, delete: if isLeavingAuthor(resource.data.userId);
     }
 
     // ---------- playlistSongs (플레이리스트) ----------
@@ -676,6 +754,7 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'artist', 'period', 'memo', 'link'])
                     && validSong(request.resource.data);
       allow delete: if isMyCouple(resource.data.coupleId);
+      allow list, delete: if isLeavingAuthor(resource.data.addedBy);
 
       function validSong(data) {
         return data.title is string && data.title.size() >= 1 && data.title.size() <= 80

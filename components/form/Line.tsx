@@ -11,10 +11,14 @@ import { hairline, size, space, typography } from '../../design-system/tokens';
 export function Line({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  return <View style={styles.line}><View style={styles.icon}><Icon size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></View>{children}</View>;
+  return <View style={styles.line}><LineSide><Icon size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></LineSide>{children}</View>;
 }
 
-interface LineInputProps<T extends FieldValues> extends Pick<TextInputProps, 'placeholder' | 'maxLength' | 'multiline' | 'autoFocus' | 'keyboardType' | 'autoCapitalize' | 'autoCorrect'> {
+/** 칸 옆에 두는 것. 칸 아래에 글이 붙어도 첫 줄의 가운데에 맞춘다. */
+export const LineSide = ({ children }: { children: ReactNode }) => <View style={side.box}>{children}</View>;
+const side = StyleSheet.create({ box: { height: size.row, justifyContent: 'center' } });
+
+interface LineInputProps<T extends FieldValues> extends Pick<TextInputProps, 'placeholder' | 'maxLength' | 'multiline' | 'autoFocus' | 'keyboardType' | 'autoCapitalize' | 'autoCorrect' | 'autoComplete' | 'secureTextEntry' | 'onSubmitEditing'> {
   control: Control<T>;
   name: FieldPath<T>;
   /** 칸의 이름. 비었을 때 보이는 글도 따로 주지 않으면 이것을 쓴다. */
@@ -22,11 +26,13 @@ interface LineInputProps<T extends FieldValues> extends Pick<TextInputProps, 'pl
   disabled?: boolean;
   /** 제목처럼 크게 쓰는 칸 */
   big?: boolean;
+  /** 칸 아래에 늘 두는 조건. 걸리면 까닭이 대신 나온다. */
+  hint?: string | undefined;
   testID: string;
 }
 
 /** 폼 안의 글 한 칸. 확인에서 걸리면 아래에 까닭을 적는다. */
-export function LineInput<T extends FieldValues>({ control, name, label, placeholder = label, disabled = false, big = false, multiline = false, testID, ...rest }: LineInputProps<T>) {
+export function LineInput<T extends FieldValues>({ control, name, label, placeholder = label, disabled = false, big = false, multiline = false, hint, testID, ...rest }: LineInputProps<T>) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -40,7 +46,8 @@ export function LineInput<T extends FieldValues>({ control, name, label, placeho
             {...(multiline ? { multiline: true, scrollEnabled: false } : { returnKeyType: 'done' as const })}
             style={[big ? styles.big : styles.input, multiline && styles.tall]}
           />
-          {fieldState.error?.message ? <Text style={styles.error} accessibilityLiveRegion="polite" testID={`${testID}-error`}>{fieldState.error.message}</Text> : null}
+          {fieldState.error?.message ? <Text style={styles.error} accessibilityLiveRegion="polite" testID={`${testID}-error`}>{fieldState.error.message}</Text>
+            : hint !== undefined ? <Text style={styles.hint}>{hint}</Text> : null}
         </View>
       )}
     />
@@ -49,10 +56,10 @@ export function LineInput<T extends FieldValues>({ control, name, label, placeho
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   line:  { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], minHeight: size.row, borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
-  icon:  { height: size.row, justifyContent: 'center' },
   fill:  { flex: 1 },
   big:   { ...typography.title2, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingVertical: space[2] },
   input: { ...typography.body, lineHeight: undefined, minHeight: size.row, color: colors.text.primary, paddingVertical: space[4] },
   tall:  { minHeight: size.row * 2 },
   error: { ...typography.caption, color: colors.status.danger, paddingBottom: space[3] },
+  hint:  { ...typography.caption, color: colors.text.muted, paddingBottom: space[3] },
 });

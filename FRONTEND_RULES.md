@@ -19,7 +19,8 @@
 - **레이아웃은 즉흥 금지** → 해당 스펙(`docs/specs/*.md`)의 "와이어프레임" 섹션을 따른다. 와이어프레임이 레이아웃 진실 소스.
 
 ## 네비게이션 (Expo Router)
-- `(auth)` ↔ `(tabs)` 상호배타. `app/index.tsx` 가 auth+coupleId 로 분기.
+- 들어갈 수 있는 화면은 상태가 정한다(`core/auth/place.ts`, `app/_layout.tsx`의 `Stack.Protected`, ADR-042). 로그인·연결·끊기가 끝나면 상태만 바꾸고 `router`로 옮기지 않는다. 새 화면을 만들면 어느 묶음에 드는지 `_layout.tsx`에 적는다.
+- 여러 상태에서 열리는 화면(약관, 계정 삭제)의 뒤로 가기는 `components/goBack.ts`를 쓴다.
 - 이벤트 생성 = modal, 상세 = push. 꺼 둔 기능은 오늘·우리 탭에서 빠지고 탭은 그대로 둔다.
 - 에러 바운더리 2단: `app/_layout.tsx`(치명) + `(tabs)/_layout.tsx`(탭 격리).
   → 전체 라우트 트리·진입 분기 코드: **`docs/_archive/frontend.md` 네비게이션 구조**
@@ -36,7 +37,7 @@
 - Firestore 직접 `onSnapshot` 금지 (ADR-014). 기능의 구독 함수는 `listenQuery`/`listenDoc`으로 만들고, 화면은 `useLive`(실시간)·`usePages`(나눠 읽기)로 쓴다. 셋 다 `core/firestore-hooks/`에 있고 아직 모름·비어 있음·읽지 못함을 구분한다.
 - 한 번 읽기는 `getDocsFromServer`로 한다. `getDocs`는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘 "없음"으로 보인다(린트가 막는다). 끊긴 동안 읽지 못한 것은 `useBackOnline`으로 다시 읽는다. `usePages`에는 이미 들어 있다.
 - 같은 화면에서 같은 쿼리 중복 구독 금지 → 부모에서 한 번 구독, props 하향.
-- Zustand store **4개만** (`auth`/`couple`/`ui`/`feature`). 서버 상태 store 저장 금지. 새 store 추가 전 사용자 확인.
+- Zustand store **4개만** (`auth`/`couple`/`ui`/`feature`). 지금은 `auth`와 `device`(이 휴대폰에만 두는 설정. `ui` 자리) 둘만 쓴다. 서버 상태 store 저장 금지. 새 store 추가 전 사용자 확인.
   → 훅 코드·store 책임/영속화 표: **`docs/_archive/frontend.md` 데이터 페칭 훅 / Zustand**
 
 ## 인터랙션
@@ -45,7 +46,7 @@
 - 길게 눌러 지우는 숨은 동작을 두지 않는다. 항목을 누르면 시트에 고치기와 지우기가 나온다.
 - 햅틱: `docs/specs/redesign.md`의 표대로 `design-system/haptics.ts`만 부른다. 스크롤·입력 중·화면 이동에는 금지.
 - 큰 사진은 `components/LargePhoto`나 `PhotoViewer`로 그린다. 흐린 썸네일과 큰 사진을 한 `Image`에서 바꿔 끼우지 않고 겹쳐 그린다(흐리게 만드는 일이 늦게 끝나 또렷한 사진을 덮는다).
-- 애니메이션: 마이크로(≤200ms) = Reanimated, 큰 축하 = Lottie 1회. 입력 막는 애니메이션 금지.
+- 애니메이션: 마이크로(≤200ms) = Reanimated. 입력 막는 애니메이션 금지.
   → 낙관적/햅틱/애니메이션 상세 표: **`docs/_archive/frontend.md` · `docs/_archive/design-system.md`**
 
 ## 권한 / 오프라인 / 텍스트 / 로그

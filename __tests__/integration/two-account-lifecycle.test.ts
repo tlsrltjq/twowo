@@ -11,7 +11,8 @@ jest.mock('../../core/config/firebase', () => ({ get auth() { return currentAuth
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn() }));
 import { deleteAccount, signInWithEmail, signOut, signUpWithEmail } from '../../core/auth';
 import { createEvent, deleteEvent, updateEvent } from '../../core/calendar';
-import { createInvite, disconnectCouple, ensureUserDoc, getUserCoupleId, joinByCode } from '../../core/couple';
+import { createInvite, disconnectCouple, ensureUserDoc, joinByCode } from '../../core/couple';
+import { readConnection } from '../../core/couple/connection';
 import { savePhotoData } from '../../core/photos';
 import { sendMessage, subscribeMessages } from '../../features/chat';
 import { getRecentMoods, setTodayMood } from '../../features/mood-share';
@@ -22,6 +23,8 @@ const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').s
 const password = 'local-emulator-only';
 let env: RulesTestEnvironment;
 const clients: { app: FirebaseApp; auth: Auth; db: Firestore; uid: string; email: string }[] = [];
+/** 앱을 켤 때처럼 계정과 연결을 확인한다 */
+const connectionOf = async (uid: string) => readConnection((await ensureUserDoc(uid, '')).coupleId);
 
 function select(index: number) {
   const client = clients[index]!;
@@ -44,7 +47,7 @@ beforeAll(async () => {
     connectFirestoreEmulator(db, host!, Number(port));
     currentAuth = auth; currentDb = db;
     const email = `${name}@example.test`;
-    const user = await signUpWithEmail(email, password, name);
+    const user = await signUpWithEmail(email, password);
     await ensureUserDoc(user.uid, name);
     clients.push({ app, auth, db, uid: user.uid, email });
   }
@@ -92,9 +95,10 @@ it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사
   await disconnectCouple(alice.uid, pair);
   await assertFails(getDoc(doc(alice.db, photoPath)));
   await assertFails(getDoc(doc(bob.db, photoPath)));
-  expect(await getUserCoupleId(alice.uid)).toBeNull();
+  const ended = { coupleId: null, ended: { coupleId: pair, by: alice.uid } };
+  expect(await connectionOf(alice.uid)).toEqual(ended);
   select(1);
-  expect(await getUserCoupleId(bob.uid)).toBeNull();
+  expect(await connectionOf(bob.uid)).toEqual(ended);
   const newInvite = await createInvite(bob.uid);
   select(0);
   await joinByCode(alice.uid, newInvite.code);
@@ -104,17 +108,23 @@ it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사
   // 인증 세션을 버리고 재로그인해 저장된 새 연결을 복구한다.
   await signOut();
   await signInWithEmail(alice.email, password);
-  expect(await getUserCoupleId(alice.uid)).toBe(newInvite.coupleId);
-  await sendMessage(newInvite.coupleId, alice.uid, 'retained after deletion');
+  expect(await connectionOf(alice.uid)).toEqual({ coupleId: newInvite.coupleId, ended: null });
+  await sendMessage(newInvite.coupleId, alice.uid, 'gone with the account');
+  select(1);
+  await sendMessage(newInvite.coupleId, bob.uid, 'kept after deletion');
+  select(0);
   await expect(deleteAccount('wrong-password')).rejects.toThrow();
   expect((await getDoc(doc(currentDb, 'couples', newInvite.coupleId))).data()?.status).toBe('active');
   await deleteAccount(password);
   await expect(signInWithEmail(alice.email, password)).rejects.toThrow();
   select(1);
-  expect(await getUserCoupleId(bob.uid)).toBeNull();
+  expect(await connectionOf(bob.uid)).toEqual({ coupleId: null, ended: { coupleId: newInvite.coupleId, by: alice.uid } });
   await assertFails(getDocs(collection(currentDb, 'couples', newInvite.coupleId, 'messages')));
   await env.withSecurityRulesDisabled(async ctx => {
-    expect((await getDocs(collection(ctx.firestore(), 'couples', newInvite.coupleId, 'messages'))).size).toBe(1);
-    expect((await getDoc(doc(ctx.firestore(), photoPath))).exists()).toBe(true);
+    // 지난 연결에 남긴 것까지 내 것만 지워진다.
+    const left = await getDocs(collection(ctx.firestore(), 'couples', newInvite.coupleId, 'messages'));
+    expect(left.docs.map(d => d.data().text)).toEqual(['kept after deletion']);
+    expect((await getDocs(collection(ctx.firestore(), 'couples', pair, 'messages'))).empty).toBe(true);
+    expect((await getDoc(doc(ctx.firestore(), photoPath))).exists()).toBe(false);
   });
 }, 30000);

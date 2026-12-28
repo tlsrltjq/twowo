@@ -1,4 +1,4 @@
-import { Redirect, Tabs, usePathname } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { Calendar, Home, MessageCircle, Users } from 'lucide-react-native';
 import { ComponentProps, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -15,13 +15,9 @@ type TabOptions = NonNullable<ComponentProps<typeof Tabs.Screen>['options']>;
 export default function TabsLayout() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, coupleId, accountDeletionPending } = useAuthStore();
+  const { user, coupleId } = useAuthStore();
   const pathname = usePathname();
   const unread = useUnreadChat(coupleId, user?.uid ?? null, pathname === '/chat') > 0;
-
-  if (!user) return <Redirect href="/(auth)/login" />;
-  if (accountDeletionPending) return <Redirect href="/danger-zone" />;
-  if (!coupleId) return <Redirect href="/(auth)/couple-connect" />;
 
   const tab = (id: string, title: string, Icon: LucideIcon, dot = false): TabOptions => ({
     title,

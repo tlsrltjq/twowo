@@ -18,9 +18,9 @@ it.each(['logout', 'account', 'couple'])('[BR-S2] %s 경계가 바뀌면 이전 
     expect(readyPhotoUri('fsphoto:pair/p')).toBeNull();
     expect(await resolvePhotoUri('fsphoto:pair/p')).toContain('QUJD');
     expect(readyPhotoUri('fsphoto:pair/p')).toContain('QUJD');
-    if (boundary === 'logout') useAuthStore.getState().setUser(null);
-    else if (boundary === 'account') useAuthStore.getState().setUser({ uid: 'b' } as never);
-    else useAuthStore.getState().setCoupleId(null);
+    if (boundary === 'logout') useAuthStore.setState({ user: null });
+    else if (boundary === 'account') useAuthStore.setState({ user: { uid: 'b' } as never });
+    else useAuthStore.setState({ coupleId: null });
     expect(readyPhotoUri('fsphoto:pair/p')).toBeNull();
     (getDoc as jest.Mock).mockRejectedValueOnce(new Error('permission-denied'));
     await expect(resolvePhotoUri('fsphoto:pair/p')).rejects.toThrow('permission-denied');

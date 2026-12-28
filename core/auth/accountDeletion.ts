@@ -1,15 +1,10 @@
-import { doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
 
-// 프로필 대신 남기는 최소 표식. 기존 ID 토큰의 접근과 프로필 재생성을 막는다.
-export async function isAccountDeletionPending(uid: string): Promise<boolean> {
-  const user = await getDoc(doc(db, 'users', uid));
-  return user.exists() && user.data().deletionRequestedAt != null;
-}
-
-// 재인증 후 호출한다. 기록은 보존하고 계정 프로필·푸시 토큰·현재 초대만 정리한다.
-// 모든 읽기를 먼저 수행하고 연결 해제와 개인 정보 정리를 한 번에 커밋한다.
+// 비밀번호를 다시 확인한 뒤에 부른다. 연결을 끊고 프로필·푸시 토큰·초대를 한 번에 정리한다.
+// 프로필 자리에는 최소 표식만 남긴다. 이미 받은 토큰으로 기록을 보거나 프로필을 되살리지 못하게 하고,
+// 이 표식이 있는 사람에게만 자기 것을 찾아 지우는 문이 열린다(eraseMine).
 export async function prepareAccountDeletion(uid: string): Promise<void> {
   const userRef = doc(db, 'users', uid);
   await runTransaction(db, async tx => {

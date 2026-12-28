@@ -14,8 +14,8 @@ import { hairline, radius, size, space, typography } from '../../design-system/t
 import { useSubmit } from '../useSubmit';
 import { CoverImage } from './CoverImage';
 
-/** 커버 사진 고르기. 가입 마지막 단계와 설정이 함께 쓴다. */
-export function CoverForm({ onSaved }: { onSaved?: () => void }) {
+/** 커버 사진 고르기. 가입 마지막 단계와 설정이 함께 쓴다. removable 이 false 면 빼는 단추를 두지 않는다. */
+export function CoverForm({ removable = true, onSaved }: { removable?: boolean; onSaved?: () => void }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const uid = useAuthStore(s => s.user?.uid);
@@ -46,8 +46,8 @@ export function CoverForm({ onSaved }: { onSaved?: () => void }) {
         ) : cover ? <CoverImage cover={cover} style={styles.image} /> : <Text style={styles.empty}>오늘 탭 맨 위에 크게 걸려요</Text>}
       </View>
       {failed && <SaveFailed />}
-      <Button testID="btn-cover-pick" label={cover ? '다른 사진 고르기' : '사진 고르기'} onPress={() => { void change(); }} disabled={busy} />
-      {cover && <Button testID="btn-cover-remove" label="커버 사진 빼기" variant="secondary" onPress={remove} loading={busy && uploading === null} disabled={busy} />}
+      <Button testID="btn-cover-pick" label={cover ? '다른 사진 고르기' : '사진 고르기'} size="lg" onPress={() => { void change(); }} disabled={busy} />
+      {cover && removable && <Button testID="btn-cover-remove" label="커버 사진 빼기" size="lg" variant="secondary" onPress={remove} loading={busy && uploading === null} disabled={busy} />}
     </View>
   );
 }

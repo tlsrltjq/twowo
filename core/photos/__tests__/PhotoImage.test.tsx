@@ -19,14 +19,14 @@ beforeEach(() => {
 it('[BR-S2] 계정 로그아웃 즉시 이미 표시한 사진도 비운다', async () => {
   await render(<Preview source="fsphoto:pair/photo" />);
   expect(await screen.findByText('OLD_IMAGE')).toBeTruthy();
-  await act(() => useAuthStore.getState().setUser(null));
+  await act(() => useAuthStore.setState({ user: null }));
   expect(screen.queryByText('OLD_IMAGE')).toBeNull();
 });
 
 it('[BR-S2] 새 커플에서 이전 커플의 사진 참조를 다시 읽지 않는다', async () => {
   await render(<Preview source="fsphoto:pair/photo" />);
   expect(await screen.findByText('OLD_IMAGE')).toBeTruthy();
-  await act(() => useAuthStore.getState().setCoupleId('new-pair'));
+  await act(() => useAuthStore.setState({ coupleId: 'new-pair' }));
   expect(screen.queryByText('OLD_IMAGE')).toBeNull();
   expect(resolvePhotoUri).toHaveBeenCalledTimes(1);
 });
@@ -53,6 +53,6 @@ it('[BR-PV5] 이미 읽은 사진은 기다리지 않고 첫 그림부터 보여
   (resolvePhotoUri as jest.Mock).mockReturnValue(new Promise(() => {}));
   const { result } = await renderHook(() => usePhoto('fsphoto:pair/photo'));
   expect(result.current).toMatchObject({ uri: 'READY', failed: false });
-  await act(() => useAuthStore.getState().setUser(null));
+  await act(() => useAuthStore.setState({ user: null }));
   expect(result.current.uri).toBeNull();
 });

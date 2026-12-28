@@ -10,7 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EventForm as Values, eventFormSchema, EventType, Reminder } from '../../core/calendar/schema';
 import { reminderMoment } from '../../core/calendar/when';
 import { useNotificationsAllowed } from '../../core/notifications/useAllowed';
-import { eventDateFromYMD, formatClock, formatDayLong, relativeDay } from '../../core/utils/date';
+import { useDeviceStore } from '../../core/stores/device.store';
+import { eventDateFromYMD, formatClock, formatDayLong, formatHour, relativeDay } from '../../core/utils/date';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Chip } from '../../design-system/Chip';
 import { FormScroll } from '../../design-system/FormScroll';
@@ -32,10 +33,7 @@ import { useSubmit } from '../useSubmit';
 import { EVENT_TYPES } from './types';
 
 const FIRST_TIME = '19:00';
-const REMINDERS: { kind: Reminder; label: string }[] = [
-  { kind: 'dayBefore', label: '전날 저녁 9시에 알림' },
-  { kind: 'hourBefore', label: '1시간 전에 알림' },
-];
+const KINDS: Reminder[] = ['dayBefore', 'hourBefore'];
 
 /** 처음 값과 달라진 칸 */
 const changedKeys = (now: Values, before: Values) =>
@@ -59,6 +57,7 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   const { onLayout, keyboardVerticalOffset } = useModalOffset();
   const today = useTodayKST();
   const { allowed, ask } = useNotificationsAllowed();
+  const eventReminder = useDeviceStore(s => s.eventReminder);
   const { control, handleSubmit, watch, setValue } = useForm<Values>({ resolver: zodResolver(eventFormSchema), defaultValues: initial });
   const [open, setOpen] = useState<'day' | 'time' | null>(null);
   /** 저장하거나 지운 뒤 닫을 화면 수 */
@@ -97,7 +96,12 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
     change('reminders', on ? [...reminders, kind] : reminders.filter(r => r !== kind));
     if (on) void ask();
   };
-  const possible = REMINDERS.filter(({ kind }) => (reminderMoment({ date: eventDateFromYMD(day), time }, kind)?.getTime() ?? 0) > Date.now());
+  const possible = KINDS
+    .filter(kind => (reminderMoment({ date: eventDateFromYMD(day), time }, kind, eventReminder.at)?.getTime() ?? 0) > Date.now())
+    .map(kind => ({ kind, label: kind === 'dayBefore' ? `전날 ${formatHour(eventReminder.at)}에 알림` : '1시간 전에 알림' }));
+  /** 이 휴대폰이 알리지 못하는 까닭과 푸는 길 */
+  const silent = allowed === false ? { text: '이 휴대폰은 알림이 꺼져 있어요', label: '설정 열기', fix: () => { void Linking.openSettings(); } }
+    : !eventReminder.on ? { text: '이 휴대폰은 일정 알림이 꺼져 있어요', label: '켜기', fix: () => useDeviceStore.setState({ eventReminder: { ...eventReminder, on: true } }) } : null;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']} onLayout={onLayout} testID="screen-event-form">
@@ -137,10 +141,10 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
           {possible.map(({ kind, label }) => (
             <Row key={kind} title={label} right={<Toggle testID={`toggle-${kind}`} label={label} value={reminders.includes(kind)} disabled={busy} onChange={on => remind(kind, on)} />} />
           ))}
-          {allowed === false && possible.some(({ kind }) => reminders.includes(kind)) && (
-            <Pressable testID="reminder-blocked" onPress={() => { void Linking.openSettings(); }} accessibilityRole="button" style={styles.blocked}>
-              <Text style={styles.blockedText}>이 휴대폰은 알림이 꺼져 있어요</Text>
-              <Text style={styles.link}>설정 열기</Text>
+          {silent && possible.some(({ kind }) => reminders.includes(kind)) && (
+            <Pressable testID="reminder-blocked" onPress={silent.fix} accessibilityRole="button" style={styles.blocked}>
+              <Text style={styles.blockedText}>{silent.text}</Text>
+              <Text style={styles.link}>{silent.label}</Text>
             </Pressable>
           )}
 

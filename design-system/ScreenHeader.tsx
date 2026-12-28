@@ -9,10 +9,10 @@ import { Colors } from './themes';
 import { size, space, typography } from './tokens';
 
 interface ScreenHeaderProps {
-  title?: string;
+  title?: string | undefined;
   /** 제목 아래 작은 한 줄(곡 수 같은 것) */
   sub?: string;
-  onBack?: () => void;
+  onBack?: (() => void) | undefined;
   /** 뒤로 대신 닫기를 쓰는 화면(아래에서 올라온 화면) */
   close?: boolean;
   right?: ReactNode;

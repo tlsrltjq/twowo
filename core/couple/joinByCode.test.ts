@@ -62,11 +62,11 @@ describe('joinByCode', () => {
     await expect(joinByCode('uid-a', 'MYCODE')).rejects.toMatchObject({ reason: 'self' });
   });
 
-  it('[BR-7] 이미 coupleId 있는 사용자 거부 → JoinError(already_joined)', async () => {
+  it('[BR-7] 이미 두 사람이 이어진 사용자 거부 → JoinError(already_joined)', async () => {
     seedMockDb('invitations/VALID2', { coupleId: 'couple1', createdBy: 'uid-a', expiresAt: FUTURE });
     seedMockDb('couples/couple1', { id: 'couple1', memberIds: ['uid-a'], status: 'active' });
     seedMockDb('users/uid-b', { id: 'uid-b', displayName: 'B', coupleId: 'existing-couple' });
-    seedMockDb('couples/existing-couple', { id: 'existing-couple', memberIds: ['uid-b'], status: 'active' });
+    seedMockDb('couples/existing-couple', { id: 'existing-couple', memberIds: ['uid-b', 'uid-c'], status: 'active' });
 
     await expect(joinByCode('uid-b', 'VALID2')).rejects.toMatchObject({ reason: 'already_joined' });
   });

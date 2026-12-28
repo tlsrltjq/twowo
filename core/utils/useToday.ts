@@ -36,6 +36,15 @@ export function useTodayKST(): string {
 const hourNow = () => Number(toKSTTime(new Date()).slice(0, 2));
 const msUntilNextHour = () => HOUR_MS - (Date.now() % HOUR_MS);
 
+const MINUTE_MS = 60_000;
+const minuteNow = () => Math.floor(Date.now() / MINUTE_MS);
+const msUntilNextMinute = () => MINUTE_MS - (Date.now() % MINUTE_MS);
+
+/** 1분마다 바뀌는 수. 남은 시간처럼 분 단위로 다시 그릴 화면이 쓴다. */
+export function useMinute(): number {
+  return useClock(minuteNow, msUntilNextMinute);
+}
+
 /** 지금 몇 시인지(KST, 0~23). 정각마다 새로 계산한다. */
 export function useHourKST(): number {
   return useClock(hourNow, msUntilNextHour);

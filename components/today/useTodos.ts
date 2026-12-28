@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useFeatures } from '../../core/features/useFeatures';
 import { Live, useLive } from '../../core/firestore-hooks';
@@ -9,7 +9,7 @@ import { Compliment, subscribeUnreadCompliments } from '../../features/complimen
 import { FoodLog, subscribeFoodDay } from '../../features/daily-food';
 import { GratitudeEntry, subscribeGratitude } from '../../features/daily-gratitude';
 import { subscribeOpenRound, VoteSession } from '../../features/date-decision';
-import { bandAt, Both, doneText, pickTodos, Todo } from '../../features/home/todo';
+import { bandAt, Both, doneText, pickTodos, Todo, TodoInput } from '../../features/home/todo';
 import { MoodCheck, subscribeMood } from '../../features/mood-share';
 import { greetingDate, MessageType, NightMessage, subscribeGreetings } from '../../features/night-message';
 
@@ -25,10 +25,14 @@ export interface TodosState {
   partnerMood: Live<MoodCheck | null>;
   /** 오늘의 밥. 상대가 먼저 올린 끼니에 그 사진을 붙이는 데 쓴다. */
   food: FoodLog[];
+  /** 오늘 그 시(時)에 할 것이 남아 있을지. 아직 모르거나 읽지 못했으면 null */
+  leftAt: (hour: number) => boolean | null;
 }
 
 /** 끝낸 것으로 쳐서 목록에서 뺀다. 읽지 못한 것과 꺼 둔 기능에 쓴다. */
 const SKIP: Both = { me: true, partner: false };
+/** 아직 때가 아니라 읽지 않는 것. 그때가 되면 할 것이다. */
+const OPEN: Both = { me: false, partner: false };
 
 /** 여러 기능의 오늘 상태를 모아 "오늘 할 것"을 고른다 */
 export function useTodos(): TodosState {
@@ -64,14 +68,14 @@ export function useTodos(): TodosState {
   const failed = needed.some(l => l.failed);
   const loading = membersLoading || !id || needed.some(l => l.data === undefined && !l.failed);
 
-  const items = useMemo(() => {
-    if (loading) return [];
+  const input = useMemo((): TodoInput | null => {
+    if (loading) return null;
     const both = (mine: Live<unknown>, theirs: Live<unknown>): Both =>
       mine.data === undefined || theirs.data === undefined ? SKIP : { me: Boolean(mine.data), partner: Boolean(theirs.data) };
     const byUid = (has: ((uid: string) => boolean) | null): Both => (has ? { me: has(me.uid), partner: has(partner.uid) } : SKIP);
     const greeted = byUid(greetings.data ? uid => Boolean(greetings.data![uid]) : null);
     const meal = (type: FoodLog['mealType']) => byUid(food.data ? uid => food.data!.some(l => l.userId === uid && l.mealType === type) : null);
-    return pickTodos({
+    return {
       hour, partnerName: partner.name, isOn,
       vote: round.data ? { me: me.uid in round.data.choices, partner: partner.uid in round.data.choices } : null,
       gratitude: both(myThanks, theirThanks), unreadCompliments: unread.data?.length ?? 0,
@@ -79,11 +83,20 @@ export function useTodos(): TodosState {
       mood: both(myMood, partnerMood),
       meals: { breakfast: meal('breakfast'), lunch: meal('lunch'), snack: meal('snack'), dinner: meal('dinner') },
       hasSince: Boolean(couple?.anniversaryDate), hasCover: Boolean(couple?.coverPhoto),
-    });
+    };
   }, [loading, hour, greeting, isOn, me.uid, partner.uid, partner.name, couple, round.data, myThanks, theirThanks, unread.data, greetings.data, myMood, partnerMood, food.data]);
 
+  const items = useMemo(() => (input ? pickTodos(input) : []), [input]);
+
+  // 사귄 날과 커버는 매일 하는 것이 아니라 알림에서 뺀다.
+  const leftAt = useCallback((at: number) => (input && !failed ? pickTodos({
+    ...input, hour: at, hasSince: true, hasCover: true,
+    morning: greeting === 'morning' ? input.morning : OPEN, night: greeting === 'night' ? input.night : OPEN,
+    ...(band === 'late' ? { meals: { breakfast: OPEN, lunch: OPEN, snack: OPEN, dinner: OPEN } } : {}),
+  }).length > 0 : null), [input, failed, greeting, band]);
+
   return {
-    items, loading, failed, myMood, partnerMood, food: food.data ?? [],
+    items, loading, failed, myMood, partnerMood, food: food.data ?? [], leftAt,
     done: !loading && !failed && items.length === 0 ? doneText(hour, isOn) : null,
     retry: () => needed.forEach(l => { if (l.failed) l.retry(); }),
   };

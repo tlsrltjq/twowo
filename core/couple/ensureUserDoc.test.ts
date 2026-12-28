@@ -35,4 +35,17 @@ describe('ensureUserDoc', () => {
     await ensureUserDoc('uid3', '하늘');
     expect(getMockDb().get('users/uid3')).toMatchObject({ displayName: '하늘', coupleId: 'c' });
   });
+
+  it('[BR-1] 이름과 이어진 커플을 돌려준다. 이름이 없으면 빈 글자다', async () => {
+    expect(await ensureUserDoc('uid4', '')).toEqual({ name: '', coupleId: null, deleting: false });
+    seedMockDb('users/uid4', { id: 'uid4', displayName: ' 하늘 ', coupleId: 'c' });
+    expect(await ensureUserDoc('uid4', '옛이름')).toEqual({ name: '하늘', coupleId: 'c', deleting: false });
+  });
+
+  it('[BR-A3] 지우던 계정은 알리기만 하고 프로필을 되살리지 않는다', async () => {
+    const mark = { id: 'uid5', coupleId: null, deletionRequestedAt: new Date() };
+    seedMockDb('users/uid5', mark);
+    expect(await ensureUserDoc('uid5', '하늘')).toEqual({ name: '', coupleId: null, deleting: true });
+    expect(getMockDb().get('users/uid5')).toEqual(mark);
+  });
 });

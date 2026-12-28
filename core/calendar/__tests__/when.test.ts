@@ -63,12 +63,13 @@ describe('[BR-15] 대표 사진', () => {
 });
 
 describe('[BR-14] 알림이 울리는 때', () => {
-  it('전날 저녁 9시와 시작 1시간 전이다(한국 시각)', () => {
-    expect(reminderMoment(event('2026-12-30', '19:00'), 'dayBefore')).toEqual(new Date('2026-12-29T21:00:00+09:00'));
-    expect(reminderMoment(event('2026-12-30', '19:00'), 'hourBefore')).toEqual(new Date('2026-12-30T18:00:00+09:00'));
-    expect(reminderMoment(event('2026-12-30', '00:30'), 'hourBefore')).toEqual(new Date('2026-12-29T23:30:00+09:00'));
+  it('전날 고른 시각과 시작 1시간 전이다(한국 시각)', () => {
+    expect(reminderMoment(event('2026-12-30', '19:00'), 'dayBefore', '08:30')).toEqual(new Date('2026-12-29T08:30:00+09:00'));
+    expect(reminderMoment(event('2026-12-30', '19:00'), 'dayBefore', '21:00')).toEqual(new Date('2026-12-29T21:00:00+09:00'));
+    expect(reminderMoment(event('2026-12-30', '19:00'), 'hourBefore', '21:00')).toEqual(new Date('2026-12-30T18:00:00+09:00'));
+    expect(reminderMoment(event('2026-12-30', '00:30'), 'hourBefore', '21:00')).toEqual(new Date('2026-12-29T23:30:00+09:00'));
   });
   it('시각이 없으면 1시간 전 알림은 없다', () => {
-    expect(reminderMoment(event('2026-12-30'), 'hourBefore')).toBeNull();
+    expect(reminderMoment(event('2026-12-30'), 'hourBefore', '21:00')).toBeNull();
   });
 });

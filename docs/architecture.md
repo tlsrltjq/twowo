@@ -7,7 +7,7 @@
 
 ## 상태 관리 (Zustand) 위치 규칙
 - **공유 store**(여러 화면이 같은 상태를 참조): `core/stores/{도메인}.store.ts`
-  - 예: `core/stores/auth.store.ts`, `core/stores/couple.store.ts`
+  - 지금 있는 것: `auth.store.ts`(계정과 연결의 상태. 들어갈 수 있는 화면을 정한다, ADR-042), `device.store.ts`(포인트 색·화면 모드·알림처럼 이 휴대폰에만 두는 설정)
 - **단일 화면 전용 상태**: 그 화면이 속한 폴더 안 `store.ts` 로 둠 (예: `app/(tabs)/calendar/store.ts`)
 - **feature 내부 상태**: `features/{기능}/store.ts` — 다른 feature 가 import 하면 안 됨 (CLAUDE.md 규칙)
 - **feature 끼리 데이터를 공유해야 한다면** 반드시 `core/stores/` 또는 `core/{도메인}/` 을 통해서. 직접 import 금지.
@@ -28,13 +28,13 @@ hidden → deprecated (완전 제거 예정)
 id: string
 memberIds: string[1..2]   // 생성 직후 [userId1], 초대 완료 후 [userId1, userId2]
 createdAt: Timestamp       // 커플 연결(문서 생성) 시각
-anniversaryDate?: Timestamp // 사용자 지정 기념일(사귄 날). 디데이 기준 (home BR-2). 미설정 시 createdAt 폴백
+anniversaryDate?: Timestamp // 사귄 날 (profile-cover BR-AN1). 없으면 createdAt 부터 센다
 
-// 커플 연결 해제 관련 (6단계)
+// 연결 끊기 (lab-settings BR-D1~D4)
 status: 'active' | 'disconnected'  // 기본값: 'active'
-disconnectedAt?: Timestamp          // 해제 시각 (해제 시에만 존재)
-disconnectedBy?: string             // 해제한 userId (해제 시에만 존재)
-// disconnectedAt 기준 30일 경과 시 Scheduled Function이 모든 데이터 삭제
+disconnectedAt?: Timestamp          // 끊은 시각. 끊겼을 때만 있다
+disconnectedBy?: string             // 끊은 사람. 이 사람만 조건부로 되돌릴 수 있다 (ADR-040)
+// 끊긴 커플의 기록은 두 사람 모두 볼 수 없고, 스스로 지워지지 않는다
 
 coverPhoto?: { ref, thumb, by, at } | null // 오늘 탭 맨 위 사진. ref=photoData 참조, thumb=data URL(12만 자 이하), by=건 사람
 pinnedMessageId?: string | null     // 채팅 위에 고정한 메시지
@@ -56,12 +56,12 @@ expiresAt: Timestamp      // TTL (권장 24시간)
 ### users
 ```
 id: string
-coupleId: string | null   // null = 커플 미연결. create 시 반드시 null (rules 강제). join/create 트랜잭션의 update 경로로만 설정 가능
+coupleId: string | null   // 이어진 커플. 끊긴 뒤에도 새 연결을 시작할 때까지 그대로 가리킨다(되돌리기에 쓴다, ADR-040). create 시 반드시 null (rules 강제)
 displayName: string        // 이름의 기준. 로그인은 비어 있을 때만 채운다
 photo?: string | null      // 프로필 사진 data URL(긴 변 400, 13만 자 이하). 커플이 되기 전에도 고르므로 photoData 를 쓰지 않는다
 activeInviteCode?: string // 현재 유효한 초대 코드 (재발급·서버 합류 검증용)
 accessDisabled?: boolean // 관리자 전용. true이면 기존 토큰의 Firestore·Storage 접근 차단
-deletionRequestedAt?: Timestamp // 탈퇴 표식: 이 값이 있으면 id/coupleId:null/요청시각만 남고 접근 차단
+deletionRequestedAt?: Timestamp // 탈퇴 표식: 이 값이 있으면 id/coupleId:null/요청시각만 남고, 내 것을 지우는 일 말고는 막힌다 (ADR-041)
 ```
 > `expoPushToken`은 `userTokens` 컬렉션으로 분리 (ADR-022). `users/{uid}` 는 파트너가 읽을 수 있으므로 token 은 포함하지 않는다.
 
@@ -71,7 +71,7 @@ expoPushToken: string     // Expo Push token. 본인(isMe)만 read/write 가능
 uid: string
 updatedAt: Timestamp
 ```
-> Cloud Functions이 원격 푸시를 보낼 때 admin SDK 로 이 컬렉션을 읽는다 (2차, home BR-8).
+> 2026-12-29부터 앱은 토큰을 만들거나 저장하지 않는다. 원격 푸시를 만들 때 다시 쓴다(notifications.md BR-N3). 예전에 저장한 것은 계정을 지울 때 지운다.
 
 ### calendarEvents
 ```
@@ -84,7 +84,7 @@ type: 'date' | 'exercise' | 'general'  // 이벤트 타입
 title: string
 date: Timestamp           // 고른 날의 UTC 00:00. 하루의 기준은 KST (calendar BR-11)
 time?: string | null      // KST 'HH:mm'. 없으면 하루 종일 (ADR-038)
-reminders?: ('dayBefore' | 'hourBefore')[]  // 전날 저녁 9시, 1시간 전. 예약은 휴대폰마다 한다
+reminders?: ('dayBefore' | 'hourBefore')[]  // 전날(시각은 휴대폰마다 고름), 1시간 전. 예약은 휴대폰마다 한다
 coverPhotoId?: string | null  // 대표 사진. 없거나 지워졌으면 마지막에 올린 사진
 endDate?: Timestamp       // 여러 날 일정. 지금 화면에서는 만들지 않는다
 placeName?: string
@@ -194,13 +194,24 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 - **개별 사진 삭제 시**: `photos` 문서 + 같은 커플의 참조된 `photoData` 문서 삭제 + 이벤트의 `photoIds` 배열 제거를 하나의 쓰기 묶음으로 처리한다. 서버가 하나라도 거부하면 모두 보존한다.
 - **이벤트 삭제 시**: `coupleId`와 `eventId`로 조회한 `photos` 문서와 그 `photoData`, 이벤트를 하나의 쓰기 묶음으로 삭제한다. 비정상적인 200장 초과는 실패 처리한다. 조회와 삭제 사이에 다른 기기가 업로드하는 경합은 별도 후속 검증 대상이다.
 - (구) Storage 객체 삭제는 ADR-032 이전 데이터에만 시도하며 실패해도 무시한다(결제 계정 종료로 접근 불가).
-- **커플 해제 30일 경과 시**: Scheduled Function(Blaze 필요)이 동작하지 않으므로 현재는 자동 정리 없음.
+- **연결을 끊었을 때**: 지우지 않는다. 자동 정리도 없다.
+- **계정을 지울 때**: 내가 올린 사진의 원본·목록·앨범 줄을 지운다. 상대가 적은 처음 한 것들에 붙인 사진은 자리만 비운다 (ADR-041).
 
 ### 수동 내보내기 형식 (v1)
-- 설정 → 기록 보관에서 현재 커플의 공유 기록을 JSON으로 내보낸다. 서버 컬렉션 추가 없음. 상세 동작은 [수동 내보내기 스펙](specs/record-export.md).
+- 설정의 기록 내보내기에서 현재 커플의 공유 기록을 JSON으로 내보낸다. 서버 컬렉션 추가 없음. 상세 동작은 [수동 내보내기 스펙](specs/record-export.md).
 - `format: twowo-couple-export`, `version: 1`, ISO UTC `exportedAt`, `coupleId`, 제한된 `couple` 정보, 컬렉션별 `records`, 참조별 `photoData`, `missingPhotos`, `externalPhotos`를 담는다.
 - users/userTokens/invitations/Auth는 제외. 외부 사진 파일·참조 없는 고아 원본은 제외한다. 현재 파일은 암호화·자동 복원·동일 시점 스냅샷을 제공하지 않는다.
 
+
+## 이 휴대폰에만 남기는 것 (AsyncStorage)
+
+| 이름 | 내용 | 지우는 때 |
+|----|------|----------|
+| `last-couple:{uid}` | 마지막으로 확인한 연결. 인터넷 없이 켤 때 쓴다 (auth-couple BR-12) | 연결이 끊기거나 계정을 지울 때 |
+| `members:{uid}` | 두 사람의 이름·사진·사귄 날·작은 커버. 켜자마자 그린다 (profile-cover BR-CV3) | 계정을 지울 때 |
+| `setup:{uid}` | 시작 흐름에서 마친 걸음 (ADR-042) | 걸음을 다 지나거나 계정을 지울 때 |
+| `theme-settings` | 포인트 색, 화면 모드, 알림을 켰는지와 시각 | 앱을 지울 때 |
+| `vote-seen:{uid}`, `album-backfill:{coupleId}` | 본 투표 결과, 옛 사진 목록을 채웠는지 | 앱을 지울 때 |
 
 ## 캘린더가 읽는 것
 달력 하나를 월·주로 바꿔 보고, 유형은 칩으로 거른다. 한 이벤트가 여러 보기에 함께 나온다.
@@ -265,20 +276,24 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 캘린더 | 월·주 달력 | 유형 칩, 날짜 칸의 사진, 어디 갈까 한 줄, 일정·사진 만들고 고치기 |
 | 우리 | 모아 보기 | 사진 묶음, 쌓는 기록, 매일 남기는 것, 설정 톱니 |
 
-> 그 밖의 화면: `app/album/[period]`(사진 묶음), `app/settings/*`(설정·프로필·사귄 날·커버·쓰는 기능). 규칙은 `docs/specs/redesign.md`의 탭 절.
+> 그 밖의 화면: `app/album/[period]`(사진 묶음), `app/settings/*`(설정·프로필·사귄 날·커버·쓰는 기능·비밀번호·앱 정보·연결 끊기·계정 삭제), `app/(auth)/*`(시작 흐름과 끊긴 화면), `app/legal/[slug]`. 들어갈 수 있는 화면은 `docs/specs/redesign.md` BR-TB3.
 
-## 온보딩 플로우
+## 시작 흐름
 ```
 앱 실행
   ↓
-Firebase Auth 로그인 (이메일 or 구글)
+로그인 확인 ── 안 했음 → 첫 화면 → 가입(1걸음) 또는 로그인
   ↓
-coupleId 있음? → 메인 화면
-  ↓ 없음
-커플 연결 화면
-  ├── 초대 코드 생성 → 상대에게 공유
-  └── 코드 입력 → 연결 완료 → 메인 화면
+이름 있음? ── 없음 → 프로필(2걸음)
+  ↓
+커플 있음? ── 없음 → 커플 연결(3걸음): 코드 만들기 또는 받은 코드 넣기
+  │         ── 끊김 → 끊긴 화면: 되돌리기 또는 새로 연결하기
+  ↓
+방금 이어졌음? ── 예 → 사귄 날(4걸음) → 커버 사진(5걸음)
+  ↓
+오늘 탭
 ```
+> 상태는 `auth.store`에 있고 `core/auth/place.ts`가 어디에 있어야 하는지 정한다 (ADR-042, [auth-couple.md](specs/auth-couple.md)).
 
 
 ## Firestore 복합 인덱스 (`firestore.indexes.json`)
@@ -306,13 +321,13 @@ coupleId 있음? → 메인 화면
 ## Security Rules (요약)
 세부 규칙은 루트의 `firestore.rules`, `storage.rules` 파일이 진실 소스.
 
-모든 클라이언트 접근은 관리자 전용 `users.accessDisabled`와 탈퇴 표식 `deletionRequestedAt`를 확인한다. 탈퇴 표식은 본인이 최근 재인증 후 연결·토큰·초대를 원자적으로 정리할 때만 만들 수 있고, 생성 후 수정·삭제할 수 없다. 본인은 마무리 재시도에 필요한 최소 표식만 읽을 수 있다. 필드가 없으면 기존 계정과 호환하며 true인 계정은 차단한다. Firestore 권한 평가에 사용자 문서 조회가 추가되며, Storage는 기존 사용자 조회 결과를 재사용한다.
+모든 클라이언트 접근은 관리자 전용 `users.accessDisabled`와 탈퇴 표식 `deletionRequestedAt`를 확인한다. 탈퇴 표식은 본인이 최근 재인증 후 연결·토큰·초대를 원자적으로 정리할 때만 만들 수 있고, 생성 후 수정·삭제할 수 없다. 표식이 있는 사람은 자기 표식을 읽고, 자기가 적거나 올린 것을 찾아 지우는 일만 할 수 있다(`isLeaving`, ADR-041). 필드가 없으면 기존 계정과 호환하며 true인 계정은 차단한다. Firestore 권한 평가에 사용자 문서 조회가 추가되며, Storage는 기존 사용자 조회 결과를 재사용한다.
 
 | 컬렉션 | read | write |
 |--------|------|-------|
 | users | 본인 + 같은 커플 상대방 | 본인. **create 시 coupleId==null 강제**. update 시 coupleId 변경은 `getAfter(couples).memberIds` 로 멤버십 증명 필수 (위조 차단) |
 | userTokens | 본인만 | 본인만 (파트너 접근 완전 차단) |
-| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 기념일·커버 사진·고정 메시지 변경과 해제만, 각각 따로 허용(일방적 복원 금지) |
+| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 사귄 날·커버 사진·고정 메시지 변경과 끊기를 각각 따로 허용. 되돌리기는 끊은 사람이, 두 사람 모두 아직 이 커플을 가리킬 때만(ADR-040) |
 | invitations | 차단되지 않은 인증 사용자(코드 비밀, list 금지) | 생성은 발급자. usedBy 업데이트는 유효한 현재 초대와 커플·가입자 합류를 함께 검증. 삭제는 발급자 또는 usedBy 본인 |
 | calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
 | photos | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
@@ -326,6 +341,6 @@ coupleId 있음? → 메인 화면
 | 그 외 모든 경로 | 차단 | 차단 |
 
 - moodChecks 는 본인 userId 문서만 create/update 가능.
-- couples / featureSettings / moodChecks 는 클라이언트 delete 금지 (30일 유예 + Scheduled Function 만).
+- couples / featureSettings 는 클라이언트 delete 금지. moodChecks·messages·gratitudeEntries처럼 평소에 지울 수 없는 기록은 계정을 지우는 사람만 자기 것을 지울 수 있다.
 - Storage `couples/{coupleId}/...` 경로는 동일 coupleId 사용자만, 이미지 MIME + 10MB 이하.
 - `couples/{coupleId}/photoData` 는 동일 커플 멤버만 get/create/delete, update·list 금지, base64 크기 상한 (ADR-032).

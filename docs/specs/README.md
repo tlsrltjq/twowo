@@ -9,19 +9,19 @@
 4. `tasks/stage-N.md` — 그 단계의 체크박스 작업 목록
 
 ## 화면 개편 (2026-12-28~)
-[`redesign.md`](./redesign.md)가 공통 원칙과 화면별 스펙의 목록이다. 각 스펙의 "화면 설계 (2026-12-28 확정)" 절이 목표이고, 구현을 마친 화면은 그 절의 상태를 바꾼다. 새 화면: [`today.md`](./today.md), [`us.md`](./us.md), [`photo-viewer.md`](./photo-viewer.md), [`profile-cover.md`](./profile-cover.md).
+[`redesign.md`](./redesign.md)가 공통 원칙과 화면별 스펙의 목록이다. 아직 만들지 않은 화면은 스펙에 "화면 설계 (2026-12-28 확정)" 절이 있고, 만든 화면은 그 절을 본문에 합쳤다. 새 화면: [`today.md`](./today.md), [`us.md`](./us.md), [`photo-viewer.md`](./photo-viewer.md), [`profile-cover.md`](./profile-cover.md).
 
 ## 단계 ↔ 스펙 매핑
 | 단계 | 스펙 파일 | 주요 컬렉션 |
 |------|-----------|------------|
-| 1단계 | [`auth-couple.md`](./auth-couple.md) | users / couples / invitations |
+| 1단계 시작 흐름·커플 연결 | [`auth-couple.md`](./auth-couple.md) | users / couples / invitations |
 | 2단계 | [`calendar.md`](./calendar.md) | calendarEvents / photos |
 | 3a 어디 갈까 | [`vote.md`](./vote.md) | dateCandidates / voteSessions |
 | 3b 상태 한 줄 | [`mood.md`](./mood.md) | moodChecks |
 | 3c 빙고 | [`bingo.md`](./bingo.md) | bingoBoards |
-| 4단계 알림 | [`home.md`](./home.md) | userTokens / 로컬 알림 |
+| 4단계 알림 | [`notifications.md`](./notifications.md) | 로컬 알림(서버에 저장하는 것 없음) |
 | 개편 오늘·우리 탭 | [`today.md`](./today.md), [`us.md`](./us.md) | couples/{id}/album (그 밖은 기능별 컬렉션) |
-| 5+6단계 설정·쓰는 기능 | [`lab-settings.md`](./lab-settings.md) | featureSettings / couples |
+| 5+6단계 설정·연결 끊기·계정 삭제 | [`lab-settings.md`](./lab-settings.md) | featureSettings / couples / users |
 | 7단계 수동 기록 보관 | [`record-export.md`](./record-export.md) | 기존 공유 컬렉션 읽기 / JSON 파일 |
 | 신규 자기전 한마디 | [`night-message.md`](./night-message.md) | nightMessages |
 | 신규 칭찬 저금통 | [`compliment-jar.md`](./compliment-jar.md) | compliments |

@@ -1,7 +1,5 @@
+// 알림은 모두 이 휴대폰이 스스로 거는 로컬 알림이다. 원격 푸시는 쓰지 않는다(ADR-038).
 import * as Notifications from 'expo-notifications';
-import { doc, setDoc } from 'firebase/firestore';
-
-import { db } from '../config/firebase';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -13,52 +11,37 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function ensurePermissionAndToken(uid: string): Promise<{
-  status: 'granted' | 'denied';
-  token?: string;
-}> {
-  const { status } = await Notifications.requestPermissionsAsync();
-  if (status !== 'granted') return { status: 'denied' };
+export interface PlannedReminder { id: string; at: Date; title: string; body: string; url: string }
 
-  try {
-    const { data: token } = await Notifications.getExpoPushTokenAsync();
-    // userTokens 컬렉션에 격리: 파트너가 users/{uid} 전체를 읽어도 토큰은 노출되지 않음
-    await setDoc(doc(db, 'userTokens', uid), { expoPushToken: token, uid, updatedAt: new Date() });
-    return { status: 'granted', token };
-  } catch (e) {
-    // 시뮬레이터 등 토큰 발급 불가 환경 — 권한은 granted지만 토큰 없음
-    if (__DEV__) console.warn('[notifications] push token unavailable:', e);
-    return { status: 'granted' };
+const signOf = (plan: PlannedReminder) => [plan.at.toISOString(), plan.title, plan.body].join('|');
+
+async function match(prefix: string, plans: PlannedReminder[]): Promise<void> {
+  const wanted = new Map(plans.map(plan => [plan.id, plan]));
+  for (const { identifier, content } of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (!identifier.startsWith(prefix)) continue;
+    const plan = wanted.get(identifier);
+    if (!plan) await Notifications.cancelScheduledNotificationAsync(identifier);
+    else if (content.data?.sign === signOf(plan)) wanted.delete(identifier);
+  }
+  if (wanted.size === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
+  // 같은 ID 로 예약하면 앞의 예약을 대신한다.
+  for (const plan of wanted.values()) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: plan.id,
+      content: { title: plan.title, body: plan.body, data: { url: plan.url, sign: signOf(plan) } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: plan.at },
+    });
   }
 }
 
-const MOOD_REMINDER_ID = 'mood-reminder-daily';
+let queue: Promise<void> = Promise.resolve();
 
-export async function scheduleMoodReminderIfNeeded(hasMoodToday: boolean): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(MOOD_REMINDER_ID).catch(() => {});
-
-  if (hasMoodToday) return;
-
-  // 오늘 20:00 KST = UTC 11:00
-  const now = new Date();
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const trigger = new Date(Date.UTC(
-    kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate(),
-    11, 0, 0,
-  ));
-
-  if (trigger <= now) return; // 이미 20시 지남
-
-  await Notifications.scheduleNotificationAsync({
-    identifier: MOOD_REMINDER_ID,
-    content: {
-      title: '오늘 컨디션을 아직 안 적었어요',
-      body: '상대방이 기다리고 있어요',
-    },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: trigger },
-  });
-}
-
-export async function cancelMoodReminder(): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(MOOD_REMINDER_ID).catch(() => {});
+/**
+ * 이 휴대폰의 예약 가운데 prefix 로 시작하는 것을 plans 와 같게 만든다.
+ * 그대로인 것은 두고 바뀐 것만 다시 건다. 잇달아 불러도 차례로 한다.
+ */
+export function syncReminders(prefix: string, plans: PlannedReminder[]): Promise<void> {
+  const work = queue.then(() => match(prefix, plans));
+  queue = work.catch(() => {});
+  return work;
 }

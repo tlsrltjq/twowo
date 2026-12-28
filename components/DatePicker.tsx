@@ -32,4 +32,5 @@ export function DatePicker({ value, onChange, min, max, onClose, testID }: DateP
   );
 }
 
-const styles = StyleSheet.create({ picker: { alignSelf: 'stretch' } });
+/** iOS 의 선택기는 너비가 정해져 있어, 늘이면 왼쪽으로 치우친다. */
+const styles = StyleSheet.create({ picker: { alignSelf: 'center' } });

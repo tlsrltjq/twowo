@@ -21,6 +21,7 @@ jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn(async (uri: string) => ({ uri, base64: 'QUJD', width: 4, height: 3 })) }));
 jest.mock('@react-native-community/netinfo', () => ({
+  configure: () => {},
   addEventListener: (tell: (s: unknown) => void) => { mockNet.listeners.add(tell); tell({ isInternetReachable: mockNet.online }); return () => mockNet.listeners.delete(tell); },
 }));
 jest.mock('expo-router', () => {
@@ -30,20 +31,25 @@ jest.mock('expo-router', () => {
   Tabs.Screen = function Screen({ options }: { options: { tabBarAccessibilityLabel: string; tabBarButton: (p: object) => ReactNode; tabBarIcon: (p: object) => ReactNode } }) {
     return <View>{options.tabBarButton({ children: options.tabBarIcon({ color: 'black' }), accessibilityLabel: options.tabBarAccessibilityLabel })}</View>;
   };
+  // 묶음의 guard 가 켜진 화면의 이름만 그린다
+  const Stack = ({ children }: { children: ReactNode }) => <View>{children}</View>;
+  Stack.Protected = function Protected({ guard, children }: { guard: boolean; children: ReactNode }) { return guard ? <>{children}</> : null; };
+  Stack.Screen = function Screen({ name }: { name: string }) { return <Text>{`화면 ${name}`}</Text>; };
   return {
-    Tabs,
-    router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn(), dismiss: jest.fn() },
+    Tabs, Stack,
+    router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(() => true) },
     useNavigation: () => ({ dispatch: mockLeave.dispatch }),
+    useNavigationContainerRef: () => null,
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
     useIsFocused: () => true,
     useLocalSearchParams: jest.fn(() => ({})),
     usePathname: jest.fn(() => '/'),
     useSegments: jest.fn(() => ['(tabs)']),
-    Redirect: ({ href }: { href: string }) => <Text>{`이동 ${href}`}</Text>,
   };
 });
 jest.mock('expo-router/react-navigation', () => ({
   usePreventRemove: (blocked: boolean, tell: typeof mockLeave.tell) => { mockLeave.blocked = blocked; mockLeave.tell = tell; },
+  useNavigationState: (pick: (tabs: { index: number; routes: { name: string }[] }) => unknown) => pick({ index: 0, routes: [{ name: 'index' }] }),
 }));
 jest.mock('@react-native-community/datetimepicker', () => {
   const { useEffect } = require('react');

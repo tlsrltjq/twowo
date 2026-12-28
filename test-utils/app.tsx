@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 
 import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
+import { useDeviceStore } from '../core/stores/device.store';
 import { mockLeave, mockNet, mockPickers } from './mocks';
 
 const fake = require('../__mocks__/firebase');
@@ -13,7 +14,7 @@ export const stored = (path: string): Record<string, unknown> | undefined => fak
 export const storedUnder = (prefix: string): [string, Record<string, unknown>][] => [...fake.getMockDb()].filter(([path]: [string]) => path.startsWith(prefix));
 /** 상대가 문서를 지운 것처럼 지우고 구독에 알린다 */
 export const erase = (path: string) => act(async () => { await fake.deleteDoc(fake.doc({}, path)); });
-export const router: Record<'push' | 'back' | 'navigate' | 'replace' | 'dismiss', jest.Mock> = require('expo-router').router;
+export const router: Record<'push' | 'back' | 'navigate' | 'replace' | 'dismiss' | 'canGoBack', jest.Mock> = require('expo-router').router;
 export const setParams = (params: Record<string, string>) => { require('expo-router').useLocalSearchParams.mockReturnValue(params); };
 export const setPath = (path: string) => { require('expo-router').usePathname.mockReturnValue(path); };
 /** 지금 있는 경로 조각. 앱을 막 열어 어디로 갈지 정하는 중이면 빈 배열이다. */
@@ -65,6 +66,11 @@ export function setClock(kst: string) {
   if (jest.isMockFunction(setTimeout) || 'clock' in setTimeout) { jest.setSystemTime(now); return; }
   jest.useFakeTimers({ now, doNotFake: [...REAL_TIME] });
 }
+/**
+ * 잇달아 이어지는 비동기 일(권한 확인 → 예약 …)이 끝나기를 기다린다.
+ * waitFor 에 async 함수를 주지 않는다. 시계를 세운 테스트에서는 act 가 겹쳐, 다음 테스트의 화면이 그려지지 않는다.
+ */
+export const settle = () => act(async () => { await new Promise(done => { setImmediate(done); }); });
 /** 앱을 다시 앞으로 가져온다 */
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
 export const setOnline = (online: boolean) => act(async () => { fake.setMockOffline(!online); mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
@@ -101,7 +107,12 @@ export function resetApp(couple: Record<string, unknown> = {}) {
   }) as never);
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
-  useAuthStore.setState({ user: { uid: 'u1', email: 'me@example.com' } as never, coupleId: 'c1', loading: false, accountDeletionPending: false });
+  router.canGoBack.mockReturnValue(true);
+  useAuthStore.setState({
+    user: { uid: 'u1', email: 'me@example.com' } as never, coupleId: 'c1', loading: false, accountDeletionPending: false,
+    ended: null, needsName: false, setup: null, signingIn: false, waitingForNetwork: false,
+  });
+  useDeviceStore.setState({ accentId: 'orange', mode: 'system', eventReminder: { on: true, at: '21:00' }, todoReminder: { on: false, at: '20:00' } });
   seed('couples/c1', {
     memberIds: ['u1', 'u2'], status: 'active', createdAt: new Date('2026-01-20T03:00:00Z'), anniversaryDate: new Date('2026-01-15T00:00:00Z'),
     coverPhoto: { ref: 'fsphoto:c1/cover', thumb: 'data:image/jpeg;base64,Q09WRVI=', by: 'u2' }, ...couple,
