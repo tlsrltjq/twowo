@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { LogBox, Platform, Settings } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { Crashed } from '../components/Crashed';
 import { Reminders } from '../components/Reminders';
 import { useOpening, usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
@@ -117,4 +118,5 @@ function RootLayout() {
   );
 }
 
+export { Crashed as ErrorBoundary };
 export default Sentry.wrap(RootLayout);

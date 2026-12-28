@@ -11,8 +11,6 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { useDeviceStore } from '../../core/stores/device.store';
 import { resetApp, restoreApp } from '../../test-utils/app';
 
-jest.mock('@sentry/react-native', () => ({ init: jest.fn(), wrap: (view: unknown) => view, reactNavigationIntegration: () => ({ registerNavigationContainer: jest.fn() }) }));
-jest.mock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(), setOptions: jest.fn(), hideAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('../../components/Reminders', () => ({ Reminders: () => null }));

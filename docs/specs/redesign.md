@@ -96,11 +96,14 @@
 
   약관과 계정 삭제는 여러 상태에서 열리므로 보는 사이에 상태가 바뀌어도 남는다. 뒤에 있던 화면이 모두 사라졌으면 뒤로 가기는 지금 상태의 첫 화면으로 간다(`components/goBack.ts`).
 
+- **BR-TB4**: 화면을 그리다 멈춰도 앱이 꺼지지 않는다. "화면을 열지 못했어요"와 다시 열기를 보여 주고 까닭을 오류 기록(Sentry)에 남긴다(`components/Crashed.tsx`). 탭에서 멈추면 탭만, 그 밖에서 멈추면 앱 전체를 다시 연다.
+
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
 | BR-TB1 | 화면 | \_\_tests\_\_/app/tabs-and-settings.test.tsx | 네 탭이 정해진 순서로 있다 |
 | BR-TB2 | 화면 | tabs-and-settings.test.tsx | 읽지 않은 말이 있으면 점이 붙고 소리로도 안다 |
 | BR-TB3 | 단위·화면 | core/auth/session.test.ts, core/auth/place.test.ts, \_\_tests\_\_/app/routes.test.tsx, leaving.test.tsx | 상태마다 있을 곳, 켤 때의 시작 그림과 첫 화면, 들어갈 수 있는 화면, '[regression] [BR-TB3] 약관이나 계정 삭제를 보는 사이에…' |
+| BR-TB4 | 화면 | \_\_tests\_\_/app/crashed.test.tsx | 앱 전체와 탭에서 까닭을 남기고 다시 연다 |
 
 ## 햅틱
 

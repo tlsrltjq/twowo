@@ -22,6 +22,8 @@ jest.mock('react-native/Libraries/Settings/Settings', () => ({ __esModule: true,
 jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@sentry/react-native', () => ({ init: jest.fn(), wrap: (view: unknown) => view, captureException: jest.fn(), reactNavigationIntegration: () => ({ registerNavigationContainer: jest.fn() }) }));
+jest.mock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(), setOptions: jest.fn(), hideAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn(async (uri: string) => ({ uri, base64: 'QUJD', width: 4, height: 3 })) }));
 jest.mock('@react-native-community/netinfo', () => ({
   configure: () => {},

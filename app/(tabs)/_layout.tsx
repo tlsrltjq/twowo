@@ -3,6 +3,7 @@ import { Calendar, Home, MessageCircle, Users } from 'lucide-react-native';
 import { ComponentProps, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Crashed } from '../../components/Crashed';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { LucideIcon } from '../../design-system/IconButton';
 import { useColors } from '../../design-system/ThemeContext';
@@ -11,6 +12,8 @@ import { hairline, radius, size, space, typography } from '../../design-system/t
 import { useUnreadChat } from '../../features/chat/useUnreadChat';
 
 type TabOptions = NonNullable<ComponentProps<typeof Tabs.Screen>['options']>;
+
+export { Crashed as ErrorBoundary };
 
 export default function TabsLayout() {
   const colors = useColors();
