@@ -5,6 +5,7 @@ import { useSubmit } from '../../components/useSubmit';
 import { Member, useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { addDaysYMD, weekdayOf } from '../../core/utils/date';
+import { steadily } from '../../core/utils/firestore';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { Chip } from '../../design-system/Chip';
@@ -47,7 +48,7 @@ export function MoodSheet({ visible, onClose, today, current }: MoodSheetProps) 
     if (!visible || !coupleId || !partner.uid) return;
     let alive = true;
     // 지난 기록은 곁들이는 것이라, 읽지 못하면 비워 둔다.
-    void Promise.all([me.uid, partner.uid].map(async uid => [uid, await getRecentMoods(coupleId, uid)] as const))
+    void Promise.all([me.uid, partner.uid].map(async uid => [uid, await steadily(() => getRecentMoods(coupleId, uid))] as const))
       .then(lists => { if (alive) setWeek(Object.fromEntries(lists)); })
       .catch(error => console.warn('[mood-share] 지난 기록을 읽지 못했어요', error));
     return () => { alive = false; };

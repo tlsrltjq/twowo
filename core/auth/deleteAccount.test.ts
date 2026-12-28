@@ -54,6 +54,12 @@ describe('계정 삭제', () => {
     await expect(deleteAccount('correct')).resolves.toBeUndefined();
     expect(mockCalls.at(-1)).toBe('계정');
   });
+
+  it('[regression] [BR-A3] 기록을 지우다가 연결을 한순간 놓치면 묻지 않고 남은 것부터 이어서 지운다', async () => {
+    mockFails.set('기록', refused('unavailable'));
+    await deleteAccount('correct');
+    expect(mockCalls).toEqual(['확인', '토큰', '정리', '기록', '기록', '확인', '계정']);
+  });
 });
 
 describe('가입과 비밀번호', () => {

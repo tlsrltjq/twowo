@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
+import { steadily } from '../utils/firestore';
 import { ExportError } from './error';
 
 const COLLECTIONS = [
@@ -28,11 +29,13 @@ export interface CoupleExport {
   externalPhotos: string[];
 }
 
+const one = (path: string, id: string) => steadily(() => getDocFromServer(doc(db, path, id)));
+
 /** 서버에서 읽은 현재 공유 기록의 휴대용 사본. 계정·토큰·초대는 포함하지 않는다. */
 export async function buildCoupleExport(coupleId: string, uid: string): Promise<CoupleExport> {
   async function checkMembership() {
-    const user = await getDocFromServer(doc(db, 'users', uid));
-    const pair = await getDocFromServer(doc(db, 'couples', coupleId));
+    const user = await one('users', uid);
+    const pair = await one('couples', coupleId);
     if (user.data()?.coupleId !== coupleId || pair.data()?.status !== 'active' || !pair.data()?.memberIds?.includes(uid)) {
       throw new ExportError('지금 연결된 두 사람의 기록만 내보낼 수 있어요');
     }
@@ -60,7 +63,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
       const filters: QueryConstraint[] = name === 'messages' ? [] : [where('coupleId', '==', coupleId)];
       filters.push(orderBy(documentId()), limit(PAGE_SIZE));
       if (cursor) filters.push(startAfter(cursor));
-      const page = await getDocsFromServer(query(collection(db, path), ...filters));
+      const page = await steadily(() => getDocsFromServer(query(collection(db, path), ...filters)));
       for (const snapshot of page.docs) {
         if (rows.length >= MAX_RECORDS) throw new ExportError('기록이 많아 한 번에 내보내지 못해요');
         const data = { ...snapshot.data(), id: snapshot.id };
@@ -85,7 +88,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
       result.missingPhotos.push(reference);
       continue;
     }
-    const photo = await getDocFromServer(doc(db, 'couples', coupleId, 'photoData', parts[1]));
+    const photo = await one(`couples/${coupleId}/photoData`, parts[1]);
     if (!photo.exists() || typeof photo.data().data !== 'string') result.missingPhotos.push(reference);
     else {
       accountFor(photo.data());

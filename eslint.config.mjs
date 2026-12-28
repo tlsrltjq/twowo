@@ -30,6 +30,11 @@ const NO_RN_TEXT = {
   message: '글자는 design-system/Text 로 그리세요. 한국어를 낱말 단위로 끊고, 휴대폰의 글자 크기를 정한 만큼만 따라가요.',
 };
 
+const NO_AWAIT_IN_BRANCH = {
+  selector: 'ConditionalExpression > :matches(ObjectExpression, ArrayExpression) AwaitExpression',
+  message: '배포용 빌드에서 값이 사라져요(Hermes 컴파일러의 버그, ADR-045). await 한 값을 먼저 변수에 담으세요.',
+};
+
 export default [
   ...filteredExpoConfig,
 
@@ -60,7 +65,7 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_AWAIT_IN_BRANCH],
     },
   },
 

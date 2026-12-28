@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { steadily } from '../utils/firestore';
 import { useBackOnline } from '../utils/useOffline';
 
 export interface Pages<T> {
@@ -28,7 +29,7 @@ export function usePages<T, C>(key: string | null, read: (cursor: C | null) => P
     const mine = ++run.current;
     busy.current = true;
     try {
-      const page = await latest.current(cursor);
+      const page = await steadily(() => latest.current(cursor));
       if (mine === run.current) setState({ key, items: [...before, ...page.items], next: page.next, loading: false, failed: false });
     } catch (error) {
       console.warn(`[pages] ${key} 를 읽지 못했어요`, error);

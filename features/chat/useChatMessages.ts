@@ -1,6 +1,7 @@
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { steadily } from '../../core/utils/firestore';
 import { useBackOnline } from '../../core/utils/useOffline';
 import { appendOlder, ChatHistory, mergeLive, withHeart } from './history';
 import { ChatPage, fetchBackTo, fetchOlderMessages, Message, setHeart, subscribeMessages } from './index';
@@ -41,14 +42,15 @@ export function useChatMessages(coupleId: string | null) {
   /** 읽어 둔 끝에 이어 붙인다. 붙이지 않았으면 false, 읽지 못하면 던진다. */
   const extend = useCallback(async (read: (cursor: QueryDocumentSnapshot) => Promise<ChatPage | null>): Promise<boolean> => {
     const from = latest.current;
-    if (!from?.hasMore || !from.cursor || fetching.current) return false;
+    const cursor = from?.cursor;
+    if (!from?.hasMore || !cursor || fetching.current) return false;
     fetching.current = true;
     setOlder('loading');
     try {
-      const page = await read(from.cursor);
+      const page = await steadily(() => read(cursor));
       setOlder('idle');
       // 그사이 목록이 새로 시작됐으면 이어 붙일 자리가 아니다.
-      if (!page || latest.current?.cursor !== from.cursor) return false;
+      if (!page || latest.current?.cursor !== cursor) return false;
       update(appendOlder(latest.current, page));
       return true;
     } catch (error) {

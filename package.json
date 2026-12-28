@@ -16,6 +16,7 @@
     "e2e": "npm run emulator:seed && MAESTRO_CLI_NO_ANALYTICS=1 maestro test .maestro",
     "lint": "eslint . --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
+    "check:release": "node scripts/check-release.mjs",
     "prepare": "husky"
   },
   "dependencies": {

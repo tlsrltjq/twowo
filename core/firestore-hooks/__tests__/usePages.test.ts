@@ -38,6 +38,16 @@ it('다음 쪽을 읽지 못해도 읽은 것은 남고, 다시 시도하면 그
   expect(read).toHaveBeenLastCalledWith('a', 1);
 });
 
+it('[regression] 연결을 한순간 놓친 것은 알리지 않고 다시 읽는다', async () => {
+  jest.useFakeTimers();
+  read.mockRejectedValueOnce(Object.assign(new Error('끊김'), { code: 'unavailable' })).mockResolvedValueOnce({ items: ['1'], next: null });
+  const { result } = await show();
+  expect(result.current).toMatchObject({ loading: true, failed: false });
+  await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+  expect(result.current).toMatchObject({ items: ['1'], loading: false, failed: false });
+  jest.useRealTimers();
+});
+
 it('key 가 바뀌면 처음부터 읽고, 늦게 온 앞의 답은 버린다', async () => {
   let late = (_: unknown) => {};
   read.mockReturnValueOnce(new Promise(resolve => { late = resolve; })).mockResolvedValueOnce({ items: ['새것'], next: null });

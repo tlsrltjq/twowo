@@ -36,7 +36,7 @@
 
 ## 데이터 페칭 / 상태
 - Firestore 직접 `onSnapshot` 금지 (ADR-014). 기능의 구독 함수는 `listenQuery`/`listenDoc`으로 만들고, 화면은 `useLive`(실시간)·`usePages`(나눠 읽기)로 쓴다. 셋 다 `core/firestore-hooks/`에 있고 아직 모름·비어 있음·읽지 못함을 구분한다. 읽지 못하는 기록이 하나 섞여 있으면 그것만 빼고 넘긴다.
-- 한 번 읽기는 `getDocsFromServer`로 한다. `getDocs`는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘 "없음"으로 보인다(린트가 막는다). 끊긴 동안 읽지 못한 것은 `useBackOnline`으로 다시 읽는다. `usePages`에는 이미 들어 있다.
+- 한 번 읽기는 `getDocsFromServer`로 한다. `getDocs`는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘 "없음"으로 보인다(린트가 막는다). 끊긴 동안 읽지 못한 것은 `useBackOnline`으로 다시 읽는다. 연결을 한순간 놓치면 Firestore가 다시 해 보지 않고 바로 실패하므로, 여러 번 이어 읽거나 화면에 보여 줄 읽기는 `steadily`(`core/utils/firestore.ts`)로 감싼다. `usePages`에는 둘 다 들어 있다.
 - 같은 화면에서 같은 쿼리 중복 구독 금지 → 부모에서 한 번 구독, props 하향.
 - Zustand store **4개만** (`auth`/`couple`/`ui`/`feature`). 지금은 `auth`와 `device`(이 휴대폰에만 두는 설정. `ui` 자리) 둘만 쓴다. 서버 상태 store 저장 금지. 새 store 추가 전 사용자 확인.
   → 훅 코드·store 책임/영속화 표: **`docs/_archive/frontend.md` 데이터 페칭 훅 / Zustand**

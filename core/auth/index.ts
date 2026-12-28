@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 
 import { auth } from '../config/firebase';
+import { steadily } from '../utils/firestore';
 import { prepareAccountDeletion } from './accountDeletion';
 import { eraseMine } from './eraseMine';
 import { authCode } from './errors';
@@ -70,7 +71,7 @@ export async function deleteAccount(password: string): Promise<void> {
   await getIdToken(user, true); // 규칙에서도 방금 확인한 사람인지 본다
   await prepareAccountDeletion(user.uid);
   try {
-    await eraseMine(user.uid);
+    await steadily(() => eraseMine(user.uid)); // 이미 지운 것은 없으므로 처음부터 다시 불러도 된다
     await deleteUser(await confirmMe(password)); // 지우는 데 오래 걸렸으면 확인한 때가 지나 있다
   } catch (error) {
     throw new AccountDeletionPendingError(error);
