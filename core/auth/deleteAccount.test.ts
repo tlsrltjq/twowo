@@ -14,7 +14,7 @@ jest.mock('firebase/auth', () => ({
   deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
 }));
 jest.mock('firebase/firestore', () => ({ doc: jest.fn(), deleteDoc: jest.fn().mockRejectedValue(new Error('permission-denied')) }));
-jest.mock('./accountDeletion', () => ({ prepareAccountDeletion: (...args: unknown[]) => mockPrepare(...args) }), { virtual: true });
+jest.mock('./accountDeletion', () => ({ prepareAccountDeletion: (...args: unknown[]) => mockPrepare(...args) }));
 
 beforeEach(() => {
   jest.clearAllMocks();
