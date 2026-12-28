@@ -6,17 +6,18 @@ import { CodeInput } from '../../components/start/CodeInput';
 import { MyCode } from '../../components/start/MyCode';
 import { StepBody, StepFrame } from '../../components/start/StepFrame';
 import { useSubmit } from '../../components/useSubmit';
-import { enterCouple } from '../../core/auth/session';
+import { enterCouple, recheckConnection } from '../../core/auth/session';
 import { rememberSetup } from '../../core/auth/setup';
 import { createInvite, Invite, joinByCode, myInvite, subscribeCouple } from '../../core/couple';
 import { CODE_LENGTH } from '../../core/couple/generateCode';
 import { timeLeft } from '../../core/couple/timeLeft';
 import { JoinError, JoinErrorReason } from '../../core/couple/types';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { steadily } from '../../core/utils/firestore';
 import { useBackOnline, useOffline } from '../../core/utils/useOffline';
 import { useMinute } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
-import { SaveFailed } from '../../design-system/LoadFailed';
+import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
 import { Skeleton } from '../../design-system/Skeleton';
 import { size } from '../../design-system/tokens';
 
@@ -36,18 +37,30 @@ export default function CoupleConnectScreen() {
   const [view, setView] = useState<'choose' | 'mine' | 'enter'>('choose');
   /** 만들어 둔 코드. 아직 모르면 undefined */
   const [invite, setInvite] = useState<Invite | null | undefined>(undefined);
+  /** 만들어 둔 코드가 있는지 읽지 못했다. 없다고 하면 새로 만들게 되어, 보내 둔 코드가 죽는다. */
+  const [unknown, setUnknown] = useState(false);
   const [code, setCode] = useState('');
   const making = useSubmit('invite', { quiet: true });
   const joining = useSubmit('join');
   useMinute();
   const alive = Boolean(invite && timeLeft(invite.expiresAt));
 
-  const recall = useCallback(() => {
+  const recall = useCallback(async () => {
     if (!uid) return;
-    myInvite(uid).then(found => { setInvite(found); if (found) setView('mine'); }, () => setInvite(was => was ?? null));
+    setUnknown(false);
+    try {
+      const found = await steadily(() => myInvite(uid));
+      // 쓸 수 있는 코드가 없으면 상대가 그것으로 이미 들어온 것일 수 있다.
+      if (!found && await recheckConnection(uid)) return;
+      setInvite(found);
+      if (found) setView('mine');
+    } catch (error) {
+      console.error('[connect] 내 코드를 읽지 못했어요', error);
+      setUnknown(true);
+    }
   }, [uid]);
-  useEffect(recall, [recall]);
-  useBackOnline(() => { if (!invite) recall(); });
+  useEffect(() => { void recall(); }, [recall]);
+  useBackOnline(() => { if (!invite) void recall(); });
 
   // 상대가 내 코드로 들어온 순간을 안다. 받은 코드를 넣는 화면에 있어도 지켜본다.
   const waitingFor = invite?.coupleId;
@@ -60,7 +73,16 @@ export default function CoupleConnectScreen() {
     if (!uid) return;
     setView('mine'); setInvite(null);
     void making.submit(async () => {
-      const made = await createInvite(uid);
+      let made: Invite;
+      try {
+        made = await createInvite(uid);
+      } catch (error) {
+        // 답만 끊겼으면 서버에는 만들어져 있다. 그 사이 상대가 들어왔으면 이미 이어져 있다.
+        if (await recheckConnection(uid).catch(() => false)) return;
+        const found = await myInvite(uid).catch(() => null);
+        if (!found || !timeLeft(found.expiresAt)) throw error;
+        made = found;
+      }
       await rememberSetup(uid, made.coupleId, 'since');
       setInvite(made);
       // 새로 연결하기 시작했으니 지난 연결은 되돌릴 수 없다.
@@ -70,7 +92,16 @@ export default function CoupleConnectScreen() {
 
   const join = (text: string) => {
     if (!uid) return;
-    void joining.submit(async () => { await enterCouple(uid, (await joinByCode(uid, text)).coupleId); });
+    void joining.submit(async () => {
+      try {
+        await enterCouple(uid, (await joinByCode(uid, text)).coupleId);
+      } catch (error) {
+        // 답만 끊겼으면 이미 이어져 있다. 아니면 지난 연결을 놓았는지, 내 코드를 거뒀는지 다시 본다.
+        if (await recheckConnection(uid).catch(() => false)) return;
+        await myInvite(uid).then(setInvite, () => {});
+        throw error;
+      }
+    });
   };
   const type = (text: string) => {
     if (text !== code) joining.clear();
@@ -90,7 +121,7 @@ export default function CoupleConnectScreen() {
       {view === 'choose' && (
         <StepBody
           heading="상대와 연결해요" sub={ended ? '새로 연결하기 시작하면 지난 연결은 되돌릴 수 없어요.' : '한 사람이 코드를 만들고, 다른 사람이 그 코드를 넣으면 이어져요.'}
-          footer={invite === undefined ? <><Skeleton height={size.row} /><Skeleton height={size.row} /></> : (
+          footer={invite === undefined ? (unknown ? <LoadFailed onRetry={() => { void recall(); }} /> : <><Skeleton height={size.row} /><Skeleton height={size.row} /></>) : (
             <>
               <Button testID="btn-make-code" label={alive ? '내 코드 보기' : '코드 만들기'} size="lg" onPress={alive ? () => setView('mine') : make} disabled={offline && !alive} />
               <Button testID="btn-have-code" label="받은 코드가 있어요" size="lg" variant="secondary" onPress={() => setView('enter')} />

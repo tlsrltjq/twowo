@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
 import { clearCoverPhoto, setCoverPhoto } from '../../core/couple/cover';
@@ -15,8 +15,18 @@ import { hairline, radius, size, space, typography } from '../../design-system/t
 import { useSubmit } from '../useSubmit';
 import { CoverImage } from './CoverImage';
 
-/** 커버 사진 고르기. 가입 마지막 단계와 설정이 함께 쓴다. removable 이 false 면 빼는 단추를 두지 않는다. */
-export function CoverForm({ removable = true, onSaved }: { removable?: boolean; onSaved?: () => void }) {
+interface CoverFormProps {
+  /** false 면 빼는 단추를 두지 않는다 */
+  removable?: boolean;
+  /** 고르기 시작했다 */
+  onPick?: () => void;
+  /** 올리는 중인지 */
+  onBusy?: (busy: boolean) => void;
+  onSaved?: () => void;
+}
+
+/** 커버 사진 고르기. 가입 마지막 단계와 설정이 함께 쓴다. */
+export function CoverForm({ removable = true, onPick, onBusy, onSaved }: CoverFormProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const uid = useAuthStore(s => s.user?.uid);
@@ -25,9 +35,11 @@ export function CoverForm({ removable = true, onSaved }: { removable?: boolean; 
   /** 올리는 동안 먼저 보여 줄 사진 */
   const [uploading, setUploading] = useState<string | null>(null);
   const { busy, failed, submit } = useSubmit('cover');
+  useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
 
   const change = async () => {
     if (!uid || !couple || busy) return;
+    onPick?.();
     const picked = await choosePhoto();
     if (!picked || picked === 'remove') return;
     setUploading(picked.uri);

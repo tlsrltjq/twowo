@@ -4,10 +4,11 @@ import type { User } from 'firebase/auth';
 import { disconnectCouple, ensureUserDoc, readConnection, restoreCouple, subscribeCouple } from '../couple';
 import { forgetMembers } from '../members/cache';
 import { useAuthStore } from '../stores/auth.store';
+import { steadily } from '../utils/firestore';
 import { AccountDeletionPendingError, deleteAccount, subscribeAuthState } from './index';
 import { recallCoupleId, rememberCoupleId } from './lastCouple';
 import { placeOf } from './place';
-import { recallSetup, rememberSetup } from './setup';
+import { recallSetup, rememberSetup, SetupStep } from './setup';
 
 /** 확인이 이보다 늦으면 이 기기가 마지막으로 확인한 연결로 먼저 들어간다. */
 const SLOW_CHECK_MS = 3_000;
@@ -26,12 +27,30 @@ export async function enterCouple(uid: string, coupleId: string): Promise<void> 
   useAuthStore.setState({ coupleId, ended: null, setup: 'since' });
 }
 
+/**
+ * 서버에 적힌 연결로 상태를 맞추고, 이어져 있는지 돌려준다.
+ * 연결을 바꾸는 일이 실패했다고 나와도 답만 끊겼거나 그 사이 상대가 먼저 했을 수 있다. 그때 무엇이 남았는지 다시 본다.
+ */
+export async function recheckConnection(uid: string): Promise<boolean> {
+  const [{ deleting }, { coupleId, ended }] = await steadily(async () => {
+    const account = await ensureUserDoc(uid, '');
+    return [account, await readConnection(account.coupleId)] as const;
+  });
+  const now = useAuthStore.getState();
+  if (now.user?.uid !== uid) return false;
+  if (deleting) useAuthStore.setState({ ...NOBODY, accountDeletionPending: true });
+  else if (coupleId === null) useAuthStore.setState({ coupleId: null, ended });
+  else if (coupleId !== now.coupleId) await enterCouple(uid, coupleId);
+  return coupleId !== null;
+}
+
 /** 연결을 끊는다. 끝나면 끊긴 화면으로 간다. */
 export async function leaveCouple(): Promise<void> {
   const { user, coupleId } = useAuthStore.getState();
   if (!user || !coupleId) return;
   await disconnectCouple(user.uid, coupleId);
-  useAuthStore.setState({ coupleId: null, ended: { coupleId, by: user.uid } });
+  // 상대가 먼저 끊은 것을 지켜보던 쪽(followCouple)이 이미 알렸으면 끊은 사람을 나로 고쳐 적지 않는다.
+  if (useAuthStore.getState().coupleId === coupleId) useAuthStore.setState({ coupleId: null, ended: { coupleId, by: user.uid } });
 }
 
 /** 끊은 연결을 되돌린다. 서버가 거절하면(permission-denied) 이제 되돌릴 수 없는 연결이다. */
@@ -55,17 +74,19 @@ export async function removeAccount(password: string): Promise<void> {
     if (uid) await Promise.all([forgetMembers(uid), rememberCoupleId(uid, null), rememberSetup(uid, '', null)]);
   } catch (error) {
     if (error instanceof AccountDeletionPendingError) useAuthStore.setState({ ...NOBODY, accountDeletionPending: true });
+    // 지켜보기를 멈춘 사이 상대가 끊었을 수 있다. 실패를 알리는 일은 기다리지 않는다.
+    else if (uid) void recheckConnection(uid).catch(() => {});
     throw error;
   } finally {
     removing = false;
   }
 }
 
-/** 연결한 뒤의 한 걸음을 마쳤거나 건너뛰었다 */
-export function passSetup(): void {
+/** 연결한 뒤의 한 걸음을 마쳤거나 건너뛰었다. 건너뛴 뒤에 늦게 끝난 저장은 그다음 걸음까지 넘기지 않는다. */
+export function passSetup(step: SetupStep): void {
   const { user, coupleId, setup } = useAuthStore.getState();
-  if (!user || !coupleId) return;
-  const next = setup === 'since' ? 'cover' : null;
+  if (!user || !coupleId || setup !== step) return;
+  const next = step === 'since' ? 'cover' : null;
   useAuthStore.setState({ setup: next });
   void rememberSetup(user.uid, coupleId, next);
 }

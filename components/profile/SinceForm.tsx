@@ -27,7 +27,11 @@ export function SinceForm({ heading, submitLabel = '저장', onPick, onSaved }: 
   // iOS 달력은 늘 하루가 골라져 있고 그날을 다시 눌러도 알려 주지 않는다. 그래서 표시된 날을 고른 날로 본다.
   const day = picked ?? saved ?? today;
 
-  const save = () => { if (couple) void submit(() => setSince(couple.id, day), onSaved); };
+  const save = () => {
+    if (!couple) return;
+    onPick?.();
+    void submit(() => setSince(couple.id, day), onSaved);
+  };
 
   return (
     <View style={styles.fill}>

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PasswordInput } from '../../components/form/PasswordInput';
 import { LinkText } from '../../components/settings/LinkText';
+import { useCloseWhenDone } from '../../components/useCloseWhenDone';
 import { useSubmit } from '../../components/useSubmit';
 import { changePassword, sendPasswordReset } from '../../core/auth';
 import { authMessage, isWrongPassword } from '../../core/auth/errors';
@@ -32,8 +33,9 @@ export default function PasswordScreen() {
   const change = useSubmit('password');
   const mail = useSubmit('password-mail');
   const busy = change.busy || mail.busy;
+  const close = useCloseWhenDone();
 
-  const submit = handleSubmit(({ current, next }) => { mail.clear(); void change.submit(() => changePassword(current, next), () => { Alert.alert(CHANGED); router.back(); }); });
+  const submit = handleSubmit(({ current, next }) => { mail.clear(); void change.submit(() => changePassword(current, next), () => { Alert.alert(CHANGED); close(); }); });
   const forgot = () => {
     if (!email) return;
     change.clear();

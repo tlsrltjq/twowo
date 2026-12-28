@@ -16,27 +16,30 @@ import { radius, size } from '../../design-system/tokens';
 export default function StartCoverScreen() {
   const { me, partner, couple, loading } = useMembers();
   const cover = couple?.coverPhoto ?? null;
+  /** 내가 고르고 있다. 이때는 상대가 걸어도 화면을 바꾸지 않는다. */
   const [changing, setChanging] = useState(false);
+  const [sending, setSending] = useState(false);
+  const pass = () => passSetup('cover');
   const theirs = cover && cover.by !== me.uid && !changing ? cover : null;
 
   return (
     <StepFrame
-      step={5} onBack={changing && cover ? () => setChanging(false) : undefined} testID="screen-start-cover"
-      right={theirs ? undefined : <Button testID="btn-skip" label={cover?.by === me.uid ? '다음' : '건너뛰기'} variant="ghost" size="sm" onPress={passSetup} />}
+      step={5} onBack={changing && !sending && cover ? () => setChanging(false) : undefined} testID="screen-start-cover"
+      right={theirs ? undefined : <Button testID="btn-skip" label={cover?.by === me.uid ? '다음' : '건너뛰기'} variant="ghost" size="sm" onPress={pass} />}
     >
       {loading ? <StepBody heading="첫 화면에 걸 사진"><Skeleton height={size.cover} /></StepBody> : theirs ? (
         <StepBody
           heading={`${iGa(partner.name)} 이 사진을 걸었어요`}
           footer={
             <>
-              <Button testID="btn-agree" label="맞아요" size="lg" onPress={passSetup} />
+              <Button testID="btn-agree" label="맞아요" size="lg" onPress={pass} />
               <Button testID="btn-change" label="고칠게요" size="lg" variant="secondary" onPress={() => setChanging(true)} />
             </>
           }
         >
           <View style={styles.frame} testID="cover-preview"><CoverImage cover={theirs} /></View>
         </StepBody>
-      ) : <StepBody heading="첫 화면에 걸 사진"><WithMembers><CoverForm removable={false} onSaved={passSetup} /></WithMembers></StepBody>}
+      ) : <StepBody heading="첫 화면에 걸 사진"><WithMembers><CoverForm removable={false} onPick={() => setChanging(true)} onBusy={setSending} onSaved={pass} /></WithMembers></StepBody>}
     </StepFrame>
   );
 }

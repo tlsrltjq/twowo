@@ -22,11 +22,12 @@ export default function StartSinceScreen() {
   /** 내가 고르고 있다. 이때는 상대가 정해도 화면을 바꾸지 않는다. */
   const [picking, setPicking] = useState(false);
   const confirm = saved !== null && !picking;
+  const pass = () => passSetup('since');
 
   return (
     <StepFrame
       step={4} onBack={saved !== null && picking ? () => setPicking(false) : undefined} testID="screen-start-since"
-      right={confirm ? undefined : <Button testID="btn-skip" label="건너뛰기" variant="ghost" size="sm" onPress={passSetup} />}
+      right={confirm ? undefined : <Button testID="btn-skip" label="건너뛰기" variant="ghost" size="sm" onPress={pass} />}
     >
       <View style={styles.pair}>{loading ? <SkeletonBlock lines={1} /> : <AvatarPair people={[me, partner]} size="lg" />}</View>
       {confirm ? (
@@ -34,14 +35,14 @@ export default function StartSinceScreen() {
           heading={`${iGa(partner.name)} ${formatDay(saved, today)}로 정했어요`} sub={`오늘이 ${daysBetween(saved, today) + 1}일째예요. 맞나요?`}
           footer={
             <>
-              <Button testID="btn-agree" label="맞아요" size="lg" onPress={passSetup} />
+              <Button testID="btn-agree" label="맞아요" size="lg" onPress={pass} />
               <Button testID="btn-change" label="고칠게요" size="lg" variant="secondary" onPress={() => setPicking(true)} />
             </>
           }
         />
       ) : (
         <WithMembers padded>
-          <SinceForm heading={`${waGwa(partner.name)} 연결됐어요. 언제부터 만났어요?`} submitLabel="다음" onPick={() => setPicking(true)} onSaved={passSetup} />
+          <SinceForm heading={`${waGwa(partner.name)} 연결됐어요. 언제부터 만났어요?`} submitLabel="다음" onPick={() => setPicking(true)} onSaved={pass} />
         </WithMembers>
       )}
     </StepFrame>

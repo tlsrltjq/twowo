@@ -6,12 +6,22 @@ import { runTransaction } from 'firebase/firestore';
 import { Share, StyleSheet } from 'react-native';
 
 import CoupleConnectScreen from '../../app/(auth)/couple-connect';
+import { joinByCode } from '../../core/couple';
 import { readCode } from '../../core/couple/generateCode';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { comeBack, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('../../core/auth', () => ({ signOut: jest.fn(async () => {}) }));
+const { getDocFromServer } = require('firebase/firestore') as { getDocFromServer: jest.Mock };
+const lost = () => Object.assign(new Error('unavailable'), { code: 'unavailable' });
+/** 다음 트랜잭션은 서버가 받아들였지만 답이 끊긴다. skip 은 그 앞에 그대로 둘 트랜잭션 수 */
+const loseAnswer = (skip = 0) => {
+  const transaction = runTransaction as jest.Mock;
+  const real = transaction.getMockImplementation()!;
+  for (let i = 0; i < skip; i++) transaction.mockImplementationOnce(real);
+  transaction.mockImplementationOnce(async (...args: unknown[]) => { await real(...args); throw lost(); });
+};
 
 const at = (kst: string) => new Date(`${kst.replace(' ', 'T')}:00+09:00`);
 const hexOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).color as string;
@@ -84,6 +94,32 @@ describe('코드 만들기', () => {
     expect(useAuthStore.getState()).toMatchObject({ coupleId: 'c-u1', setup: 'since' });
   });
 
+  it('[regression] [BR-SU3] 화면이 열리기 직전에 상대가 들어왔어도 이어진 것을 안다', async () => {
+    invitedBy('u1', 'ABC234');
+    await joinByCode('u2', 'ABC234');
+    await renderApp(<CoupleConnectScreen />);
+    expect(useAuthStore.getState()).toMatchObject({ coupleId: 'c-u1', setup: 'since' });
+  });
+
+  it('[regression] [BR-SU3] 만들어 둔 코드를 읽지 못했으면 없다고 하지 않는다. 새로 만들면 보내 둔 코드가 죽는다', async () => {
+    invitedBy('u1', 'ABC234');
+    const real = getDocFromServer.getMockImplementation()!;
+    getDocFromServer.mockRejectedValue(new Error('읽기 실패'));
+    await renderApp(<CoupleConnectScreen />);
+    expect(screen.queryByTestId('btn-make-code')).toBeNull();
+    getDocFromServer.mockImplementation(real);
+    await tap('load-failed-retry');
+    expect(screen.getByTestId('my-code')).toHaveTextContent('ABC234');
+  });
+
+  it('[regression] 코드는 만들어졌는데 답만 끊겼으면 그 코드를 보여 준다', async () => {
+    await renderApp(<CoupleConnectScreen />);
+    loseAnswer(1);
+    await tap('btn-make-code');
+    expect(screen.queryByTestId('save-failed')).toBeNull();
+    expect(screen.getByTestId('my-code')).toHaveTextContent(stored('users/u1')!.activeInviteCode as string);
+  });
+
   it('만들지 못하면 까닭을 적고 다시 누르게 하고, 인터넷이 없으면 누를 수 없다', async () => {
     await renderApp(<CoupleConnectScreen />);
     (runTransaction as jest.Mock).mockRejectedValueOnce(new Error('저장 실패'));
@@ -146,6 +182,33 @@ describe('받은 코드 넣기', () => {
     expect(screen.queryByTestId('save-failed')).toBeNull();
   });
 
+  it('[regression] [BR-SU3] 이어졌는데 답만 끊겼으면 틀린 코드라고 하지 않고 다음 걸음으로 간다', async () => {
+    invitedBy('u2', 'ABC234');
+    await open();
+    loseAnswer(1); // 앞의 연결을 놓는 것 다음이 합류다
+    await type('ABC234');
+    expect(useAuthStore.getState()).toMatchObject({ coupleId: 'c-u2', setup: 'since' });
+    expect(screen.queryByTestId('save-failed')).toBeNull();
+    expect(screen.queryByTestId('btn-join-again')).toBeNull();
+  });
+
+  it('[regression] [BR-11] 서로의 코드를 함께 넣어 둘 다 실패하면, 거둔 내 코드를 살아 있는 것처럼 보여 주지 않는다', async () => {
+    invitedBy('u1', 'ABC234'); invitedBy('u2', 'BCD345');
+    await renderApp(<CoupleConnectScreen />);
+    await tap('btn-back'); await tap('btn-have-code');
+    await act(async () => {
+      const theirs = joinByCode('u2', 'ABC234').catch(() => {});
+      void type('BCD345');
+      await theirs;
+    });
+    expect(storedUnder('invitations/')).toHaveLength(0);
+    expect(useAuthStore.getState().coupleId).toBeNull();
+    await tap('btn-back');
+    expect(screen.getByLabelText('코드 만들기')).toBeTruthy();
+    await tap('btn-make-code');
+    expect(stored(`invitations/${screen.getByTestId('my-code').props.children}`)).toBeDefined();
+  });
+
   it('[BR-6] 내가 만든 코드면 상대가 넣어야 한다고 알리고, 내 코드는 그대로 둔다', async () => {
     invitedBy('u1', 'ABC234');
     await renderApp(<CoupleConnectScreen />);
@@ -157,14 +220,36 @@ describe('받은 코드 넣기', () => {
 });
 
 describe('끊긴 뒤 새로 연결하기', () => {
-  it('[BR-D4] 새 코드를 만들면 지난 연결은 되돌릴 수 없다고 미리 알리고, 만들기 전에는 돌아갈 수 있다', async () => {
+  /** 내가 끊어 둔 연결이 서버와 앱에 남아 있다 */
+  const ended = () => {
+    seed('couples/c1', { memberIds: ['u1', 'u3'], status: 'disconnected', disconnectedBy: 'u1' });
+    seed('users/u1', { id: 'u1', displayName: '민서', coupleId: 'c1' });
     useAuthStore.setState({ ended: { coupleId: 'c1', by: 'u1' } });
+  };
+  it('[BR-D4] 새 코드를 만들면 지난 연결은 되돌릴 수 없다고 미리 알리고, 만들기 전에는 돌아갈 수 있다', async () => {
+    ended();
     await renderApp(<CoupleConnectScreen />);
     expect(screen.getByText('새로 연결하기 시작하면 지난 연결은 되돌릴 수 없어요.')).toBeTruthy();
     await tap('btn-back');
     expect(router.back).toHaveBeenCalled();
     await tap('btn-make-code');
     expect(useAuthStore.getState().ended).toBeNull();
+  });
+
+  it('[regression] [BR-D4] 틀린 코드를 넣은 것만으로는 되돌릴 기회가 사라지지 않지만, 지난 연결을 놓은 뒤에 실패하면 더 내밀지 않는다', async () => {
+    ended();
+    await renderApp(<CoupleConnectScreen />);
+    await tap('btn-have-code');
+    await type('ZZZ999');
+    expect(useAuthStore.getState().ended).toEqual({ coupleId: 'c1', by: 'u1' });
+    invitedBy('u2', 'ABC234');
+    const transaction = runTransaction as jest.Mock;
+    transaction.mockImplementationOnce(transaction.getMockImplementation()!); // 놓기는 되고
+    transaction.mockRejectedValueOnce(lost()); // 합류는 안 됐다
+    await type('ABC234');
+    expect(stored('users/u1')!.coupleId).toBeNull();
+    expect(useAuthStore.getState().ended).toBeNull();
+    expect(screen.getByTestId('btn-join-again')).toBeTruthy();
   });
 });
 

@@ -13,7 +13,7 @@ import { typedEmail } from '../../components/start/typedEmail';
 import { sendPasswordReset, signInWithEmail, signUpWithEmail } from '../../core/auth';
 import { choosePhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { failNextWrite, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, tap } from '../../test-utils/app';
+import { answerWrites, failNextWrite, holdWrites, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, tap } from '../../test-utils/app';
 
 jest.mock('../../core/auth', () => ({ signUpWithEmail: jest.fn(async () => {}), signInWithEmail: jest.fn(async () => {}), sendPasswordReset: jest.fn(async () => {}), signOut: jest.fn(async () => {}) }));
 jest.mock('expo-image-picker', () => ({}));
@@ -214,6 +214,36 @@ describe('연결한 뒤의 두 걸음', () => {
     await tap('btn-since-save');
     expect(screen.getByTestId('save-failed')).toBeTruthy();
     expect(step()).toBe('since');
+  });
+
+  it('[regression] [BR-SU1] 저장이 늦게 끝나도 그다음 걸음을 건너뛰지 않고, 저장하는 사이 상대가 정해도 화면이 바뀌지 않는다', async () => {
+    resetApp({ anniversaryDate: null }); at('since');
+    await renderApp(<SinceStep />);
+    holdWrites();
+    await tap('btn-since-save'); // 달력을 건드리지 않고 표시된 오늘로
+    await act(async () => { seed('couples/c1', { ...stored('couples/c1'), anniversaryDate: new Date('2026-11-01T00:00:00Z') }); });
+    expect(screen.getByTestId('since-days')).toBeTruthy();
+    await tap('btn-skip');
+    expect(step()).toBe('cover');
+    await answerWrites(true);
+    expect(step()).toBe('cover');
+  });
+
+  it('[regression] [BR-SU1] 커버를 고르고 올리는 사이 상대가 먼저 걸어도 화면이 바뀌지 않고, 올리는 동안에는 뒤로 가지 못한다', async () => {
+    resetApp({ coverPhoto: null }); at('cover');
+    let picked = (_: unknown) => {};
+    (choosePhoto as jest.Mock).mockReturnValueOnce(new Promise(resolve => { picked = resolve; }));
+    await renderApp(<CoverStep />);
+    await tap('btn-cover-pick');
+    await act(async () => { seed('couples/c1', { ...stored('couples/c1'), coverPhoto: { ref: 'fsphoto:c1/theirs', thumb: 'data:image/jpeg;base64,VA==', by: 'u2' } }); });
+    expect(screen.queryByText('지우가 이 사진을 걸었어요')).toBeNull();
+    let encoded = (_: unknown) => {};
+    require('expo-image-manipulator').manipulateAsync.mockImplementationOnce(() => new Promise(resolve => { encoded = resolve; }));
+    await act(async () => { picked({ uri: 'file:///mine.jpg', width: 1200, height: 900 }); });
+    expect(screen.queryByTestId('btn-back')).toBeNull(); // 올리는 중
+    await act(async () => { encoded({ uri: 'file:///out.jpg', base64: 'QUJD', width: 1200, height: 900 }); });
+    expect(stored('couples/c1')!.coverPhoto).toMatchObject({ by: 'u1' });
+    expect(step()).toBeNull();
   });
 
   it('[BR-SU1] 상대가 건 커버는 확인만 받고, 없으면 고르거나 건너뛴다', async () => {

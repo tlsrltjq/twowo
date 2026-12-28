@@ -144,6 +144,18 @@ describe('[BR-PW1] 비밀번호 바꾸기', () => {
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 
+  it('[regression] 바꾸는 사이 밀어서 나가면, 바꿨다고만 알리고 그 앞의 화면은 닫지 않는다', async () => {
+    let done = () => {};
+    (changePassword as jest.Mock).mockReturnValueOnce(new Promise<void>(resolve => { done = resolve; }));
+    const view = await renderApp(<PasswordScreen />);
+    await fill();
+    await tap('btn-password-save');
+    await view.unmount();
+    await act(async () => { done(); });
+    expect(alert.mock.calls.at(-1)![0]).toBe('비밀번호를 바꿨어요');
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
   it('지금 비밀번호가 틀리면 그 말을 하고, 적은 것은 그대로 둔다', async () => {
     refuse('auth/invalid-credential');
     await renderApp(<PasswordScreen />);

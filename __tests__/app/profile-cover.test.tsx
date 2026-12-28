@@ -70,6 +70,17 @@ describe('프로필', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  it('[regression] 저장하는 사이 밀어서 나가면, 끝났을 때 그 앞의 화면까지 닫지 않는다', async () => {
+    let done = () => {};
+    mockSave.mockReturnValueOnce(new Promise<void>(resolve => { done = resolve; }));
+    const view = await render(<ProfileScreen />);
+    await fireEvent.changeText(screen.getByTestId('input-profile-name'), '구름');
+    await fireEvent.press(screen.getByTestId('btn-profile-save'));
+    await view.unmount();
+    await act(async () => { done(); });
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
   it('[BR-PF1] 이름을 비우면 저장할 수 없다', async () => {
     await render(<ProfileScreen />);
     await fireEvent.changeText(screen.getByTestId('input-profile-name'), '  ');

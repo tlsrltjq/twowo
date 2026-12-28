@@ -153,6 +153,7 @@ describe('계정 삭제', () => {
     await tap('btn-confirm-delete');
     expect(remove).toHaveBeenCalledTimes(2);
     await tap('btn-signout');
+    expect(alert).toHaveBeenLastCalledWith('로그아웃할까요?', '아직 다 지우지 못했어요. 다시 로그인하면 이어서 지울 수 있어요.', expect.anything());
     await answerAlert(alert, '로그아웃');
     expect(signOut).toHaveBeenCalledTimes(1);
   });

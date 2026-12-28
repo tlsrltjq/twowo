@@ -57,20 +57,23 @@ const emitDoc = (path: string) => {
 
 /**
  * 서버의 답을 기다리는 쓰기. 실제 SDK 처럼 이 기기에는 바로 보이고, 답이 올 때까지 끝나지 않으며, 서버가 넣는 시각은 비어 있다.
- * setMockHolding(true) 뒤의 setDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
+ * setMockHolding(true) 뒤의 setDoc·updateDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
  */
-const held = new Map<string, { ok: () => void; no: (e: Error) => void }>();
+const held = new Map<string, { ok: () => void; no: (e: Error) => void; was: Record<string, any> | undefined }>();
 let mockHolding = false;
 export const setMockHolding = (on: boolean) => { mockHolding = on; };
 export const answerMockWrites = (accepted: boolean) => {
   const all = [...held];
   held.clear();
-  for (const [path, { ok, no }] of all) {
+  for (const [path, { ok, no, was }] of all) {
     if (accepted) { ok(); emitDoc(path); continue; }
     no(new Error('permission-denied'));
-    setImmediate(() => { store.delete(path); emitDoc(path); }); // 거절을 먼저 알리고, 그다음에 목록에서 빠진다
+    setImmediate(() => { if (was) store.set(path, was); else store.delete(path); emitDoc(path); }); // 거절을 먼저 알리고, 그다음에 쓰기 전으로 돌아간다
   }
 };
+/** 붙잡아 두는 중이면 답이 올 때까지 끝나지 않는 약속 */
+const waitForServer = (path: string, was: Record<string, any> | undefined) =>
+  mockHolding ? new Promise<void>((ok, no) => { held.set(path, { ok, no, was: held.has(path) ? held.get(path)!.was : was }); }) : undefined;
 const stamped = new WeakSet<object>();
 const unstamped = (data: Record<string, any>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v && typeof v === 'object' && stamped.has(v) ? null : v]));
 
@@ -111,12 +114,13 @@ export const addDoc = jest.fn(async (colRef: QueryRef, data: Record<string, any>
 
 export const setDoc = jest.fn(async (ref: DocRef, data: Record<string, any>, opts?: { merge?: boolean }) => {
   mockCached?.push(ref.path); // 이 기기에서 쓴 것은 바로 보인다
+  const was = store.get(ref.path);
   if (opts?.merge && store.has(ref.path)) {
     store.set(ref.path, { ...store.get(ref.path), ...data });
   } else {
     store.set(ref.path, data);
   }
-  const answer = mockHolding ? new Promise<void>((ok, no) => { held.set(ref.path, { ok, no }); }) : undefined;
+  const answer = waitForServer(ref.path, was);
   emitDoc(ref.path);
   await answer;
 });
@@ -134,8 +138,11 @@ const applyPatch = (data: Record<string, any>, patch: Record<string, any>): Reco
 };
 
 export const updateDoc = jest.fn(async (ref: DocRef, patch: Record<string, any>) => {
-  store.set(ref.path, applyPatch(store.get(ref.path) ?? {}, patch));
+  const was = store.get(ref.path);
+  store.set(ref.path, applyPatch(was ?? {}, patch));
+  const answer = waitForServer(ref.path, was);
   emitDoc(ref.path);
+  await answer;
 });
 
 export const deleteDoc = jest.fn(async (ref: DocRef) => {

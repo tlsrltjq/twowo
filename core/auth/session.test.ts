@@ -146,11 +146,15 @@ describe('[BR-SU1] 연결한 뒤의 걸음', () => {
     expect(place()).toBe('since');
     await restart();
     expect(place()).toBe('since');
-    passSetup();
+    passSetup('since');
     expect(place()).toBe('cover');
     await restart();
     expect(place()).toBe('cover');
-    passSetup();
+    passSetup('since'); // 늦게 끝난 앞 걸음의 답
+    expect(place()).toBe('cover');
+    passSetup('cover');
+    expect(place()).toBe('app');
+    passSetup('since'); // 두 걸음을 다 지난 뒤에 닿은 답
     expect(place()).toBe('app');
     await restart();
     expect(place()).toBe('app');
@@ -206,6 +210,35 @@ describe('이어진 커플을 지켜본다', () => {
     await leaveCouple();
     couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'b' });
     expect(useAuthStore.getState().ended).toEqual({ coupleId: 'pair', by: 'b' });
+  });
+
+  it('[regression] [BR-D1] 둘이 함께 끊어 상대의 것이 먼저 닿았으면, 내가 끊은 것으로 고쳐 적지 않는다. 되돌리기는 끊은 사람만 할 수 있다', async () => {
+    (disconnectCouple as jest.Mock).mockImplementationOnce(async () => { couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'b' }); });
+    await leaveCouple();
+    expect(useAuthStore.getState()).toMatchObject({ coupleId: null, ended: { coupleId: 'pair', by: 'b' } });
+  });
+
+  it('[regression] [BR-A1] 비밀번호를 확인하는 사이 상대가 끊었으면, 틀린 뒤에 끊긴 화면으로 간다', async () => {
+    (deleteAccount as jest.Mock).mockImplementationOnce(async () => {
+      couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'b' });
+      throw Object.assign(new Error('wrong'), { code: 'auth/wrong-password' });
+    });
+    (readConnection as jest.Mock).mockResolvedValueOnce({ coupleId: null, ended: { coupleId: 'pair', by: 'b' } });
+    await expect(removeAccount('pw')).rejects.toThrow('wrong');
+    await flush();
+    expect(place()).toBe('ended');
+    expect(useAuthStore.getState().ended).toEqual({ coupleId: 'pair', by: 'b' });
+  });
+
+  it('[regression] [BR-A3] 지우겠다는 표시가 서버에 남았는데 답만 끊겼으면, 연결 화면이 아니라 마저 지우는 화면으로 간다', async () => {
+    (deleteAccount as jest.Mock).mockImplementationOnce(async () => {
+      couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'a' });
+      throw Object.assign(new Error('답이 끊김'), { code: 'unavailable' });
+    });
+    (ensureUserDoc as jest.Mock).mockResolvedValueOnce({ name: '', coupleId: null, deleting: true });
+    await expect(removeAccount('pw')).rejects.toThrow('답이 끊김');
+    await flush();
+    expect(place()).toBe('deleting');
   });
 
   it('[BR-A3] 계정을 지우는 동안에는 끊긴 화면으로 보내지 않고, 덜 지웠으면 마저 지우는 화면에 머문다', async () => {

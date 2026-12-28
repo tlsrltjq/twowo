@@ -23,7 +23,8 @@
 - 들어갈 수 있는 화면은 상태가 정한다(`core/auth/place.ts`, `app/_layout.tsx`의 `Stack.Protected`, ADR-042). 로그인·연결·끊기가 끝나면 상태만 바꾸고 `router`로 옮기지 않는다. 새 화면을 만들면 어느 묶음에 드는지 `_layout.tsx`에 적는다.
 - 여러 상태에서 열리는 화면(약관, 계정 삭제)의 뒤로 가기는 `components/goBack.ts`를 쓴다.
 - 이벤트 생성 = modal, 상세 = push. 꺼 둔 기능은 오늘·우리 탭에서 빠지고 탭은 그대로 둔다.
-- 에러 바운더리 2단: `app/_layout.tsx`(치명) + `(tabs)/_layout.tsx`(탭 격리).
+- 에러 바운더리 2단: `app/_layout.tsx`(치명) + `(tabs)/_layout.tsx`(탭 격리). 둘 다 `components/Crashed`를 `ErrorBoundary`로 내보낸다.
+- 저장이 끝나고 닫는 화면은 `router.back()`을 바로 부르지 않고 `components/useCloseWhenDone`을 쓴다. 저장하는 사이 밀어서 나간 사람에게서 그 앞의 화면까지 닫지 않게 한다.
   → 전체 라우트 트리·진입 분기 코드: **`docs/_archive/frontend.md` 네비게이션 구조**
 
 ## 폼
