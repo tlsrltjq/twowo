@@ -35,7 +35,7 @@ describe('subscribeMessages', () => {
   });
 
   it('[BR-1] 메시지 콜백 호출 시 id·senderId·text·createdAt 포함', () => {
-    seedMockDb('couples/msg1', {
+    seedMockDb('couples/couple-abc/messages/msg1', {
       senderId: 'u1',
       text: '안녕',
       createdAt: { toDate: () => new Date('2024-06-15T10:00:00') },
@@ -50,8 +50,8 @@ describe('subscribeMessages', () => {
   });
 
   it('imageUrl 필드 있으면 포함, 없으면 생략', () => {
-    seedMockDb('couples/m1', { senderId: 'u1', text: '', imageUrl: 'https://img.url', createdAt: { toDate: () => new Date() } });
-    seedMockDb('couples/m2', { senderId: 'u2', text: '텍스트', createdAt: { toDate: () => new Date() } });
+    seedMockDb('couples/couple-abc/messages/m1', { senderId: 'u1', text: '', imageUrl: 'https://img.url', createdAt: { toDate: () => new Date() } });
+    seedMockDb('couples/couple-abc/messages/m2', { senderId: 'u2', text: '텍스트', createdAt: { toDate: () => new Date() } });
 
     const received: any[] = [];
     subscribeMessages('couple-abc', page => received.push(...page.messages));

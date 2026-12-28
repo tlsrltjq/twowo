@@ -1,74 +1,66 @@
-import {
-  addDoc,
-  collection,
-  doc,
-  DocumentData,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  where,
-} from 'firebase/firestore';
+import { collection, doc, DocumentData, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 
+import { albumData, albumRef } from '../../core/album';
 import { db } from '../../core/config/firebase';
-import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple } from '../../core/photos';
+import { listenQuery } from '../../core/firestore-hooks/listen';
+import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple, toDataUrl } from '../../core/photos';
 import { getTodayKST } from '../../core/utils/date';
+import { tsToDate } from '../../core/utils/firestore';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'extra';
 
 // 4개 고정 슬롯 (순서: 아침·점심·간식·저녁)
-export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'snack', 'dinner'];
+export const MEAL_TYPES: Exclude<MealType, 'extra'>[] = ['breakfast', 'lunch', 'snack', 'dinner'];
 
 export const MEAL_LABEL: Record<MealType, string> = {
   breakfast: '아침',
   lunch:     '점심',
   dinner:    '저녁',
   snack:     '간식',
-  extra:     '추가',
+  extra:     '더 찍은 것',
 };
-
 
 export interface FoodLog {
   id: string;
-  coupleId: string;
   userId: string;
   date: string;
   mealType: MealType;
   name: string;
   photoUrl: string | null;
+  thumb: string | null;
+  /** 상대가 남긴 하트 */
+  hearted: boolean;
   loggedAt: Date;
 }
 
-function fromFirestore(id: string, data: DocumentData): FoodLog {
+function read(snap: QueryDocumentSnapshot<DocumentData>): FoodLog {
+  // 방금 누른 하트가 서버 시각을 받기 전에도 바로 보이도록 어림한 시각을 쓴다.
+  const d = snap.data({ serverTimestamps: 'estimate' });
   return {
-    id,
-    coupleId: data.coupleId,
-    userId:   data.userId,
-    date:     data.date,
-    mealType: data.mealType,
-    name:     data.name ?? '',
-    photoUrl: data.photoUrl ?? null,
-    loggedAt: data.loggedAt?.toDate() ?? new Date(),
+    id: snap.id, userId: d.userId, date: d.date, mealType: d.mealType, name: d.name ?? '',
+    photoUrl: d.photoUrl ?? null, thumb: d.thumb ?? null, hearted: d.heartAt != null, loggedAt: tsToDate(d.loggedAt),
   };
 }
 
-// 현재 시간에 따라 기본 mealType 추천
-export function suggestMealType(): MealType {
-  const h = new Date().getHours();
-  if (h >= 6  && h < 10) return 'breakfast';
-  if (h >= 11 && h < 15) return 'lunch';
-  if (h >= 17 && h < 21) return 'dinner';
-  return 'snack';
+export type Meal = Exclude<MealType, 'extra'>;
+
+/** 지금 시각의 끼니. 05~11시 아침, 11~14시 점심, 14~17시 간식, 17~24시 저녁. 자정부터 5시까지는 없다. */
+export function mealAt(hour: number): Meal | null {
+  if (hour < 5) return null;
+  if (hour < 11) return 'breakfast';
+  if (hour < 14) return 'lunch';
+  return hour < 17 ? 'snack' : 'dinner';
 }
 
 // 사진과 식사 기록의 생성·교체를 같은 트랜잭션으로 처리한다.
 async function writeMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string, id?: string): Promise<void> {
   const date = getTodayKST();
   const foodRef = id ? doc(db, 'foodLogs', id) : doc(collection(db, 'foodLogs'));
-  const encoded = await encodeJpeg(localUri, { maxSide: 800, quality: 0.75 });
+  const [encoded, small] = await Promise.all([
+    encodeJpeg(localUri, { maxSide: 800, quality: 0.75 }),
+    encodeJpeg(localUri, { maxSide: 320, quality: 0.5, maxChars: 80_000 }),
+  ]);
+  const thumb = toDataUrl(small.base64);
   const photo = makePhotoWrite(coupleId, userId, encoded);
   const previous = await runTransaction(db, async tx => {
     const current = await tx.get(foodRef);
@@ -76,46 +68,21 @@ async function writeMealPhoto(coupleId: string, userId: string, mealType: MealTy
     if (old && (old.coupleId !== coupleId || old.userId !== userId)) throw new Error('내 식사 기록만 변경할 수 있습니다');
     const oldRef = photoDataRefForCouple(old?.photoUrl, coupleId);
     await tx.set(photo.ref, photo.data);
-    await tx.set(foodRef, { coupleId, userId, date, mealType, name: MEAL_LABEL[mealType], photoUrl: photo.url, loggedAt: serverTimestamp() });
-    if (oldRef) await tx.delete(oldRef);
+    await tx.set(foodRef, { coupleId, userId, date, mealType, name: MEAL_LABEL[mealType], photoUrl: photo.url, thumb, loggedAt: serverTimestamp() });
+    await tx.set(albumRef(coupleId, photo.ref.id), albumData({ date, source: 'food', sourceId: foodRef.id, ref: photo.url, thumb, by: userId }));
+    if (oldRef) { await tx.delete(oldRef); await tx.delete(albumRef(coupleId, oldRef.id)); }
     return old?.photoUrl as string | undefined;
   });
   forgetPhoto(previous);
 }
 
 export async function setMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string): Promise<void> {
-  if (!MEAL_TYPES.includes(mealType)) throw new Error('유효하지 않은 식사 타입입니다');
+  if (!(MEAL_TYPES as MealType[]).includes(mealType)) throw new Error('유효하지 않은 식사 타입입니다');
   await writeMealPhoto(coupleId, userId, mealType, localUri, `${coupleId}_${userId}_${getTodayKST()}_${mealType}`);
 }
 
 export async function addExtraPhoto(coupleId: string, userId: string, localUri: string): Promise<void> {
   await writeMealPhoto(coupleId, userId, 'extra', localUri);
-}
-
-// BR-DF1: 1~50자, 공백 금지. BR-DF2: 유효 mealType 검증. (텍스트 기반 — 레거시 호환)
-export async function logFood(
-  coupleId: string,
-  userId: string,
-  mealType: MealType,
-  name: string,
-): Promise<void> {
-  const trimmed = name.trim();
-  if (trimmed.length === 0 || trimmed.length > 50) {
-    throw new Error('메뉴 이름은 1~50자여야 합니다');
-  }
-  if (!MEAL_TYPES.includes(mealType)) {
-    throw new Error('유효하지 않은 식사 타입입니다');
-  }
-  const date = getTodayKST();
-  await addDoc(collection(db, 'foodLogs'), {
-    coupleId,
-    userId,
-    date,
-    mealType,
-    name: trimmed,
-    photoUrl: null,
-    loggedAt: serverTimestamp(),
-  });
 }
 
 // BR-DF5: 삭제 (내 기록만 — 보안 규칙에서 userId 검증)
@@ -126,47 +93,20 @@ export async function deleteFood(id: string): Promise<void> {
     if (!snap.exists()) return undefined;
     const data = snap.data();
     const photo = photoDataRefForCouple(data.photoUrl, data.coupleId);
-    if (photo) await tx.delete(photo);
+    if (photo) { await tx.delete(photo); await tx.delete(albumRef(data.coupleId, photo.id)); }
     await tx.delete(ref);
     return data.photoUrl as string | undefined;
   });
   forgetPhoto(previous);
 }
 
-// ─── subscriptions / queries ──────────────────────────────────────────────────
-
-// BR-DF3/4: 오늘 날짜 실시간 구독
-export function subscribeTodayFood(
-  coupleId: string,
-  cb: (logs: FoodLog[]) => void,
-): () => void {
-  const today = getTodayKST();
-  const q = query(
-    collection(db, 'foodLogs'),
-    where('coupleId', '==', coupleId),
-    where('date', '==', today),
-    orderBy('loggedAt', 'asc'),
-  );
-  return onSnapshot(
-    q,
-    snap => { cb(snap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData))); },
-    () => { cb([]); },
-  );
+/** BR-DF7: 상대 사진에 하트를 남기거나 거둔다. 내 사진에는 남길 수 없다(보안 규칙). */
+export async function setFoodHeart(id: string, on: boolean): Promise<void> {
+  await updateDoc(doc(db, 'foodLogs', id), { heartAt: on ? serverTimestamp() : null });
 }
 
-// 히스토리: 오늘 이전 기록, 최신 날짜부터. 같은 날은 끼니 순.
-export async function getFoodHistory(
-  coupleId: string,
-  limitDays = 30,
-): Promise<FoodLog[]> {
-  const snap = await getDocs(query(
-    collection(db, 'foodLogs'),
-    where('coupleId', '==', coupleId),
-    where('date', '<', getTodayKST()),
-    orderBy('date', 'desc'),
-    limit(limitDays * 4 * 2 + 20),
-  ));
-  return snap.docs
-    .map(d => fromFirestore(d.id, d.data() as DocumentData))
-    .sort((a, b) => b.date.localeCompare(a.date) || a.mealType.localeCompare(b.mealType));
+// BR-DF3/4/6: 하루치를 실시간으로. 지난 날도 날짜로 바로 읽으므로 얼마나 쌓였든 빠지지 않는다.
+export function subscribeFoodDay(coupleId: string, date: string, next: (logs: FoodLog[]) => void, fail?: (e: Error) => void): () => void {
+  const q = query(collection(db, 'foodLogs'), where('coupleId', '==', coupleId), where('date', '==', date), orderBy('loggedAt', 'asc'));
+  return listenQuery(q, read, next, fail);
 }

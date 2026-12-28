@@ -1,0 +1,38 @@
+/**
+ * 화면 테스트가 함께 쓰는 가짜 모듈. 화면 코드보다 먼저 걸려야 하므로 테스트 파일에서
+ *   import '../../test-utils/mocks';
+ * 처럼 이름 없이 불러온다(이름 없는 import 는 정렬 규칙에서도 맨 앞에 남는다).
+ */
+import 'react-native-gesture-handler/jestSetup';
+
+import type { ReactNode } from 'react';
+
+export const mockNet = { online: true, listeners: new Set<(s: unknown) => void>() };
+
+jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
+jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
+jest.mock('../core/config/firebase', () => ({ db: {}, auth: {}, storage: {} }));
+jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn(async (uri: string) => ({ uri, base64: 'QUJD', width: 4, height: 3 })) }));
+jest.mock('@react-native-community/netinfo', () => ({
+  addEventListener: (tell: (s: unknown) => void) => { mockNet.listeners.add(tell); tell({ isInternetReachable: mockNet.online }); return () => mockNet.listeners.delete(tell); },
+}));
+jest.mock('expo-router', () => {
+  const { useEffect } = require('react');
+  const { Text, View } = require('react-native');
+  const Tabs = ({ children }: { children: ReactNode }) => <View>{children}</View>;
+  Tabs.Screen = function Screen({ options }: { options: { tabBarAccessibilityLabel: string; tabBarButton: (p: object) => ReactNode; tabBarIcon: (p: object) => ReactNode } }) {
+    return <View>{options.tabBarButton({ children: options.tabBarIcon({ color: 'black' }), accessibilityLabel: options.tabBarAccessibilityLabel })}</View>;
+  };
+  return {
+    Tabs,
+    router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+    useIsFocused: () => true,
+    useLocalSearchParams: jest.fn(() => ({})),
+    usePathname: jest.fn(() => '/'),
+    Redirect: ({ href }: { href: string }) => <Text>{`이동 ${href}`}</Text>,
+  };
+});

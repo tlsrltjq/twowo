@@ -98,7 +98,7 @@ export default [
 
   // 테스트/목 파일: any 허용, onSnapshot 제한 해제, require() 허용 (jest.mock 패턴)
   {
-    files: ['**/__tests__/**/*.ts', '**/*.test.ts', '**/*.test.tsx', '**/__mocks__/**/*.ts'],
+    files: ['**/__tests__/**/*.ts', '**/*.test.ts', '**/*.test.tsx', '**/__mocks__/**/*.ts', 'test-utils/**'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       'no-restricted-imports': 'off',

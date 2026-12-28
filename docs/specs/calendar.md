@@ -149,7 +149,7 @@ export async function deletePhoto(photoId: string): Promise<void>   // 메타 + 
 | BR-4 | 단위 | core/calendar/schema.test.ts | '[BR-4] rating 1~5 정수, 그 외 거부' |
 | BR-5 | 단위·통합 | core/storage/__tests__/upload.test.ts / __tests__/integration/photo-recovery.test.ts | 20장 한도·19장에서 두 동시 업로드 |
 | BR-6 | 단위 | core/photos/__tests__/photos.test.ts | 크기·품질 인자와 단계별 축소 확인. 실제 JPEG·EXIF는 네이티브 미검증 |
-| BR-7 | 통합·화면 | __tests__/integration/photo-recovery.test.ts / app/event/__tests__/EventDetail.test.tsx | 저장 거부·통신 장애·응답 유실 후 중복 없는 재시도 |
+| BR-7 | 통합·화면 | __tests__/integration/photo-recovery.test.ts / __tests__/app/event-detail.test.tsx | 저장 거부·통신 장애·응답 유실 후 중복 없는 재시도 |
 | BR-8 | 단위·통합 | core/calendar/__tests__/deleteEvent.test.ts / core/storage/__tests__/delete.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 사진·이벤트 삭제와 서버 거부 시 원본·메타 보존 |
 | BR-9 | 수동 | qa-checklist | 캘린더 점 색상이 design-system 토큰과 일치 |
 | BR-10 | 단위 | core/calendar/__tests__/subscribeEvents.test.ts | '[BR-10] 사진 뷰 정렬 = event.date desc' ✅ |

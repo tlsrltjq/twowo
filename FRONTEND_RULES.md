@@ -27,10 +27,11 @@
 ## 폼
 - `react-hook-form` + `zod` 강제 (ADR-012). 스키마는 `core/{도메인}/schema.ts`.
 - BR-* 의 길이/포맷 제한은 zod 로 이중 강제. 폼 화면은 `<KeyboardAware>` 래퍼 필수.
+- 저장·보내기 버튼은 `components/useSubmit.ts`로 만든다. 두 번 눌러도 한 번만 저장하고, 실패하면 입력을 지우지 않고 알리며, 햅틱을 함께 낸다.
   → 코드 예시: **`docs/_archive/frontend.md` 폼 처리**
 
 ## 데이터 페칭 / 상태
-- Firestore 직접 `onSnapshot` 금지 → `core/firestore-hooks/` 의 `useFirestoreDoc`/`useFirestoreQuery` 만 (ADR-014).
+- Firestore 직접 `onSnapshot` 금지 (ADR-014). 기능의 구독 함수는 `listenQuery`/`listenDoc`으로 만들고, 화면은 `useLive`(실시간)·`usePages`(나눠 읽기)로 쓴다. 셋 다 `core/firestore-hooks/`에 있고 아직 모름·비어 있음·읽지 못함을 구분한다.
 - 같은 화면에서 같은 쿼리 중복 구독 금지 → 부모에서 한 번 구독, props 하향.
 - Zustand store **4개만** (`auth`/`couple`/`ui`/`feature`). 서버 상태 store 저장 금지. 새 store 추가 전 사용자 확인.
   → 훅 코드·store 책임/영속화 표: **`docs/_archive/frontend.md` 데이터 페칭 훅 / Zustand**

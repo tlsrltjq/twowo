@@ -3,8 +3,8 @@ import type { AppFeature } from './types';
 const registry: AppFeature[] = [
   {
     id:          'mood-share',
-    name:        '오늘의 컨디션',
-    description: '에너지·기분·만날 수 있는지를 매일 나눠요',
+    name:        '상태 한 줄',
+    description: '지금 어떤지, 오늘 만날 수 있는지를 한 줄로 나눠요',
     status:      'active',
   },
   {
@@ -15,8 +15,8 @@ const registry: AppFeature[] = [
   },
   {
     id:          'date-decision',
-    name:        '둘다좋아',
-    description: '데이트 장소를 둘이 투표해서 정해요',
+    name:        '어디 갈까',
+    description: '가고 싶은 곳을 모아 둘이 골라요',
     status:      'experimental',
   },
   {
@@ -34,12 +34,12 @@ const registry: AppFeature[] = [
   {
     id:          'daily-food',
     name:        '오늘의 밥',
-    description: '오늘 먹은 끼니를 사진으로 서로 보여줘요',
+    description: '오늘 먹은 끼니를 사진으로 보여 줘요',
     status:      'experimental',
   },
   {
     id:          'first-moments',
-    name:        '우리가 처음 한 것들',
+    name:        '처음 한 것들',
     description: '둘이 처음 해본 일을 날짜와 함께 남겨요',
     status:      'experimental',
   },
@@ -57,7 +57,7 @@ const registry: AppFeature[] = [
   },
   {
     id:          'our-playlist',
-    name:        '우리의 플레이리스트',
+    name:        '플레이리스트',
     description: '그때 자주 듣던 노래를 메모와 함께 모아요',
     status:      'experimental',
   },

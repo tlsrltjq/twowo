@@ -1,8 +1,11 @@
 // 일정 사진 업로드 (ADR-032: Cloud Storage 대신 Firestore 에 저장)
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
+import { albumData, albumRef } from '../album';
 import { auth, db } from '../config/firebase';
 import { encodeJpeg, makePhotoWrite, toDataUrl } from '../photos';
+import { toKSTYMD } from '../utils/date';
+import { tsToDate } from '../utils/firestore';
 
 const MAX_PHOTOS = 20;
 
@@ -53,9 +56,12 @@ export async function uploadPhoto(
     await tx.set(photo.ref, photo.data);
     await tx.set(metaRef, {
       id: photoId, eventId: ctx.eventId, coupleId: ctx.coupleId,
-      originalUrl: photo.url, thumbUrl, width: original.width, height: original.height,
+      originalUrl: photo.url, thumbUrl, width: original.width, height: original.height, uploadedBy: uid,
       createdAt: serverTimestamp(),
     });
+    await tx.set(albumRef(ctx.coupleId, photoId), albumData({
+      date: toKSTYMD(tsToDate(event.data().date)), source: 'event', sourceId: ctx.eventId, ref: photo.url, thumb: thumbUrl, by: uid,
+    }));
     await tx.update(eventRef, { photoIds: [...ids, photoId], updatedAt: serverTimestamp() });
     return { photoId, originalUrl: photo.url, thumbUrl };
   });

@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, runTransaction,where } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
+import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
 import { forgetPhoto, photoDataRefForCouple } from '../photos';
 
@@ -36,6 +37,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
       const originalRef = photoDataRefForCouple(data.originalUrl, coupleId);
       if (originalRef) await tx.delete(originalRef);
       await tx.delete(refs[i]!);
+      await tx.delete(albumRef(coupleId, ids[i]!));
       originals.push(data.originalUrl);
       legacyPaths.push(...[data.storagePath, data.thumbnailPath].filter((p): p is string => typeof p === 'string' && !!p));
     }

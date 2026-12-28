@@ -69,5 +69,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   title:     { ...typography.body, color: colors.text.primary, flexShrink: 1 },
   sub:       { ...typography.label, fontWeight: typography.body.fontWeight, fontFamily: typography.body.fontFamily, color: colors.text.muted },
   value:     { ...typography.caption, color: colors.text.muted, maxWidth: '50%' },
-  dot:       { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: colors.accent.primary },
+  dot:       { width: size.dot, height: size.dot, borderRadius: radius.pill, backgroundColor: colors.accent.primary },
 });

@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
-import { useTodayKST } from './useToday';
+import { useHourKST, useTodayKST } from './useToday';
 
 describe('useTodayKST', () => {
   let listeners: ((s: string) => void)[] = [];
@@ -39,5 +39,15 @@ describe('useTodayKST', () => {
     await unmount();
     expect(listeners).toHaveLength(0);
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('[BR-TD8] 켜 둔 채 정각을 넘기면 시가 바뀐다', async () => {
+    jest.setSystemTime(new Date('2026-12-31T01:59:30Z'));
+    const { result } = await renderHook(() => useHourKST());
+    expect(result.current).toBe(10);
+    await act(async () => { jest.advanceTimersByTime(32_000); });
+    expect(result.current).toBe(11);
+    await act(async () => { jest.advanceTimersByTime(3_600_000); });
+    expect(result.current).toBe(12);
   });
 });

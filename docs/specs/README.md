@@ -17,14 +17,15 @@
 | 1단계 | [`auth-couple.md`](./auth-couple.md) | users / couples / invitations |
 | 2단계 | [`calendar.md`](./calendar.md) | calendarEvents / photos |
 | 3a 둘다좋아 | [`vote.md`](./vote.md) | dateCandidates / voteSessions |
-| 3b 컨디션 | [`mood.md`](./mood.md) | moodChecks |
+| 3b 상태 한 줄 | [`mood.md`](./mood.md) | moodChecks |
 | 3c 빙고 | [`bingo.md`](./bingo.md) | bingoBoards |
-| 4단계 홈/알림 | [`home.md`](./home.md) | (합성 view) |
-| 5+6단계 실험실/설정 | [`lab-settings.md`](./lab-settings.md) | featureSettings / couples |
+| 4단계 알림 | [`home.md`](./home.md) | userTokens / 로컬 알림 |
+| 개편 오늘·우리 탭 | [`today.md`](./today.md), [`us.md`](./us.md) | couples/{id}/album (그 밖은 기능별 컬렉션) |
+| 5+6단계 설정·쓰는 기능 | [`lab-settings.md`](./lab-settings.md) | featureSettings / couples |
 | 7단계 수동 기록 보관 | [`record-export.md`](./record-export.md) | 기존 공유 컬렉션 읽기 / JSON 파일 |
 | 신규 자기전 한마디 | [`night-message.md`](./night-message.md) | nightMessages |
 | 신규 칭찬 저금통 | [`compliment-jar.md`](./compliment-jar.md) | compliments |
-| 신규 오늘 뭐 먹었어 | [`daily-food.md`](./daily-food.md) | foodLogs |
+| 신규 오늘의 밥 | [`daily-food.md`](./daily-food.md) | foodLogs |
 | 신규 처음 한 것들 | [`first-moments.md`](./first-moments.md) | firstMoments |
 | 신규 선물 위시리스트 | [`gift-wishlist.md`](./gift-wishlist.md) | wishlistItems |
 | 신규 오늘의 고마움 | [`daily-gratitude.md`](./daily-gratitude.md) | gratitudeEntries |

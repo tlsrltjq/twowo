@@ -1,0 +1,202 @@
+import '../../test-utils/mocks';
+
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import TodayScreen from '../../app/(tabs)/index';
+import { comeBack, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, tap } from '../../test-utils/app';
+
+jest.mock('../../core/notifications', () => ({ scheduleMoodReminderIfNeeded: jest.fn(async () => {}) }));
+const mockOpen = jest.fn();
+jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
+
+const mood = (uid: string, date: string, more: object = {}) => seed(`moodChecks/c1_${uid}_${date}`, { coupleId: 'c1', userId: uid, date, mood: 'okay', canMeet: true, memo: null, updatedAt: new Date(), ...more });
+const event = (id: string, title: string, date: string, more: object = {}) => seed(`calendarEvents/${id}`, {
+  coupleId: 'c1', createdBy: 'u1', type: 'date', title, date: new Date(`${date}T00:00:00Z`), endDate: null, photoIds: [], createdAt: new Date(), updatedAt: new Date(), ...more,
+});
+const todoIds = () => screen.queryAllByTestId(/^todo-(?!done|failed)[a-z]+$/).map(n => n.props.testID.slice(5));
+
+beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); mockOpen.mockReset(); });
+afterEach(restoreApp);
+
+describe('커버와 상대의 한 줄', () => {
+  it('날짜와 함께한 일수를 커버 위에 보여 준다', async () => {
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('12월 28일 월요일')).toBeTruthy();
+    expect(screen.getByTestId('cover-days')).toHaveTextContent('348일째');
+  });
+
+  it('커버가 없으면 두 프로필과 일수를 두고, 할 것에 "커버 사진 걸기"가 들어간다', async () => {
+    resetApp({ coverPhoto: null });
+    for (const uid of ['u1', 'u2']) mood(uid, '2026-12-28');
+    seed('featureSettings/a', { coupleId: 'c1', featureId: 'daily-food', enabled: false });
+    seed('featureSettings/b', { coupleId: 'c1', featureId: 'night-message', enabled: false });
+    await renderApp(<TodayScreen />);
+    expect(screen.getByTestId('cover-empty')).toBeTruthy();
+    expect(todoIds()).toEqual(['gratitude', 'cover']);
+    await fireEvent.press(screen.getByTestId('todo-cover'));
+    expect(router.push).toHaveBeenCalledWith('/settings/cover');
+  });
+
+  it('상대가 한 줄을 남기지 않았으면 이름으로 알려 주고, 누르면 채팅으로 간다', async () => {
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('지우는 아직 조용해요')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('partner-line'));
+    expect(router.navigate).toHaveBeenCalledWith('/chat');
+  });
+
+  it('한 줄을 적었으면 그 말을, 기분만 골랐으면 기분과 만날 수 있는지를 보여 준다', async () => {
+    mood('u2', '2026-12-28', { memo: '회의가 길어져서 지쳤어' });
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('회의가 길어져서 지쳤어')).toBeTruthy();
+    expect(screen.getByText('지우 · 오늘 만날 수 있음')).toBeTruthy();
+    await act(async () => { mood('u2', '2026-12-28'); });
+    expect(screen.getByText('기분 보통 · 오늘 만날 수 있음')).toBeTruthy();
+    expect(screen.getByText('지우')).toBeTruthy();
+  });
+
+  it('내가 이미 남겼으면 여기서 다시 열어 고칠 수 있다', async () => {
+    mood('u1', '2026-12-28', { memo: '배고파' });
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('나 · 배고파')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('btn-my-mood'));
+    expect(screen.getByTestId('input-mood-memo').props.value).toBe('배고파');
+  });
+});
+
+describe('오늘 할 것', () => {
+  it('[BR-TD2] 상대가 먼저 고른 투표와 안 읽은 칭찬이 코랄 점과 함께 앞에 온다', async () => {
+    seed('voteSessions/v1', { coupleId: 'c1', status: 'in_progress', choices: { u2: 'x' }, startedAt: new Date() });
+    seed('compliments/k1', { coupleId: 'c1', fromUid: 'u2', toUid: 'u1', text: '멋져', readAt: null, createdAt: new Date() });
+    seed('foodLogs/f1', { coupleId: 'c1', userId: 'u2', date: '2026-12-28', mealType: 'dinner', name: '저녁', photoUrl: null, thumb: 'data:image/jpeg;base64,RA==', heartAt: null, loggedAt: new Date() });
+    await renderApp(<TodayScreen />);
+    expect(todoIds()).toEqual(['vote', 'compliment', 'dinner']);
+    expect(screen.getByTestId('todo-vote-dot')).toBeTruthy();
+    expect(screen.queryByTestId('todo-dinner-dot')).toBeNull();
+    expect(screen.getByText('지우가 먼저 올렸어요')).toBeTruthy();
+    for (const [id, route] of [['vote', '/(features)/vote'], ['compliment', '/(features)/compliment-jar']]) {
+      await fireEvent.press(screen.getByTestId(`todo-${id}`));
+      expect(router.push).toHaveBeenLastCalledWith(route);
+    }
+  });
+
+  it('[BR-TD3] 꺼 둔 기능은 나오지 않는다', async () => {
+    seed('featureSettings/a', { coupleId: 'c1', featureId: 'daily-food', enabled: false });
+    await renderApp(<TodayScreen />);
+    expect(todoIds()).toEqual(['gratitude', 'night']);
+    await fireEvent.press(screen.getByTestId('todo-night'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/(features)/night-message', params: { type: 'night' } });
+  });
+
+  it('[BR-TD4] 다 끝내면 "오늘은 여기까지"와 내일 아침에 나올 것을 보여 준다', async () => {
+    seed('gratitudeEntries/c1_u1_2026-12-28', { coupleId: 'c1', userId: 'u1', date: '2026-12-28', message: '고마워', updatedAt: new Date() });
+    seed('nightMessages/n', { coupleId: 'c1', userId: 'u1', date: '2026-12-28', type: 'night', text: '잘 자', sentAt: new Date() });
+    seed('foodLogs/f', { coupleId: 'c1', userId: 'u1', date: '2026-12-28', mealType: 'dinner', name: '저녁', photoUrl: null, heartAt: null, loggedAt: new Date() });
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('오늘은 여기까지')).toBeTruthy();
+    expect(screen.getByText('내일 아침에는 좋은 아침 한 마디와 상태 한 줄이 나와요')).toBeTruthy();
+  });
+
+  it('찍은 밥 사진을 올리지 못하면 그 줄에서 다시 올릴 수 있다', async () => {
+    mockOpen.mockResolvedValue({ uri: 'file:///meal.jpg', width: 4, height: 3 });
+    const manipulate = require('expo-image-manipulator').manipulateAsync as jest.Mock;
+    manipulate.mockRejectedValueOnce(new Error('메모리 부족'));
+    await renderApp(<TodayScreen />);
+    await fireEvent.press(screen.getByTestId('todo-dinner'));
+    await waitFor(() => expect(screen.getByText('올리지 못했어요. 다시 눌러 주세요')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('todo-dinner'));
+    await waitFor(() => expect(stored('foodLogs/c1_u1_2026-12-28_dinner')).toBeTruthy());
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+    expect(todoIds()).toEqual(['gratitude', 'night']);
+  });
+
+  it('[BR-TD7] 일부를 읽지 못하면 읽은 것은 그대로 두고 다시 시도를 붙인다. 다 끝냈다고 말하지 않는다', async () => {
+    const recover = failReads('gratitudeEntries');
+    await renderApp(<TodayScreen />);
+    expect(todoIds()).toEqual(['dinner', 'night']);
+    expect(screen.getByTestId('todo-failed')).toBeTruthy();
+    expect(screen.queryByTestId('todo-done')).toBeNull();
+    recover();
+    await fireEvent.press(screen.getByTestId('todo-failed-retry'));
+    expect(todoIds()).toEqual(['dinner', 'gratitude', 'night']);
+    expect(screen.queryByTestId('todo-failed')).toBeNull();
+  });
+
+  it('[BR-TD7] 인터넷이 끊기면 내용은 그대로 두고 할 것만 누를 수 없게 한다', async () => {
+    await renderApp(<TodayScreen />);
+    await setOnline(false);
+    expect(todoIds()).toEqual(['dinner', 'gratitude', 'night']);
+    await tap('todo-gratitude');
+    expect(router.push).not.toHaveBeenCalled();
+    await setOnline(true);
+    await tap('todo-gratitude');
+    expect(router.push).toHaveBeenCalledWith('/(features)/daily-gratitude');
+  });
+});
+
+describe('다가오는 일정과 작년 오늘', () => {
+  it('[BR-TD5] 오늘 일정은 "오늘", 며칠 뒤면 요일과 남은 날을 붙인다', async () => {
+    event('e1', '전시 보기', '2027-01-02');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('토요일 · 5일 뒤')).toBeTruthy();
+    await act(async () => { event('e2', '칼국수 먹기', '2026-12-28'); });
+    expect(screen.getByText('칼국수 먹기')).toBeTruthy();
+    expect(screen.getByTestId('next-event-today')).toHaveTextContent('오늘');
+    await fireEvent.press(screen.getByTestId('next-event'));
+    expect(router.push).toHaveBeenCalledWith('/event/e2');
+  });
+
+  it('[BR-TD5] 잡힌 일정이 없으면 바로 잡을 수 있다', async () => {
+    event('old', '지난 일정', '2026-12-20');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('아직 잡힌 일정이 없어요')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('next-event-none'));
+    expect(router.push).toHaveBeenCalledWith('/event/new');
+  });
+
+  it('[BR-TD6] 한 해 전 같은 날의 일정이 있을 때만 "작년 오늘"이 나온다', async () => {
+    event('last', '눈 오는 날 온천', '2025-12-28');
+    await renderApp(<TodayScreen />);
+    await waitFor(() => expect(screen.getByText('눈 오는 날 온천')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('last-year'));
+    expect(router.push).toHaveBeenCalledWith('/event/last');
+  });
+
+  it('[BR-TD6] 작년 오늘의 기록이 없으면 줄이 나오지 않는다', async () => {
+    event('near', '하루 전', '2025-12-27');
+    await renderApp(<TodayScreen />);
+    await act(async () => {});
+    expect(screen.queryByTestId('last-year')).toBeNull();
+  });
+});
+
+describe('[BR-TD8] 시간이 흐름', () => {
+  it('[regression] 자정이 지나 앱이 다시 앞으로 오면 날짜·일수·할 것이 새 날로 바뀐다', async () => {
+    mood('u2', '2026-12-28', { memo: '어제 말' });
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('어제 말')).toBeTruthy();
+    setClock('2026-12-29 07:00');
+    await comeBack();
+    expect(screen.getByText('12월 29일 화요일')).toBeTruthy();
+    expect(screen.getByTestId('cover-days')).toHaveTextContent('349일째');
+    expect(screen.getByText('지우는 아직 조용해요')).toBeTruthy();
+    expect(todoIds()).toEqual(['morning', 'mood', 'breakfast']);
+  });
+
+  it('[regression] 켜 둔 채 자정을 넘기면 새 날의 일정 범위로 바뀐다', async () => {
+    setClock('2026-12-28 23:30');
+    event('e1', '오늘까지인 일정', '2026-12-28');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByText('오늘까지인 일정')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(31 * 60 * 1000); });
+    expect(screen.getByText('12월 29일 화요일')).toBeTruthy();
+    expect(screen.getByText('아직 잡힌 일정이 없어요')).toBeTruthy();
+  });
+
+  it('켜 둔 채 11시가 되면 아침 할 것이 점심 것으로 바뀐다', async () => {
+    setClock('2026-12-28 10:50');
+    await renderApp(<TodayScreen />);
+    expect(todoIds()).toEqual(['morning', 'mood', 'breakfast']);
+    await act(async () => { jest.advanceTimersByTime(11 * 60 * 1000); });
+    expect(todoIds()).toEqual(['lunch', 'mood', 'snack']);
+  });
+});

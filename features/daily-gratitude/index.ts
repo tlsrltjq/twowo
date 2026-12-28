@@ -1,154 +1,54 @@
-import {
-  collection,
-  doc,
-  DocumentData,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  where,
-} from 'firebase/firestore';
+import { collection, doc, DocumentData, DocumentSnapshot, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
+import { listenDoc } from '../../core/firestore-hooks/listen';
 import { getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
-import { GratitudeEntry, GratitudeInput, GratitudeLockError } from './schema';
+import { GratitudeEntry, GratitudeInput, gratitudeInputSchema } from './schema';
 
-function docId(coupleId: string, userId: string, date: string): string {
-  return `${coupleId}_${userId}_${date}`;
+const entryRef = (coupleId: string, uid: string, date: string) => doc(db, 'gratitudeEntries', `${coupleId}_${uid}_${date}`);
+
+function read(snap: DocumentSnapshot<DocumentData>): GratitudeEntry {
+  const d = snap.data()!;
+  return { id: snap.id, userId: d.userId, date: d.date, message: d.message, updatedAt: tsToDate(d.updatedAt) };
 }
 
-function fromFirestore(id: string, data: DocumentData): GratitudeEntry {
-  return {
-    id,
-    coupleId:  data.coupleId,
-    userId:    data.userId,
-    date:      data.date,
-    message:   data.message,
-    createdAt: tsToDate(data.createdAt),
-    updatedAt: tsToDate(data.updatedAt),
-  };
-}
-
-// BR-1: 오늘 KST 기준 문서 조회
-export async function getTodayGratitude(coupleId: string, userId: string): Promise<GratitudeEntry | null> {
-  const today = getTodayKST();
-  const ref   = doc(db, 'gratitudeEntries', docId(coupleId, userId, today));
-  const snap  = await getDoc(ref);
-  if (!snap.exists()) return null;
-  return fromFirestore(snap.id, snap.data() as DocumentData);
-}
-
-// BR-1/2: 당일 1회 생성, 당일 중 수정 허용. 다른 날 수정 시도 → GratitudeLockError
-export async function setTodayGratitude(input: GratitudeInput): Promise<GratitudeEntry> {
-  const today = getTodayKST();
-  const ref   = doc(db, 'gratitudeEntries', docId(input.coupleId, input.userId, today));
-
-  let result!: GratitudeEntry;
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (snap.exists()) {
-      const existing = snap.data() as DocumentData;
-      if (existing.date !== today) throw new GratitudeLockError();
-    }
-    const now = serverTimestamp();
-    tx.set(ref, {
-      coupleId:  input.coupleId,
-      userId:    input.userId,
-      date:      today,
-      message:   input.message,
-      createdAt: snap.exists() ? (snap.data()!).createdAt : now,
-      updatedAt: now,
-    }, { merge: false });
-    result = {
-      id:        ref.id,
-      coupleId:  input.coupleId,
-      userId:    input.userId,
-      date:      today,
-      message:   input.message,
-      createdAt: snap.exists() ? tsToDate((snap.data()!).createdAt) : new Date(),
-      updatedAt: new Date(),
-    };
+// BR-1/2: 오늘(KST) 문서에만 쓴다. 하루에 하나, 다시 저장하면 고친다.
+export async function setTodayGratitude(input: GratitudeInput): Promise<void> {
+  const { coupleId, userId, message } = gratitudeInputSchema.parse(input);
+  const date = getTodayKST();
+  const ref = entryRef(coupleId, userId, date);
+  await runTransaction(db, async tx => {
+    const before = await tx.get(ref);
+    await tx.set(ref, {
+      coupleId, userId, date, message,
+      createdAt: before.exists() ? before.data().createdAt : serverTimestamp(), updatedAt: serverTimestamp(),
+    });
   });
-
-  return result;
 }
 
-// BR-4: 상대방 오늘 고마움 실시간 구독
-export function subscribePartnerGratitudeToday(
-  coupleId: string,
-  partnerUid: string,
-  cb: (entry: GratitudeEntry | null) => void,
-): () => void {
-  const today = getTodayKST();
-  const ref   = doc(db, 'gratitudeEntries', docId(coupleId, partnerUid, today));
-  return onSnapshot(
-    ref,
-    (snap) => { cb(snap.exists() ? fromFirestore(snap.id, snap.data() as DocumentData) : null); },
-    () => { cb(null); },
-  );
+// BR-4: 그날의 고마움을 실시간으로. 아직 없으면 null
+export function subscribeGratitude(coupleId: string, uid: string, date: string, next: (entry: GratitudeEntry | null) => void, fail?: (e: Error) => void): () => void {
+  return listenDoc(entryRef(coupleId, uid, date), read, next, fail);
 }
 
-// BR-5: 최근 7일 고마움 조회 (레거시 — 화면 내 인라인 히스토리용)
-export async function getRecent7DaysGratitude(coupleId: string, userId: string): Promise<GratitudeEntry[]> {
-  const q = query(
-    collection(db, 'gratitudeEntries'),
-    where('coupleId', '==', coupleId),
-    where('userId', '==', userId),
-    orderBy('date', 'desc'),
-    limit(7),
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData));
-}
+export interface GratitudeDay { date: string; entries: GratitudeEntry[] }
 
-// 히스토리 화면용: 나 + 파트너 최근 N일 쌍으로 반환
-export interface GratitudePair {
-  date: string;
-  mine: GratitudeEntry | null;
-  partner: GratitudeEntry | null;
-}
+const PER_PERSON = 15;
 
-export async function getPairedGratitudeHistory(
-  coupleId: string,
-  myUid: string,
-  partnerUid: string,
-  limitDays = 15,
-): Promise<GratitudePair[]> {
-  const [mySnap, partnerSnap] = await Promise.all([
-    getDocs(query(
-      collection(db, 'gratitudeEntries'),
-      where('coupleId', '==', coupleId),
-      where('userId', '==', myUid),
-      orderBy('date', 'desc'),
-      limit(limitDays),
-    )),
-    getDocs(query(
-      collection(db, 'gratitudeEntries'),
-      where('coupleId', '==', coupleId),
-      where('userId', '==', partnerUid),
-      orderBy('date', 'desc'),
-      limit(limitDays),
-    )),
-  ]);
-
-  const myMap      = new Map(mySnap.docs.map(d => [d.data().date as string, fromFirestore(d.id, d.data() as DocumentData)]));
-  const partnerMap = new Map(partnerSnap.docs.map(d => [d.data().date as string, fromFirestore(d.id, d.data() as DocumentData)]));
-
-  const dates = Array.from(new Set([...myMap.keys(), ...partnerMap.keys()]))
-    .sort((a, b) => b.localeCompare(a))
-    .slice(0, limitDays);
-
-  return dates.map(date => ({
-    date,
-    mine:    myMap.get(date)    ?? null,
-    partner: partnerMap.get(date) ?? null,
-  }));
+/** BR-5: 지난 고마움을 날짜별로, 최신 날짜부터. before 보다 앞선 날만. 더 없으면 next 가 null. */
+export async function getGratitudeHistory(coupleId: string, uids: string[], before: string): Promise<{ days: GratitudeDay[]; next: string | null }> {
+  const lists = await Promise.all(uids.map(async uid => (await getDocs(query(
+    collection(db, 'gratitudeEntries'), where('coupleId', '==', coupleId), where('userId', '==', uid),
+    where('date', '<', before), orderBy('date', 'desc'), limit(PER_PERSON),
+  ))).docs.map(read)));
+  // 한 사람이 띄엄띄엄 적으면 목록의 끝 날짜가 서로 다르다. 둘 다 읽은 날까지만 보여 주고 나머지는 다음 쪽에서 읽는다.
+  const edges = lists.filter(l => l.length === PER_PERSON).map(l => l.at(-1)!.date);
+  const edge = edges.length ? edges.sort().at(-1)! : null;
+  const byDate = new Map<string, GratitudeEntry[]>();
+  for (const entry of lists.flat()) if (!edge || entry.date >= edge) byDate.set(entry.date, [...(byDate.get(entry.date) ?? []), entry]);
+  return { days: [...byDate].sort((a, b) => b[0].localeCompare(a[0])).map(([date, entries]) => ({ date, entries })), next: edge };
 }
 
 export type { GratitudeEntry, GratitudeInput } from './schema';
+export { MESSAGE_MAX } from './schema';

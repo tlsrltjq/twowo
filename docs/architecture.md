@@ -11,7 +11,7 @@
 - **단일 화면 전용 상태**: 그 화면이 속한 폴더 안 `store.ts` 로 둠 (예: `app/(tabs)/calendar/store.ts`)
 - **feature 내부 상태**: `features/{기능}/store.ts` — 다른 feature 가 import 하면 안 됨 (CLAUDE.md 규칙)
 - **feature 끼리 데이터를 공유해야 한다면** 반드시 `core/stores/` 또는 `core/{도메인}/` 을 통해서. 직접 import 금지.
-- 홈 화면(4단계) 같은 합산 화면은 각 feature 의 `getXxxForCouple(coupleId)` 같은 **순수 함수 API 만** 호출하고, store 는 core 의 것을 씀.
+- 오늘·우리 탭 같은 합산 화면은 `components/`에 두고 각 feature 의 구독·요약 함수만 부른다. store 는 core 의 것을 쓴다.
 
 
 ## Feature 상태 흐름
@@ -123,6 +123,7 @@ storagePath?: string      // (구) Storage 원본 경로 — ADR-032 이전 데�
 thumbnailPath?: string    // (구) Storage 썸네일 경로
 width: number             // 원본 가로 px (compress 후 실측)
 height: number            // 원본 세로 px
+uploadedBy?: string       // 올린 사람 uid. 2026-12-28 이전 사진에는 없다(둘 다 지울 수 있다)
 createdAt: Timestamp
 ```
 
@@ -138,11 +139,25 @@ createdAt: Timestamp
 > 일정 사진 원본, 채팅 이미지, 오늘의 밥 사진이 여기 저장된다. 썸네일은 부모 문서에 data URL 로 직접 저장.
 > Security Rule: get/create/delete 는 isMyCouple(coupleId), create 는 createdBy == 본인, update·list 금지.
 
+### couples/{coupleId}/album (서브컬렉션, ADR-036)
+```
+id: string                // 일정 사진은 photos 문서 ID, 그 밖은 photoData 문서 ID
+date: string              // 사진이 속한 날 YYYY-MM-DD (KST)
+source: 'event' | 'food' | 'first' | 'bingo'
+sourceId: string          // 사진이 붙은 문서 ID
+ref: string               // 큰 사진 참조 'fsphoto:…'. 옛 사진은 http 주소일 수 있다
+thumb: string | null      // 썸네일 data URL (부모 문서의 것과 같은 값)
+by: string | null         // 올린 사람. 옛 일정 사진은 모를 수 있다
+createdAt: Timestamp
+```
+> 우리 탭의 사진 묶음과 "작년 오늘"이 이것만 읽는다. 원본과 같은 트랜잭션에서 쓰고 지우며, 고칠 수 있는 것은 `date`뿐이다.
+> 이 목록이 생기기 전의 사진은 `core/album/backfill.ts`가 기기마다 한 번 채운다.
+
 ### featureSettings
 ```
 coupleId: string
 featureId: string
-enabled: boolean
+enabled: boolean          // 문서가 없으면 켜진 것으로 본다 (ADR-037)
 ```
 
 ### couples/{coupleId}/messages (서브컬렉션)
@@ -208,33 +223,32 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 기능(한글) | `features/` 폴더 = featureId | 탭/진입점 | Firestore 컬렉션 | status 초기값 |
 |------------|------------------------------|-----------|------------------|:-------------:|
 | 채팅               | `chat`             | `(tabs)/chat.tsx`              | couples/{id}/messages, couples/{id}/readStates | active       |
-| 둘다좋아           | `date-decision`    | 사이드바 → `(features)/vote`   | dateCandidates, voteSessions          | experimental |
-| 오늘의 컨디션      | `mood-share`       | 홈 카드 + `(tabs)/mood`        | moodChecks                            | experimental |
-| 데이트 빙고        | `couple-bingo`     | 사이드바 → `(features)/bingo`  | bingoBoards                           | experimental |
-| 자기 전 한 마디    | `night-message`    | 사이드바 → `(features)/night-message` | nightMessages                  | experimental |
-| 칭찬 저금통        | `compliment-jar`   | 사이드바 → `(features)/compliment-jar` | compliments                   | experimental |
-| 오늘의 밥          | `daily-food`       | 사이드바 → `(features)/daily-food` | foodLogs                          | experimental |
-| 우리가 처음 한 것들 | `first-moments`   | 사이드바 → `(features)/first-moments` | firstMoments                   | experimental |
-| 선물 위시리스트    | `gift-wishlist`    | 사이드바 → `(features)/gift-wishlist` | wishlistItems                  | experimental |
-| 오늘의 고마움      | `daily-gratitude`  | 사이드바 → `(features)/daily-gratitude` | gratitudeEntries             | experimental |
-| 우리의 플레이리스트 | `our-playlist`    | 사이드바 → `(features)/our-playlist`   | playlistSongs                | experimental |
+| 둘다좋아           | `date-decision`    | 오늘 탭(내 차례일 때) → `(features)/vote` | dateCandidates, voteSessions          | experimental |
+| 상태 한 줄         | `mood-share`       | 오늘 탭의 시트                 | moodChecks                            | experimental |
+| 데이트 빙고        | `couple-bingo`     | 우리 탭 → `(features)/bingo`   | bingoBoards                           | experimental |
+| 자기 전 한 마디    | `night-message`    | 오늘·우리 탭 → `(features)/night-message` | nightMessages                  | experimental |
+| 칭찬 저금통        | `compliment-jar`   | 우리 탭 → `(features)/compliment-jar` | compliments                   | experimental |
+| 오늘의 밥          | `daily-food`       | 오늘 탭(카메라)·우리 탭 → `(features)/daily-food` | foodLogs                          | experimental |
+| 처음 한 것들       | `first-moments`    | 우리 탭 → `(features)/first-moments` | firstMoments                   | experimental |
+| 선물 위시리스트    | `gift-wishlist`    | 우리 탭 → `(features)/gift-wishlist` | wishlistItems                  | experimental |
+| 오늘의 고마움      | `daily-gratitude`  | 오늘·우리 탭 → `(features)/daily-gratitude` | gratitudeEntries             | experimental |
+| 플레이리스트       | `our-playlist`     | 우리 탭 → `(features)/our-playlist`   | playlistSongs                | experimental |
 
 > 라우트명이 폴더명과 다른 경우: `couple-bingo` → `bingo.tsx`, `date-decision` → `vote.tsx` (Expo Router 경로 제약으로 단축).
 
-> 홈 / 채팅 / 캘린더 / 컨디션 / 설정은 **고정 탭**(`app/(tabs)/`) — registry 미등록.
-> 실험/보조 기능은 사이드바(햄버거 메뉴)로 진입 — 탭에 등록하지 않음.
-> 합산 화면(홈)은 각 feature 의 순수 함수 API(`getXxxForCouple`)만 호출 (CLAUDE.md: features 직접 import 금지).
+> 오늘 / 채팅 / 캘린더 / 우리는 **고정 탭**(`app/(tabs)/`) — registry 미등록. 기능은 탭에 등록하지 않는다.
+> 두 탭을 모으는 코드는 `components/today`, `components/us`에 둔다 (CLAUDE.md: features 끼리 직접 import 금지).
 
 ## 기능별 서브컬렉션 (features가 직접 관리)
 | 기능 | 컬렉션 | 주요 필드 |
 |------|--------|----------|
 | 둘다좋아 | dateCandidates | coupleId, title, category, votedBy[] |
 | 둘다좋아 | voteSessions | coupleId, status, choices, startedAt, revealedAt? |
-| 오늘의 컨디션 | moodChecks | coupleId, userId, energy, mood, canMeet, memo |
+| 상태 한 줄 | moodChecks | coupleId, userId, date, mood, canMeet, memo (예전 문서에는 energy 도 있다) |
 | 데이트 빙고 | bingoBoards | coupleId, boardType('couple'/'personal'), ownerUid(personal만), status, items[], checkedItems{}, checkedBy{}, completedLines[], startedAt, completedAt? |
 | 자기 전 한 마디 | nightMessages | coupleId, userId, type(night/morning), text, date |
-| 칭찬 저금통 | compliments | coupleId, fromUid, toUid, text, createdAt |
-| 오늘 뭐 먹었어 | foodLogs | coupleId, userId, mealType, name, date |
+| 칭찬 저금통 | compliments | coupleId, fromUid, toUid, text, readAt(받은 사람이 읽은 시각, 예전 문서에는 없음), createdAt |
+| 오늘의 밥 | foodLogs | coupleId, userId, mealType, name, date, photoUrl, thumb?, heartAt?(상대가 남긴 하트) |
 | 우리가 처음 한 것들 | firstMoments | coupleId, addedBy, title, date, memo |
 | 선물 위시리스트 | wishlistItems | coupleId, addedBy, name, url?, received |
 | 오늘의 고마움 | gratitudeEntries | coupleId, userId, date, message |
@@ -243,14 +257,12 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 ## 메인 탭 구조
 | 탭 | 화면 | 주요 기능 |
 |----|------|----------|
-| 홈 | 오늘 요약 | 컨디션 공유, 다가오는 일정(7일/3개), 사이드바 진입 |
-| 채팅 | 실시간 채팅 | 커플 메시지, 말풍선 UI, 이미지 전송 |
+| 오늘 | 커버와 하루 | 함께한 일수, 상대의 한 줄, 오늘 할 것, 다가오는 일정, 작년 오늘 |
+| 채팅 | 실시간 채팅 | 커플 메시지, 이미지 전송, 읽음 |
 | 캘린더 | 뷰 전환형 캘린더 | 달력/사진/운동/데이트 뷰, 이벤트·사진 CRUD |
-| 컨디션 | 오늘의 컨디션 | 에너지/기분 입력, 상대방 확인, 7일 히스토리 |
-| 실험실 | 기능 토글 | experimental 기능 ON/OFF, 사이드바 표시 제어 |
-| 설정 | 앱 설정 | 커플 정보, 프로필 수정, 로그아웃, 커플 해제 |
+| 우리 | 모아 보기 | 사진 묶음, 쌓는 기록, 매일 남기는 것, 설정 톱니 |
 
-> 보조 기능(빙고, 둘다좋아 등)은 홈 화면 우상단 햄버거(≡) → 우측 사이드바에서 진입.
+> 그 밖의 화면: `app/album/[period]`(사진 묶음), `app/settings/*`(설정·프로필·사귄 날·커버·쓰는 기능). 규칙은 `docs/specs/redesign.md`의 탭 절.
 
 ## 온보딩 플로우
 ```
@@ -275,12 +287,13 @@ coupleId 있음? → 메인 화면
 |--------------------|-----------|:----:|
 | `calendarEvents` (coupleId ASC, date ASC) | 월간 뷰 날짜 범위(`date >= from && date <= to`) + 홈 다가오는 일정(`date >= 오늘`, asc, limit 3) | 1차 |
 | `calendarEvents` (coupleId ASC, date DESC) | 사진 뷰 정렬(`subscribeEventsSince` — `event.date` desc, calendar BR-10) | 1차 |
-| `moodChecks` (coupleId ASC, userId ASC, date DESC) | 컨디션 최근 7일(`getRecent7Days`, mood US-4) | 1차 |
+| `moodChecks` (coupleId ASC, userId ASC, date DESC) | 지난 7일의 기분(`getRecentMoods`, mood BR-7) | 1차 |
 | `calendarEvents` (coupleId ASC, type ASC, date DESC) | 운동 뷰(`type=='exercise'`) / 데이트 뷰(`type=='date'`) | 2차 |
 | `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 활성 세션 조회(`status=='in_progress'`, 최신) | 2차 |
 | `bingoBoards` (coupleId ASC, status ASC) | 활성 보드 조회(`status=='active'`) | 2차 |
 | `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
-| `foodLogs` (coupleId ASC, date DESC) | 지난 밥 기록(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `foodLogs` (coupleId ASC, date ASC, loggedAt ASC) | 하루치 밥 기록(`subscribeFoodDay`) | 2차 |
+| `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) | 우리 탭 기록 줄의 최근 한 줄 — 2026-12-28 추가, 운영 미배포 | 2차 |
 | `dateCandidates` (coupleId ASC, createdAt ASC) | 후보 목록(coupleId + 생성순) | 2차 |
 
 > 컨디션 "오늘/상대" 조회는 docId(`{coupleId}_{userId}_{YYYY-MM-DD}`) 직접 get → 인덱스 불필요(ADR-009).

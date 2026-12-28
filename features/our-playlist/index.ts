@@ -4,6 +4,9 @@ import {
   deleteDoc,
   doc,
   DocumentData,
+  getCountFromServer,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -73,3 +76,11 @@ export function subscribePlaylist(
 }
 
 export type { PlaylistSong, PlaylistSongInput } from './schema';
+
+/** 우리 탭의 한 줄: 곡 수와 가장 최근에 넣은 곡 */
+export async function getPlaylistSummary(coupleId: string): Promise<{ count: number; latest: string | null }> {
+  const mine = query(collection(db, 'playlistSongs'), where('coupleId', '==', coupleId));
+  const [count, last] = await Promise.all([getCountFromServer(mine), getDocs(query(mine, orderBy('createdAt', 'desc'), limit(1)))]);
+  const song = last.docs[0]?.data();
+  return { count: count.data().count, latest: song ? `${song.title} · ${song.artist}` : null };
+}

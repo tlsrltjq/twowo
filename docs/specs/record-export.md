@@ -67,6 +67,6 @@ shareCoupleExport(backup: CoupleExport): Promise<boolean>
 | BR | 종류 | 위치 | 테스트 이름 |
 | --- | --- | --- | --- |
 | BR-1 | 통합 | __tests__/integration/export-and-photo-delete.test.ts | 페이지를 넘는 공유 기록·사진 / outsider·disabled·disconnected 거부 |
-| BR-2 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / app/__tests__/SettingsExport.test.tsx | 누락·잘못된 참조·외부 사진 / 사진 원본 누락 취소 |
-| BR-3 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / app/__tests__/SettingsExport.test.tsx | 1000개·용량 상한 / 실패 후 재시도 |
-| BR-4 | 단위·화면 | core/export/shareExport.test.ts / app/__tests__/SettingsExport.test.tsx | JSON 공유·취소·write/share 오류·임시 파일 정리 |
+| BR-2 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / __tests__/app/settings-export.test.tsx | 누락·잘못된 참조·외부 사진 / 사진 원본 누락 취소 |
+| BR-3 | 통합·화면 | __tests__/integration/export-and-photo-delete.test.ts / __tests__/app/settings-export.test.tsx | 1000개·용량 상한 / 실패 후 재시도 |
+| BR-4 | 단위·화면 | core/export/shareExport.test.ts / __tests__/app/settings-export.test.tsx | JSON 공유·취소·write/share 오류·임시 파일 정리 |

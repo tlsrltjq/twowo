@@ -1,369 +1,172 @@
-import { useRouter } from 'expo-router';
-import { ChevronLeft, Clock } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { router } from 'expo-router';
+import { Lock } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { subscribeCouple } from '../../core/couple';
+import { useSubmit } from '../../components/useSubmit';
+import { useLive, usePages } from '../../core/firestore-hooks';
+import { Member, useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { formatYMD } from '../../core/utils/date';
+import { formatDayLong } from '../../core/utils/date';
+import { eulReul, iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
+import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
-import { Spinner } from '../../design-system/Spinner';
+import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { SectionHeader } from '../../design-system/SectionHeader';
+import { SkeletonBlock } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { Toast } from '../../design-system/Toast';
-import { hairline, radius, space, typography } from '../../design-system/tokens';
-import {
-  getPairedGratitudeHistory,
-  getTodayGratitude,
-  GratitudePair,
-  setTodayGratitude,
-  subscribePartnerGratitudeToday,
-} from './index';
-import { GratitudeEntry, GratitudeLockError } from './schema';
+import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { getGratitudeHistory, GratitudeDay, GratitudeEntry, MESSAGE_MAX, setTodayGratitude, subscribeGratitude } from './index';
 
-const MAX_LEN = 100;
-
-type ToastState  = { message: string; type: 'success' | 'error' | 'info'; visible: boolean };
-type ScreenMode  = 'main' | 'history';
-
-// ─── screen ───────────────────────────────────────────────────────────────────
+type Styles = ReturnType<typeof makeStyles>;
 
 export default function GratitudeScreen() {
-  const router = useRouter();
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-
-  const { user, coupleId } = useAuthStore();
+  const coupleId = useAuthStore(s => s.coupleId);
+  const { me, partner } = useMembers();
   const today = useTodayKST();
 
-  const [myEntry, setMyEntry]           = useState<GratitudeEntry | null>(null);
-  const [partnerEntry, setPartnerEntry] = useState<GratitudeEntry | null>(null);
-  const [partnerUid, setPartnerUid]     = useState<string | null>(null);
-  const [partnerName, setPartnerName]   = useState<string>('상대방');
-  const [loading, setLoading]           = useState(true);
+  const key = (uid: string) => (coupleId && uid ? `gratitude:${coupleId}:${uid}:${today}` : null);
+  const mine = useLive<GratitudeEntry | null>(key(me.uid), (next, fail) => subscribeGratitude(coupleId!, me.uid, today, next, fail));
+  const theirs = useLive<GratitudeEntry | null>(key(partner.uid), (next, fail) => subscribeGratitude(coupleId!, partner.uid, today, next, fail));
+  const history = usePages<GratitudeDay, string>(coupleId && partner.uid ? `gratitude-history:${coupleId}:${today}` : null, async cursor => {
+    const page = await getGratitudeHistory(coupleId!, [me.uid, partner.uid], cursor ?? today);
+    return { items: page.days, next: page.next };
+  });
 
-  const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
-  const [saving, setSaving]   = useState(false);
+  const { busy: saving, failed, submit, clear } = useSubmit('daily-gratitude');
+  const stopEditing = () => { setEditing(false); setDraft(''); clear(); };
+  const save = () => {
+    if (coupleId && draft.trim()) void submit(() => setTodayGratitude({ coupleId, userId: me.uid, message: draft }), stopEditing);
+  };
 
-  const [mode, setMode]               = useState<ScreenMode>('main');
-  const [pairs, setPairs]             = useState<GratitudePair[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [limitDays, setLimitDays]     = useState(15);
-
-  const [toast, setToast] = useState<ToastState>({ message: '', type: 'success', visible: false });
-  const show = (msg: string, type: ToastState['type']) =>
-    setToast({ message: msg, type, visible: true });
-
-  const unsubPartnerRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (!user || !coupleId) return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const todayMy = await getTodayGratitude(coupleId, user.uid);
-        if (cancelled) return;
-        setMyEntry(todayMy);
-        setEditing(false);
-        if (todayMy) setMessage(todayMy.message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    const unsubCouple = subscribeCouple(coupleId, (couple) => {
-      const pid = (couple.memberIds as string[]).find(id => id !== user.uid) ?? null;
-      setPartnerUid(pid);
-      // 닉네임이 있으면 couple 데이터에서 꺼냄
-      const nicknames = (couple as unknown as Record<string, unknown>).nicknames as Record<string, string> | undefined;
-      if (pid && nicknames?.[pid]) setPartnerName(nicknames[pid]!);
-
-      unsubPartnerRef.current?.();
-      if (pid) {
-        unsubPartnerRef.current = subscribePartnerGratitudeToday(coupleId, pid, setPartnerEntry);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unsubCouple();
-      unsubPartnerRef.current?.();
-    };
-  }, [user, coupleId, today]);
-
-  const loadHistory = useCallback(async (days: number) => {
-    if (!coupleId || !user || !partnerUid) return;
-    setHistoryLoading(true);
-    try {
-      setPairs(await getPairedGratitudeHistory(coupleId, user.uid, partnerUid, days));
-    } catch {
-      // ignore
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [coupleId, user, partnerUid]);
-
-  useEffect(() => {
-    if (mode === 'history') loadHistory(limitDays);
-  }, [mode, limitDays, loadHistory]);
-
-  const handleSave = useCallback(async () => {
-    if (!user || !coupleId || saving) return;
-    if (!message.trim()) { show('내용을 입력해 주세요', 'error'); return; }
-    setSaving(true);
-    try {
-      const result = await setTodayGratitude({ coupleId, userId: user.uid, message: message.trim() });
-      setMyEntry(result);
-      setEditing(false);
-      show('전했어요', 'success');
-    } catch (e) {
-      if (e instanceof GratitudeLockError) {
-        show('오늘만 수정할 수 있어요', 'error');
-      } else {
-        show('저장에 실패했어요', 'error');
-      }
-    } finally {
-      setSaving(false);
-    }
-  }, [user, coupleId, message, saving]);
-
-  const isToday = (entry: GratitudeEntry) => entry.date === today;
-
-  if (!coupleId) return <Spinner />;
-  if (loading)   return <Spinner />;
-
-  // ── history mode ────────────────────────────────────────────────────────────
-
-  if (mode === 'history') {
-    return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => setMode('main')} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <ChevronLeft size={24} color={colors.text.primary} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>지난 고마움</Text>
-          <View style={{ width: 36 }} />
-        </View>
-
-        {historyLoading ? (
-          <View style={styles.center}><Spinner /></View>
-        ) : pairs.length === 0 ? (
-          <View style={styles.center}>
-            <Text style={styles.emptyText}>아직 지난 기록이 없어요</Text>
-          </View>
-        ) : (
-          <FlatList
-            data={pairs}
-            keyExtractor={p => p.date}
-            contentContainerStyle={styles.historyList}
-            renderItem={({ item: pair }) => (
-              <HistoryPairCard
-                pair={pair}
-                partnerName={partnerName}
-                styles={styles}
-              />
-            )}
-            ListFooterComponent={
-              pairs.length === limitDays ? (
-                <TouchableOpacity
-                  style={styles.loadMoreBtn}
-                  onPress={() => setLimitDays(prev => prev + 15)}
-                  disabled={historyLoading}
-                >
-                  <Text style={styles.loadMoreText}>
-                    {historyLoading ? '불러오는 중...' : '15일 더 보기'}
-                  </Text>
-                </TouchableOpacity>
-              ) : null
-            }
-          />
-        )}
-      </SafeAreaView>
-    );
-  }
-
-  // ── main mode ────────────────────────────────────────────────────────────────
-
-  const showForm = !myEntry || editing;
+  const written = mine.data ?? null;
+  const partnerWrote = Boolean(theirs.data);
+  const readFailed = mine.failed || theirs.failed;
 
   return (
-    <SafeAreaView testID="screen-gratitude" style={styles.safeArea} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity testID="btn-back" onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <ChevronLeft size={24} color={colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>오늘의 고마움</Text>
-        <TouchableOpacity onPress={() => { setLimitDays(15); setMode('history'); }} style={styles.iconBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="지난 고마움">
-          <Clock size={20} color={colors.text.secondary} />
-        </TouchableOpacity>
-      </View>
+    <SafeAreaView testID="screen-daily-gratitude" style={styles.screen} edges={['top']}>
+      <ScreenHeader title="오늘의 고마움" onBack={() => router.back()} />
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <FlatList
+          data={history.items}
+          keyExtractor={d => d.date}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={history.loadMore}
+          ListHeaderComponent={
+            <View style={styles.today}>
+              {readFailed ? <LoadFailed onRetry={() => { mine.retry(); theirs.retry(); }} />
+                : mine.data === undefined || theirs.data === undefined ? <SkeletonBlock lines={3} /> : (
+                  <>
+                    {!written || editing ? (
+                      <View style={styles.form}>
+                        <TextInput
+                          testID="input-gratitude"
+                          value={draft} onChangeText={setDraft} maxLength={MESSAGE_MAX} multiline editable={!saving} autoFocus={editing}
+                          placeholder={`오늘 ${partner.name}에게 고마웠던 일`} placeholderTextColor={colors.text.muted}
+                          accessibilityLabel={`오늘 ${partner.name}에게 고마웠던 일`} style={styles.input}
+                        />
+                        <Text style={styles.count}>{draft.length}/{MESSAGE_MAX}</Text>
+                        {failed && <SaveFailed />}
+                        <Button
+                          testID="btn-gratitude-save" onPress={save} loading={saving} disabled={!draft.trim()}
+                          label={editing ? '고치기' : partnerWrote ? `적고 ${partner.name} 글 보기` : '적기'}
+                        />
+                        {editing && <Button testID="btn-gratitude-cancel" label="그만두기" variant="secondary" onPress={stopEditing} disabled={saving} />}
+                      </View>
+                    ) : <Entry person={me} text={written.message} styles={styles} onEdit={() => { setDraft(written.message); setEditing(true); }} testID="gratitude-mine" />}
 
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={styles.container} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-
-          {/* 내 고마움 카드 */}
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardLabel}>나의 고마움</Text>
-              {myEntry && !editing && isToday(myEntry) && (
-                <TouchableOpacity onPress={() => setEditing(true)}>
-                  <Text style={styles.editLink}>수정</Text>
-                </TouchableOpacity>
-              )}
+                    {written && theirs.data ? <Entry person={partner} text={theirs.data.message} styles={styles} testID="gratitude-partner" />
+                      : written ? <Text style={styles.wait}>{iGa(partner.name)} 적으면 같이 보여요</Text>
+                      : theirs.data ? <Hidden person={partner} styles={styles} colors={colors} />
+                      : <Text style={styles.wait}>{partner.name}도 아직이에요</Text>}
+                  </>
+                )}
+              {(history.items.length > 0 || history.failed) && <SectionHeader title="지난 고마움" />}
             </View>
-
-            {showForm ? (
-              <>
-                <Text style={styles.fieldLabel}>
-                  오늘 고마웠던 일{' '}
-                  <Text style={styles.charCount}>{message.length}/{MAX_LEN}</Text>
-                </Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={message}
-                  onChangeText={t => { if (t.length <= MAX_LEN) setMessage(t); }}
-                  placeholder="한 줄로 적기"
-                  placeholderTextColor={colors.text.muted}
-                  multiline
-                  maxLength={MAX_LEN}
-                  testID="input-gratitude"
-                />
-                <View style={styles.saveBtn}>
-                  <Button
-                    testID="btn-gratitude-save"
-                    label={saving ? '전달 중...' : '전달하기'}
-                    onPress={handleSave}
-                    disabled={saving}
-                  />
-                </View>
-              </>
-            ) : (
-              <GratitudeDisplay entry={myEntry} styles={styles} />
-            )}
-          </View>
-
-          {/* 상대방 고마움 카드 */}
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardLabel}>{partnerName}의 고마움</Text>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.day} testID={`day-${item.date}`}>
+              <Text style={styles.dayLabel}>{formatDayLong(item.date, today)}</Text>
+              {[me, partner].map(person => {
+                const entry = item.entries.find(e => e.userId === person.uid);
+                return entry && (
+                  <View key={person.uid} style={styles.line}>
+                    <Avatar person={person} size="sm" />
+                    <Text style={styles.lineText}>{entry.message}</Text>
+                  </View>
+                );
+              })}
             </View>
-            {partnerEntry ? (
-              <GratitudeDisplay entry={partnerEntry} testID="partner-gratitude" styles={styles} />
-            ) : (
-              <View style={styles.partnerEmpty}>
-                <Text style={styles.partnerEmptyText}>아직 안 적었어요</Text>
-              </View>
-            )}
-          </View>
-
-          <Toast
-            message={toast.message}
-            type={toast.type}
-            visible={toast.visible}
-            onHide={() => setToast(t => ({ ...t, visible: false }))}
-          />
-        </ScrollView>
+          )}
+          ListFooterComponent={
+            history.failed ? <LoadFailed onRetry={history.retry} testID="history-failed" />
+              : history.loading || history.more ? <View style={styles.more}><SkeletonBlock lines={2} /></View> : null
+          }
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-// ─── sub-components ───────────────────────────────────────────────────────────
-
-type StylesType = ReturnType<typeof makeStyles>;
-
-function GratitudeDisplay({ entry, testID, styles }: { entry: GratitudeEntry; testID?: string; styles: StylesType }) {
+function Entry({ person, text, styles, onEdit, testID }: { person: Member; text: string; styles: Styles; onEdit?: () => void; testID: string }) {
   return (
-    <View testID={testID} style={styles.displayBox}>
-      <Text style={styles.displayMessage}>"{entry.message}"</Text>
+    <View style={styles.entry} testID={testID}>
+      <View style={styles.who}>
+        <Avatar person={person} size="sm" />
+        <Text style={styles.name}>{person.name}</Text>
+        {onEdit && (
+          <Pressable testID="btn-gratitude-edit" accessibilityRole="button" onPress={onEdit} style={styles.edit}><Text style={styles.editText}>고치기</Text></Pressable>
+        )}
+      </View>
+      <Text style={styles.message}>{text}</Text>
     </View>
   );
 }
 
-function HistoryPairCard({
-  pair, partnerName, styles,
-}: {
-  pair: GratitudePair;
-  partnerName: string;
-  styles: StylesType;
-}) {
+/** 상대가 먼저 적었고 나는 아직일 때. 글자 수를 짐작할 수 없게 늘 같은 모양의 회색 줄로 가린다. */
+function Hidden({ person, styles, colors }: { person: Member; styles: Styles; colors: Colors }) {
   return (
-    <View style={styles.pairCard}>
-      <Text style={styles.pairDate}>{formatYMD(pair.date)}</Text>
-
-      {pair.mine && (
-        <View style={[styles.pairMsg, styles.pairMsgMine]}>
-          <Text style={styles.pairMsgLabel}>나</Text>
-          <Text style={styles.pairMsgText}>{pair.mine.message}</Text>
-        </View>
-      )}
-      {pair.partner && (
-        <View style={[styles.pairMsg, styles.pairMsgPartner]}>
-          <Text style={styles.pairMsgLabel}>{partnerName}</Text>
-          <Text style={styles.pairMsgText}>{pair.partner.message}</Text>
-        </View>
-      )}
-      {!pair.mine && !pair.partner && (
-        <Text style={styles.pairEmpty}>기록 없음</Text>
-      )}
+    <View style={[styles.entry, styles.hidden]} testID="gratitude-hidden">
+      <View style={styles.who}>
+        <Avatar person={person} size="sm" />
+        <Text style={[styles.name, styles.fill]}>{iGa(person.name)} 먼저 적었어요 · 내가 적으면 열려요</Text>
+        <Lock size={size.icon.sm} color={colors.accent.primary} strokeWidth={2} accessibilityLabel={`${eulReul(`${person.name}의 글`)} 가려 두었어요`} />
+      </View>
+      <View style={styles.bar} /><View style={[styles.bar, styles.barShort]} />
     </View>
   );
 }
-
-// ─── styles ───────────────────────────────────────────────────────────────────
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  safeArea:        { flex: 1, backgroundColor: colors.bg.base },
-  flex:            { flex: 1 },
-  container:       { flex: 1 },
-  center:          { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[3] },
-
-  header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[4], paddingVertical: space[4], borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  backBtn:         { padding: space[1], width: 36 },
-  headerTitle:     { ...typography.title2, color: colors.text.primary, flex: 1, textAlign: 'center' },
-  iconBtn:         { padding: space[2], width: 36, alignItems: 'flex-end' },
-
-  body:            { paddingHorizontal: space[5], paddingTop: space[5], gap: space[8], paddingBottom: space[12] },
-  card:            { gap: space[3] },
-  cardHeader:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: space[2], borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  cardLabel:       { ...typography.label, color: colors.text.secondary },
-  editLink:        { ...typography.caption, color: colors.accent.ink },
-  fieldLabel:      { ...typography.caption, color: colors.text.secondary },
-  charCount:       { ...typography.tiny, color: colors.text.muted },
-  textInput:       { backgroundColor: colors.bg.surface, borderWidth: hairline * 2, borderColor: colors.border.strong, borderRadius: radius.md, padding: space[3], ...typography.body, color: colors.text.primary, minHeight: 88 },
-  saveBtn:         { marginTop: space[2] },
-  displayBox:      { paddingVertical: space[2] },
-  displayMessage:  { ...typography.body, color: colors.text.primary, lineHeight: 24, fontStyle: 'italic' },
-  partnerEmpty:    { paddingVertical: space[2] },
-  partnerEmptyText:{ ...typography.caption, color: colors.text.muted },
-
-  emptyText:       { ...typography.bodyBold, color: colors.text.muted },
-
-  // history
-  historyList:     { padding: space[4], gap: space[3], paddingBottom: space[8] },
-  pairCard:        { backgroundColor: colors.bg.surface, borderRadius: radius.lg, padding: space[4], gap: space[3], borderWidth: 1, borderColor: colors.border.subtle },
-  pairDate:        { ...typography.bodyBold, color: colors.text.primary },
-  pairMsg:         { borderRadius: radius.md, padding: space[3], gap: space[1] },
-  pairMsgMine:     { backgroundColor: colors.accent.primary + '14' },
-  pairMsgPartner:  { backgroundColor: colors.bg.subtle },
-  pairMsgLabel:    { ...typography.tiny, color: colors.text.muted },
-  pairMsgText:     { ...typography.body, color: colors.text.primary, lineHeight: 22 },
-  pairEmpty:       { ...typography.caption, color: colors.text.muted, textAlign: 'center' },
-
-  loadMoreBtn:     { marginTop: space[2], paddingVertical: space[4], alignItems: 'center', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border.subtle },
-  loadMoreText:    { ...typography.body, color: colors.accent.ink },
+  screen:   { flex: 1, backgroundColor: colors.bg.base },
+  fill:     { flex: 1 },
+  body:     { paddingHorizontal: space[5], paddingBottom: space[8] },
+  today:    { gap: space[5], paddingTop: space[2] },
+  form:     { gap: space[2] },
+  input:    { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.touch * 2, textAlignVertical: 'top', borderBottomWidth: 1, borderBottomColor: colors.border.strong, paddingVertical: space[2] },
+  count:    { ...typography.tiny, color: colors.text.muted, alignSelf: 'flex-end' },
+  entry:    { gap: space[2] },
+  hidden:   { backgroundColor: colors.bg.subtle, borderRadius: radius.lg, padding: space[4], gap: space[3] },
+  bar:      { height: space[3], borderRadius: radius.sm, backgroundColor: colors.border.strong },
+  barShort: { width: '60%' },
+  who:      { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  name:     { ...typography.caption, color: colors.text.secondary },
+  edit:     { marginLeft: 'auto', minHeight: size.touch, justifyContent: 'center', paddingLeft: space[3] },
+  editText: { ...typography.caption, color: colors.text.secondary },
+  message:  { ...typography.title3, color: colors.text.primary },
+  wait:     { ...typography.body, color: colors.text.muted },
+  day:      { paddingVertical: space[4], gap: space[2], borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
+  dayLabel: { ...typography.label, color: colors.text.muted },
+  line:     { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  lineText: { ...typography.body, color: colors.text.primary, flex: 1 },
+  more:     { paddingVertical: space[4] },
 });

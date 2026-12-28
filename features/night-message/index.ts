@@ -1,25 +1,15 @@
-import {
-  collection,
-  doc,
-  DocumentData,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import { collection, doc, DocumentData, getDocs, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
-import { getTodayKST } from '../../core/utils/date';
+import { listenQuery } from '../../core/firestore-hooks/listen';
+import { addDaysYMD, toKSTTime, toKSTYMD } from '../../core/utils/date';
+import { tsToDate } from '../../core/utils/firestore';
 
 export type MessageType = 'night' | 'morning';
+export const TEXT_MAX = 100;
 
 export interface NightMessage {
   id: string;
-  coupleId: string;
   userId: string;
   date: string;
   type: MessageType;
@@ -27,113 +17,63 @@ export interface NightMessage {
   sentAt: Date;
 }
 
-function docId(coupleId: string, userId: string, date: string, type: MessageType): string {
-  return `${coupleId}_${userId}_${date}_${type}`;
+const HOUR = 3_600_000;
+
+/** 인사가 속한 날(BR-NM4). 잘자의 하루는 새벽 5시에 바뀐다. 자정 넘어 보낸 잘자는 그날 밤 것이다. */
+export function greetingDate(type: MessageType, now: Date = new Date()): string {
+  return toKSTYMD(type === 'night' ? new Date(now.getTime() - 5 * HOUR) : now);
 }
 
-function fromFirestore(id: string, data: DocumentData): NightMessage {
-  return {
-    id,
-    coupleId: data.coupleId,
-    userId:   data.userId,
-    date:     data.date,
-    type:     data.type,
-    text:     data.text,
-    sentAt:   data.sentAt?.toDate() ?? new Date(),
-  };
+/** 열었을 때 먼저 보여 줄 인사. 05~12시는 좋은 아침, 그 밖은 잘자 */
+export function greetingTypeAt(now: Date = new Date()): MessageType {
+  const hour = Number(toKSTTime(now).slice(0, 2));
+  return hour >= 5 && hour < 12 ? 'morning' : 'night';
 }
 
-// BR-NM1: 결정론적 docId로 setDoc → 덮어쓰기(upsert)
-// BR-NM2: 호출 전 text 검증은 UI 책임, 여기서도 guard
-export async function sendNightMessage(
-  coupleId: string,
-  userId: string,
-  type: MessageType,
-  text: string,
-): Promise<void> {
+function read(snap: QueryDocumentSnapshot<DocumentData>): NightMessage {
+  const d = snap.data();
+  return { id: snap.id, userId: d.userId, date: d.date, type: d.type, text: d.text, sentAt: tsToDate(d.sentAt) };
+}
+
+// BR-NM1: 하루에 종류마다 하나. 다시 보내면 고친다. BR-NM2: 1~100자
+export async function sendNightMessage(coupleId: string, userId: string, type: MessageType, text: string): Promise<void> {
   const trimmed = text.trim();
-  if (trimmed.length === 0 || trimmed.length > 100) {
-    throw new Error('메시지는 1~100자여야 합니다');
-  }
-  const date = getTodayKST();
-  const id   = docId(coupleId, userId, date, type);
-  await setDoc(doc(db, 'nightMessages', id), {
-    coupleId,
-    userId,
-    date,
-    type,
-    text:   trimmed,
-    sentAt: serverTimestamp(),
+  if (trimmed.length === 0 || trimmed.length > TEXT_MAX) throw new Error(`한 마디는 1~${TEXT_MAX}자여야 해요`);
+  const date = greetingDate(type);
+  await setDoc(doc(db, 'nightMessages', `${coupleId}_${userId}_${date}_${type}`), {
+    coupleId, userId, date, type, text: trimmed, sentAt: serverTimestamp(),
   });
 }
 
-export interface MessageHistoryEntry {
-  date: string;
-  type: MessageType;
-  mine: NightMessage | null;
-  partner: NightMessage | null;
-}
-
-// 과거 메시지 히스토리 (오늘 제외, 날짜 내림차순)
-export async function getMessageHistory(
-  coupleId: string,
-  myUid: string,
-  partnerUid: string,
-  limitDays = 30,
-): Promise<MessageHistoryEntry[]> {
-  // 하루에 최대 네 건(두 사람 × 잘자·좋은 아침). 최신 날짜부터 읽어야 오래 쌓여도 최근 기록이 빠지지 않는다.
-  const snap = await getDocs(query(
-    collection(db, 'nightMessages'),
-    where('coupleId', '==', coupleId),
-    where('date', '<', getTodayKST()),
-    orderBy('date', 'desc'),
-    limit(limitDays * 4),
-  ));
-  const all = snap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData));
-
-  // (date, type) 기준으로 그룹화
-  const map = new Map<string, MessageHistoryEntry>();
-  all.forEach(m => {
-    const key = `${m.date}_${m.type}`;
-    const entry = map.get(key) ?? { date: m.date, type: m.type as MessageType, mine: null, partner: null };
-    if (m.userId === myUid)           entry.mine    = m;
-    else if (m.userId === partnerUid) entry.partner = m;
-    map.set(key, entry);
-  });
-
-  return Array.from(map.values())
-    .sort((a, b) => b.date.localeCompare(a.date) || (a.type === 'night' ? -1 : 1))
-    .slice(0, limitDays * 2);
-}
-
-// BR-NM3: 오늘 날짜 두 유저 메시지를 실시간 구독
-// BR-NM4: date 필드가 오늘(KST)인 문서만 반환
-export function subscribeTodayMessages(
-  coupleId: string,
-  myUid: string,
-  partnerUid: string,
-  type: MessageType,
-  cb: (mine: NightMessage | null, partner: NightMessage | null) => void,
+// BR-NM3: 그날의 인사를 보낸 사람별로
+export function subscribeGreetings(
+  coupleId: string, type: MessageType, date: string, next: (byUid: Record<string, NightMessage>) => void, fail?: (e: Error) => void,
 ): () => void {
-  const today = getTodayKST();
-  const q = query(
-    collection(db, 'nightMessages'),
-    where('coupleId', '==', coupleId),
-    where('date', '==', today),
-    where('type', '==', type),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      let mine: NightMessage | null    = null;
-      let partner: NightMessage | null = null;
-      snap.docs.forEach(d => {
-        const msg = fromFirestore(d.id, d.data() as DocumentData);
-        if (msg.userId === myUid)           mine    = msg;
-        else if (msg.userId === partnerUid) partner = msg;
-      });
-      cb(mine, partner);
-    },
-    () => { cb(null, null); },
-  );
+  const q = query(collection(db, 'nightMessages'), where('coupleId', '==', coupleId), where('date', '==', date), where('type', '==', type));
+  return listenQuery(q, read, items => next(Object.fromEntries(items.map(m => [m.userId, m]))), fail);
+}
+
+export interface GreetingDay { date: string; messages: NightMessage[] }
+
+const DAYS_PER_PAGE = 14;
+
+/**
+ * 지난 인사를 날짜별로, 최신 날짜부터(BR-NM6). before 보다 앞선 날만. 더 없으면 next 가 null.
+ * 하루에 많아야 네 건이라 한도에 걸린 마지막 날은 잘렸을 수 있다. 그날은 다음 쪽에서 통째로 읽는다.
+ */
+export async function getGreetingHistory(coupleId: string, before: string): Promise<{ days: GreetingDay[]; next: string | null }> {
+  const max = DAYS_PER_PAGE * 4;
+  const snap = await getDocs(query(
+    collection(db, 'nightMessages'), where('coupleId', '==', coupleId), where('date', '<', before), orderBy('date', 'desc'), limit(max),
+  ));
+  const all = snap.docs.map(read);
+  const cut = all.length === max ? all[max - 1]!.date : null;
+  const days: GreetingDay[] = [];
+  for (const message of all) {
+    if (message.date === cut) continue;
+    if (days.at(-1)?.date !== message.date) days.push({ date: message.date, messages: [] });
+    days.at(-1)!.messages.push(message);
+  }
+  for (const day of days) day.messages.sort((a, b) => (a.type === b.type ? a.sentAt.getTime() - b.sentAt.getTime() : a.type === 'morning' ? -1 : 1));
+  return { days, next: cut ? addDaysYMD(cut, 1) : null };
 }

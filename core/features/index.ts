@@ -1,14 +1,15 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 import registry from '../../feature-registry/registry';
 import type { AppFeature } from '../../feature-registry/types';
 import { db } from '../config/firebase';
+import { listenQuery } from '../firestore-hooks/listen';
 
 export function getRegistry(): AppFeature[] {
   return registry;
 }
 
-// BR-L2: featureSettings/{coupleId}_{featureId} upsert. 문서 없음 = OFF 기본값.
+// BR-L2: 켜고 끈 값을 저장한다. 한 번도 고르지 않은 기능은 켜진 것으로 본다(ADR-037).
 export async function setFeatureEnabled(
   coupleId: string,
   featureId: string,
@@ -18,24 +19,10 @@ export async function setFeatureEnabled(
   await setDoc(ref, { coupleId, featureId, enabled, updatedAt: serverTimestamp() });
 }
 
-// BR-L3: 커플 전체 featureSettings 실시간 구독. 문서 없는 featureId는 결과에 포함 안 됨 = false.
-export function subscribeFeatureSettings(
-  coupleId: string,
-  cb: (settings: Record<string, boolean>) => void,
-): () => void {
-  const q = query(
-    collection(db, 'featureSettings'),
-    where('coupleId', '==', coupleId),
-  );
-  return onSnapshot(q, (snap) => {
-    const settings: Record<string, boolean> = {};
-    snap.docs.forEach(d => {
-      const data = d.data();
-      settings[data.featureId as string] = data.enabled as boolean;
-    });
-    cb(settings);
-  });
+// BR-L3: 커플이 고른 값을 실시간으로. 고르지 않은 기능은 결과에 없다.
+export function subscribeFeatureSettings(coupleId: string, next: (settings: Record<string, boolean>) => void, fail?: (e: Error) => void): () => void {
+  const q = query(collection(db, 'featureSettings'), where('coupleId', '==', coupleId));
+  return listenQuery(q, d => d.data() as { featureId: string; enabled: boolean }, rows => next(Object.fromEntries(rows.map(r => [r.featureId, r.enabled]))), fail);
 }
 
-export { useFeatureSettings } from './useFeatureSettings';
 export type { AppFeature };

@@ -53,6 +53,11 @@
         "microphonePermission": false,
         "recordAudioAndroid": false
       }],
+      ["expo-media-library", {
+        "photosPermission": "일정과 채팅, 밥 기록에 사진을 올리기 위해 사진 보관함을 사용합니다.",
+        "savePhotosPermission": "보고 있는 사진을 내 사진 보관함에 저장합니다.",
+        "granularPermissions": ["photo"]
+      }],
       "expo-notifications",
       [
         "expo-splash-screen",

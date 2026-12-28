@@ -1,9 +1,9 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, render, renderHook, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { useAuthStore } from '../../stores/auth.store';
 import { resolvePhotoUri } from '../index';
-import { usePhotoUri } from '../PhotoImage';
+import { usePhoto, usePhotoUri } from '../PhotoImage';
 
 jest.mock('../index', () => ({ resolvePhotoUri: jest.fn() }));
 function Preview({ source }: { source: string }) {
@@ -36,4 +36,13 @@ it('[BR-S2] 사진 주소가 바뀌고 새 사진 로딩 중이면 이전 사진
   (resolvePhotoUri as jest.Mock).mockReturnValue(new Promise(() => {}));
   await view.rerender(<Preview source="fsphoto:pair/new-photo" />);
   expect(screen.queryByText('OLD_IMAGE')).toBeNull();
+});
+
+it('[BR-PV5] 읽지 못한 것과 읽는 중을 구분하고, 다시 시도할 수 있다', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  (resolvePhotoUri as jest.Mock).mockRejectedValueOnce(new Error('끊김'));
+  const { result } = await renderHook(() => usePhoto('fsphoto:pair/photo'));
+  expect(result.current).toMatchObject({ uri: null, failed: true });
+  await act(async () => result.current.retry());
+  expect(result.current).toMatchObject({ uri: 'OLD_IMAGE', failed: false });
 });

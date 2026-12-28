@@ -57,6 +57,7 @@
 - **BR-CJ3**: 수신자(toUid) = 상대방. 내가 쓰는 칭찬은 항상 상대방에게.
 - **BR-CJ4**: 실시간 구독 — 상대가 새 칭찬을 쓰면 즉시 목록에 나타남.
 - **BR-CJ5**: 목록은 최신순(createdAt DESC).
+- **BR-CJ6**: 새 칭찬은 `readAt: null`로 저장하고, 받은 사람이 읽은 시각을 한 번만 적는다. 글은 고칠 수 없다. 안 읽은 칭찬은 오래된 것부터 구독해 오늘 탭과 우리 탭에 코랄로 알린다. 이 칸이 생기기 전의 칭찬은 읽은 것으로 본다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -108,6 +109,7 @@ coupleId: string
 fromUid: string
 toUid: string
 text: string            // max 150자
+readAt: Timestamp | null // 받은 사람이 읽은 시각. 예전 문서에는 없다
 createdAt: Timestamp    // 정렬 기준
 ```
 
@@ -118,13 +120,14 @@ match /compliments/{docId} {
   allow create: if isMyCouple(request.resource.data.coupleId)
                 && request.resource.data.fromUid == request.auth.uid
                 && request.resource.data.text.size() <= 150;
-  allow update: if false;
+  allow update: 받은 사람이 비어 있던 readAt 을 지금 시각으로 한 번 적을 때만
   allow delete: if false;
 }
 ```
 
 ## 다른 기능과의 연계
-- **실험실 탭**: `status: 'experimental'`, 사이드바 진입
+- **우리 탭**: 쌓는 기록의 한 줄. 안 읽은 칭찬이 있으면 맨 위로 온다([us.md](./us.md) BR-US2)
+- **오늘 탭**: 안 읽은 칭찬이 있으면 "새 칭찬 열어 보기"([today.md](./today.md) BR-TD2)
 
 ## 테스트
 - **단위**: `features/compliment-jar/__tests__/addCompliment.test.ts` — BR-CJ1(150자/공백), BR-CJ3(toUid)
@@ -138,6 +141,7 @@ match /compliments/{docId} {
 | BR-CJ3 | 단위 | features/compliment-jar/__tests__/addCompliment.test.ts | '[BR-CJ3] toUid 필드가 상대방 uid로 저장' |
 | BR-CJ4 | 단위 | features/compliment-jar/__tests__/subscribeCompliments.test.ts | '[BR-CJ4] 새 칭찬 추가 후 콜백 호출' |
 | BR-CJ5 | 단위 | features/compliment-jar/__tests__/subscribeCompliments.test.ts | '[BR-CJ5] createdAt DESC 정렬 확인' |
+| BR-CJ6 | 화면·통합 | \_\_tests\_\_/app/today.test.tsx, us.test.tsx, \_\_tests\_\_/integration/daily-rules.test.ts | 안 읽은 칭찬이 앞에 옴, 받은 사람만 한 번 읽음, 옛 칭찬은 새것으로 세지 않음 |
 
 ## 화면 설계 (2026-12-28 확정)
 

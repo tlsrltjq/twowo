@@ -11,6 +11,8 @@ jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; },
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn(async () => ({ base64: 'QUJD', width: 10, height: 10 })) }));
 import { clearCoverPhoto, setCoverPhoto } from '../../core/couple/cover';
 import { saveProfile } from '../../core/couple/profile';
+import { setSince } from '../../core/couple/since';
+import { getTodayKST, toKSTYMD } from '../../core/utils/date';
 
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
@@ -47,6 +49,18 @@ describe('프로필', () => {
     await assertFails(updateDoc(doc(currentDb, 'users/a'), { photo: `data:image/jpeg;base64,${'A'.repeat(130_001)}` }));
     await assertFails(updateDoc(doc(currentDb, 'users/a'), { photo: 'https://example.com/a.jpg' }));
   });
+});
+
+it('[BR-AN1] 사귄 날은 둘 중 누구나 고치고, 남과 해제된 연결에서는 고칠 수 없다', async () => {
+  await setSince('pair', '2026-01-15');
+  currentDb = as('b');
+  await setSince('pair', getTodayKST());
+  expect(toKSTYMD((await couple(as('a'))).anniversaryDate.toDate())).toBe(getTodayKST());
+  currentDb = as('x');
+  await assertFails(setSince('pair', '2026-01-15'));
+  await seed('couples/pair', { memberIds: ['a', 'b'], status: 'disconnected', createdAt: new Date() });
+  currentDb = as('a');
+  await assertFails(setSince('pair', '2026-01-15'));
 });
 
 describe('커버 사진', () => {

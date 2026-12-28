@@ -1,6 +1,7 @@
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
+import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
 import { forgetPhoto, photoDataRefForCouple } from '../photos';
 
@@ -16,7 +17,9 @@ export async function deletePhoto(photoId: string): Promise<void> {
     const originalRef = photoDataRefForCouple(data.originalUrl, data.coupleId);
     if (originalRef) await tx.delete(originalRef);
     await tx.delete(photoRef);
+    await tx.delete(albumRef(data.coupleId, photoId));
     if (event.exists()) await tx.update(eventRef, {
+      ...(event.data().coverPhotoId === photoId ? { coverPhotoId: null } : {}),
       photoIds: ((event.data().photoIds ?? []) as string[]).filter(id => id !== photoId), updatedAt: serverTimestamp(),
     });
     return data;

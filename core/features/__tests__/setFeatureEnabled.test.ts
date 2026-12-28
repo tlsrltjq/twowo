@@ -22,7 +22,7 @@ describe('setFeatureEnabled', () => {
 });
 
 describe('subscribeFeatureSettings', () => {
-  test('[BR-L2] 문서 없으면 빈 객체 반환 — 모든 기능 OFF 기본값', () => {
+  test('[BR-L2] 고른 적이 없으면 빈 값 — 화면은 이것을 모두 켜짐으로 본다', () => {
     const cb = jest.fn();
     subscribeFeatureSettings('couple1', cb);
     expect(cb).toHaveBeenCalledWith({});

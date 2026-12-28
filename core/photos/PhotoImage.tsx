@@ -1,32 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, ImageResizeMode, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
 
 import { useAuthStore } from '../stores/auth.store';
 import { resolvePhotoUri } from './index';
 
-/** fsphoto 참조·data URL·http URL 을 이미지 주소로 바꿔 준다. 푸는 동안·실패 시 null. */
-export function usePhotoUri(source: string | null | undefined): string | null {
+export interface LoadedPhoto {
+  /** 바로 그릴 수 있는 주소. 읽는 중이거나 읽지 못했으면 null */
+  uri: string | null;
+  failed: boolean;
+  retry: () => void;
+}
+
+/** fsphoto 참조·data URL·http URL 을 이미지 주소로 바꿔 준다. 읽는 중과 읽지 못함을 구분한다. */
+export function usePhoto(source: string | null | undefined): LoadedPhoto {
   const uid = useAuthStore(s => s.user?.uid);
   const coupleId = useAuthStore(s => s.coupleId);
-  const session = JSON.stringify([uid, coupleId]);
-  const allowed = Boolean(uid && coupleId) && (!source?.startsWith('fsphoto:') || source.startsWith(`fsphoto:${coupleId}/`));
-  const [resolved, setResolved] = useState<{ source: typeof source; session: string; uri: string | null }>(() => ({
-    source, session, uri: allowed && source && !source.startsWith('fsphoto:') ? source : null,
-  }));
+  const isRef = source?.startsWith('fsphoto:') ?? false;
+  const allowed = Boolean(uid && coupleId) && (!isRef || source!.startsWith(`fsphoto:${coupleId}/`));
+  // 계정이나 커플이 바뀌면 이전에 읽은 사진을 쓰지 않는다.
+  const key = JSON.stringify([uid, coupleId, source]);
+  const [state, setState] = useState(() => ({ key, uri: allowed && source && !isRef ? source : null, failed: false }));
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt(n => n + 1), []);
 
   useEffect(() => {
+    if (!allowed || !source) return;
     let alive = true;
-    if (!allowed) return;
-    resolvePhotoUri(source)
-      .then(uri => { if (alive) setResolved({ source, session, uri }); })
-      .catch((e) => {
-        console.error('[photos] 사진을 불러오지 못했어요', e);
-        if (alive) setResolved({ source, session, uri: null });
-      });
+    const settle = (uri: string | null) => { if (alive) setState({ key, uri, failed: uri === null }); };
+    setState(prev => (prev.key === key && !prev.failed ? prev : { key, uri: null, failed: false }));
+    resolvePhotoUri(source).then(settle).catch((e) => {
+      console.error('[photos] 사진을 불러오지 못했어요', e);
+      settle(null);
+    });
     return () => { alive = false; };
-  }, [source, session, allowed]);
+  }, [source, key, allowed, attempt]);
 
-  return allowed && resolved.source === source && resolved.session === session ? resolved.uri : null;
+  const current = allowed && state.key === key;
+  return { uri: current ? state.uri : null, failed: current && state.failed, retry };
+}
+
+export function usePhotoUri(source: string | null | undefined): string | null {
+  return usePhoto(source).uri;
 }
 
 /** 사진 참조를 그대로 받아 그린다. 아직 못 불러왔으면 같은 크기의 빈 칸(placeholderStyle)을 둔다. */

@@ -45,6 +45,7 @@
 
 ## 모킹 / 에뮬레이터 (요약)
 - 단위 = `__mocks__/firebase.ts` in-memory mock (자동 로딩). 트랜잭션 ACID 검증이 필요하면 통합으로.
+- 화면 = `test-utils/`. 첫 줄에 `import '../../test-utils/mocks';`를 두고 `test-utils/app.tsx`의 `seed`·`renderApp`·`setClock`·`failReads`·`setOnline` 등으로 두 사람의 앱을 꾸민다. 테스트 파일은 `app/` 안에 두지 않는다(Expo Router가 화면으로 올린다).
 - 통합 = Firebase Local Emulator (`FIRESTORE_EMULATOR_HOST=localhost:8080`, `FIREBASE_STORAGE_EMULATOR_HOST=localhost:9199`). 각 테스트 후 컬렉션 비움. Security Rules 자동 적용.
   → 시드/연결 코드·명령어: **`testing.md` Firebase 모킹/에뮬레이터**
 

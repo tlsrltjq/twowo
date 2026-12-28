@@ -11,8 +11,8 @@ let currentDb: Firestore;
 jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; } }));
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: jest.fn() }));
 import { addDaysYMD, getTodayKST } from '../../core/utils/date';
-import { getFoodHistory } from '../../features/daily-food';
-import { getMessageHistory } from '../../features/night-message';
+import { FoodLog, subscribeFoodDay } from '../../features/daily-food';
+import { getGreetingHistory } from '../../features/night-message';
 
 const DAYS = 75;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
@@ -50,18 +50,24 @@ beforeAll(async () => {
 });
 afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
 
-it('[regression] [BR-NM6] 지난 한 마디는 어제부터 30일이 빠짐없이 나온다', async () => {
-  const history = await getMessageHistory('pair', 'alice', 'bob');
-  const days = [...new Set(history.map(h => h.date))];
-  expect(days).toEqual(Array.from({ length: 30 }, (_, i) => addDaysYMD(today, -(i + 1))));
-  expect(history.every(h => h.mine && h.partner)).toBe(true);
+it('[regression] [BR-NM6] 지난 한 마디는 어제부터 첫날까지 하루도 빠지지 않고 이어진다', async () => {
+  const seen: string[] = [];
+  let before: string | null = today;
+  let first = true;
+  while (before) {
+    const page: Awaited<ReturnType<typeof getGreetingHistory>> = await getGreetingHistory('pair', before);
+    if (first) expect(page.days[0]!.date).toBe(addDaysYMD(today, -1));
+    for (const day of page.days) { expect(day.messages).toHaveLength(4); seen.push(day.date); }
+    before = page.next; first = false;
+  }
+  expect(seen).toEqual(Array.from({ length: DAYS - 1 }, (_, i) => addDaysYMD(today, -(i + 1))));
 });
 
-it('[regression] [BR-DF6] 지난 밥 기록은 어제부터 30일이 두 사람 모두 빠짐없이 나온다', async () => {
-  const logs = await getFoodHistory('pair');
-  const days = [...new Set(logs.map(l => l.date))];
-  expect(days.slice(0, 30)).toEqual(Array.from({ length: 30 }, (_, i) => addDaysYMD(today, -(i + 1))));
-  for (const day of days.slice(0, 30)) {
-    for (const uid of ['alice', 'bob']) expect(logs.filter(l => l.date === day && l.userId === uid)).toHaveLength(3);
+it('[regression] [BR-DF6] 얼마나 쌓였든 고른 날의 밥 기록이 두 사람 것 모두 나온다', async () => {
+  for (const ago of [1, 30, DAYS - 1]) {
+    const logs = await new Promise<FoodLog[]>((resolve, reject) => {
+      const stop = subscribeFoodDay('pair', addDaysYMD(today, -ago), next => { resolve(next); setTimeout(() => stop()); }, reject);
+    });
+    for (const uid of ['alice', 'bob']) expect(logs.filter(l => l.userId === uid)).toHaveLength(3);
   }
 });

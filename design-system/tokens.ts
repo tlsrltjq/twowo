@@ -62,6 +62,8 @@ export const size = {
   avatar: { sm: 28, md: 32, lg: 56, xl: 96 },
   /** 아이콘: 줄 안 · 탭과 머리말 */
   icon: { sm: 16, md: 20, lg: 24 },
+  /** 내 차례이거나 새로 온 것을 알리는 점 */
+  dot: 7,
 } as const;
 
 export const space = {
@@ -90,6 +92,9 @@ export const hairline = 0.5 as const;
 
 /** 프로필 사진이 없을 때 이름 첫 글자를 올리는 원. 포인트 색과 겹치지 않는 차분한 두 색. */
 export const avatarTones = ['#64798A', '#6B8573'] as const;
+
+/** 사진 위의 흰 글씨가 읽히도록 덧대는 어두운 막. 사진 위에서는 테마와 무관하다. */
+export const scrim = { clear: 'rgba(0,0,0,0)', soft: 'rgba(0,0,0,0.28)', strong: 'rgba(0,0,0,0.6)' } as const;
 
 /** 순수 흰색 — 스위치 손잡이처럼 테마와 무관하게 흰색이어야 하는 곳에만. */
 export const white = '#FFFFFF' as const;

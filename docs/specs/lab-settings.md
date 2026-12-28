@@ -1,16 +1,16 @@
-# 스펙: 실험실 + 설정 (5+6단계)
+# 스펙: 설정과 쓰는 기능 (5+6단계)
 
 > 짝 문서: `tasks/stage-5.md`, `tasks/stage-6.md`, `architecture.md` (featureSettings, couples),
 > `firestore.rules`, `decisions.md` ADR-003 (Feature Sandbox), ADR-006 (커플/그룹 분리).
 
 ## 개요
-- **실험실 탭**: Feature Registry 에 등록된 실험 기능을 커플 단위로 ON/OFF.
-- **설정 탭**: 커플 정보 / 프로필 / 로그아웃 / 커플 해제(30일 유예).
+- **쓰는 기능**(`app/settings/features.tsx`): 기능을 커플 단위로 켜고 끈다. 실험실 탭을 대신한다(2026-12-28).
+- **설정**(`app/settings/index.tsx`): 커플 정보 / 프로필 / 로그아웃 / 커플 해제. 우리 탭의 톱니로 들어간다. 묶음 구성은 아래 화면 설계대로 다시 만들 예정이다.
 > 커플 해제와 개인 계정 탈퇴는 별개다. 현재 탈퇴 정책은 **로그인 계정·프로필·푸시 토큰 삭제, 공유 기록 보관**이다(2026-11-06 사용자 선택). 30일 자동 삭제는 현재 운영 기능이 아니다.
 
 ## 사용자 스토리
-- **US-1**: 새로 만든 실험 기능을 실험실 탭에서 토글 켜면 즉시 메인 탭에 노출, 상대방 화면에도 동기화.
-- **US-2**: 재미없으면 토글 OFF — 해당 기능 화면 진입 차단, 데이터는 보존.
+- **US-1**: 쓰지 않을 기능을 끄면 오늘 탭과 우리 탭에서 빠지고 상대 화면에도 같이 적용된다.
+- **US-2**: 다시 켜면 남긴 기록이 그대로 있다.
 - **US-3**: 설정에서 내 닉네임을 바꾸면 상대방 화면에도 즉시 반영.
 - **US-4**: 커플 연결을 해제하면 양쪽의 기존 기록 접근이 차단된다. 새 연결로 기록이 자동 이전되지 않는다.
 - **US-5**: 회원 탈퇴 시 계정 삭제 범위와 공유 기록 보관을 확인하고 비밀번호로 본인을 확인한다. 중간 실패 시 삭제를 마무리할 수 있다.
@@ -23,17 +23,9 @@
 - 마지막 계정 삭제 실패: 계정 삭제 마무리 화면. 다음 로그인·재실행에도 이 화면으로 돌아오며 공유 기능은 사용할 수 없다.
 
 ## 와이어프레임 (화면별 레이아웃)
-### 실험실 (`(tabs)/lab.tsx`)
-```text
-┌─ 실험실 ─────────────────────┐
-│ experimental 기능 목록        │
-│  · 기능명   (Switch ON/OFF)   │
-│  · ON → [기능 화면으로]       │
-│ 양쪽 동기화 (featureSettings) │
-│ 빈:EmptyState                 │
-└──────────────────────────────┘
-```
-### 설정 (`(tabs)/settings.tsx`)
+### 쓰는 기능 (`app/settings/features.tsx`)
+"지우에게도 함께 적용돼요" 아래에 기능마다 이름, 한 줄 설명, 스위치. 끄면 설명 자리에 "꺼 두었어요. 남긴 기록은 지워지지 않아요". 저장하지 못하면 스위치를 되돌리고 알린다. 인터넷이 끊기면 스위치를 막는다.
+### 설정 (`app/settings/index.tsx`)
 ```text
 ┌─ 설정 ───────────────────────┐
 │ 커플 정보 (D+N, 상대 닉)      │
@@ -49,10 +41,10 @@
 해제한 쪽과 상대방 모두 커플 연결 화면으로 이동한다. 이전 기록은 보관하지만 접근을 차단하고 새 커플로 복사하지 않는다. 새 초대 코드로 다시 연결할 수 있다. 이전 기록을 복원하는 합의 절차는 미구현이다.
 
 ## 비즈니스 룰
-### 실험실
-- **BR-L1**: 실험실 목록은 `feature-registry/registry.ts` 의 `status: 'experimental'` 만 표시. `active` 는 항상 켜짐, `hidden` 은 표시 안 함.
-- **BR-L2**: 토글 상태는 `featureSettings/{coupleId}_{featureId}` 문서로 저장. 기본값(문서 없음) = OFF.
-- **BR-L3**: 토글 변경은 커플 양쪽에 실시간 동기화. 한쪽이 켰는데 다른 쪽이 안 보이는 상황 없음.
+### 쓰는 기능
+- **BR-L1**: 목록은 `feature-registry/registry.ts` 의 `status: 'experimental'` 만 표시. `active` 는 항상 켜짐, `hidden` 은 표시 안 함.
+- **BR-L2**: 켜고 끈 상태는 `featureSettings/{coupleId}_{featureId}` 문서로 저장한다. 문서가 없으면 켜진 것으로 본다(ADR-037). 한 번 끈 것은 꺼진 채로 남는다.
+- **BR-L3**: 바꾸면 두 사람에게 실시간으로 적용된다.
 - **BR-L4**: `hidden` 상태로 바뀐 기능의 데이터는 그대로 보존. `deprecated` 도 마찬가지 — 코드 삭제만 별도 단계로.
 
 ### 설정
@@ -81,8 +73,8 @@ D1~D4는 현재 흐름이다. D5~D7은 비용과 정책 결정이 필요한 이�
 ## Edge case
 | 상황 | 동작 |
 |------|------|
-| 토글 ON 직후 네트워크 단절 | 오프라인 캐시 반영 → 복귀 시 동기화. 둘 다 동시 켜도 충돌 없음 |
-| 한쪽이 토글 ON 직후 상대방이 OFF | last-write-wins. 토스트 안내 "방금 OO 가 OFF 했어요" |
+| 인터넷이 끊김 | 스위치를 막는다. 켜고 끄기는 두 사람에게 함께 적용되므로 나중에 몰래 바뀌지 않게 한다 |
+| 두 사람이 동시에 바꿈 | 마지막에 바꾼 것이 남는다. 따로 알리지 않는다 |
 | 해제 직후 상대방이 코드 새로 발급 시도 | 해제된 계정 참조를 정리한 뒤 새 코드 발급 가능 |
 | 30일 유예 중 한쪽이 다른 사람과 새 커플 만들기 시도 | 해제된 연결 참조를 정리하고 새 연결 가능 |
 | Scheduled Function 실행 실패 | 다음 자정 재시도. 무한 retry 방지를 위해 5회 후 알림 |
@@ -119,8 +111,7 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 > Function 은 Admin SDK 사용 → Security Rules 우회 가능. 클라이언트 측 delete 금지는 그대로 유지.
 
 ## 다른 기능과의 연계
-- **모든 feature 화면**: 진입 시 `subscribeFeatureSettings` 결과로 ON 인지 확인 후 렌더. OFF 이면 탭 자체에서 숨김.
-- **홈 화면 (4단계)**: 해제된 커플은 홈 대신 재연결 대기 화면.
+- **오늘 탭·우리 탭**: `useFeatures()`로 꺼 둔 기능을 뺀다. 탭은 그대로 둔다.
 - **푸시 알림 (4단계)**: D-3일 알림은 로컬 알림 스케줄러로.
 
 ## 테스트 (Jest)
@@ -133,7 +124,7 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR | 종류 | 위치 | 테스트 이름 |
 |----|------|------|-------------|
 | BR-L1 | 단위 | core/features/__tests__/getRegistry.test.ts | '[BR-L1] experimental 만 실험실 목록에 포함' |
-| BR-L2 | 단위 | core/features/__tests__/setFeatureEnabled.test.ts | '[BR-L2] 문서 없으면 빈 객체 반환 — 모든 기능 OFF 기본값' |
+| BR-L2 | 단위·화면 | core/features/__tests__/setFeatureEnabled.test.ts, \_\_tests\_\_/app/tabs-and-settings.test.tsx | 고른 적이 없으면 켜짐, 끄면 기록이 남는다고 알림, 저장하지 못하면 되돌림 |
 | BR-L3 | 단위 | core/features/__tests__/setFeatureEnabled.test.ts | '[BR-L3] 저장된 featureSettings를 featureId→enabled 맵으로 반환' |
 | BR-L4 | 통합 | __tests__/integration/feature-hidden-data.test.ts | '[BR-L4] hidden 전환 시 데이터 보존' *(2차 에뮬레이터 필요)* |
 | BR-S1 | 통합 | __tests__/integration/security-rules.test.ts | '[BR-S1] 다른 사용자 닉네임 수정 → DENIED' |
@@ -146,11 +137,11 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR-D6 | 단위 | core/notifications/scheduleDelete.test.ts | '[BR-D6] D-3 로컬 알림 예약' |
 | BR-D7 | 단위 | core/couple/purgeCoupleDataNow.test.ts | '[BR-D7] 즉시 삭제 시 BR-D5 와 동일 결과' |
 
-| BR-A1 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / app/__tests__/DangerZone.test.tsx / __tests__/integration/account-deletion-auth.test.ts | 틀린 비밀번호의 무변경·최근 재인증 검사·정상 Auth 탈퇴 |
+| BR-A1 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / __tests__/app/danger-zone.test.tsx / __tests__/integration/account-deletion-auth.test.ts | 틀린 비밀번호의 무변경·최근 재인증 검사·정상 Auth 탈퇴 |
 | BR-A2 | 통합 | __tests__/integration/account-deletion.test.ts | 정리 원자성·개인 정보 제거·공유 기록 보존·다른 사람 탈퇴 금지 |
-| BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / app/__tests__/DangerZone.test.tsx / __tests__/integration/account-deletion.test.ts | 마지막 단계 실패 안내·재실행 후 멱등 재시도 |
+| BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / __tests__/app/danger-zone.test.tsx / __tests__/integration/account-deletion.test.ts | 마지막 단계 실패 안내·재실행 후 멱등 재시도 |
 | BR-A4 | 통합 | __tests__/integration/account-deletion.test.ts / storage-rules.test.ts | 기존 토큰의 데이터 접근·프로필 복원 차단 |
-| BR-A5 | 화면 | app/__tests__/DangerZone.test.tsx | 공유 기록 보관 및 마무리 화면 안내 |
+| BR-A5 | 화면 | __tests__/app/danger-zone.test.tsx | 공유 기록 보관 및 마무리 화면 안내 |
 
 | BR-D3 | 통합 | __tests__/integration/couple-privacy-flow.test.ts | 14개 기록 종류에서 해제·새 연결 후 본인·전 상대·새 상대의 읽기/목록/수정/삭제 차단 |
 

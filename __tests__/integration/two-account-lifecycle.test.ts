@@ -14,7 +14,7 @@ import { createEvent, deleteEvent, updateEvent } from '../../core/calendar';
 import { createInvite, disconnectCouple, ensureUserDoc, getUserCoupleId, joinByCode } from '../../core/couple';
 import { savePhotoData } from '../../core/photos';
 import { sendMessage, subscribeMessages } from '../../features/chat';
-import { getTodayMood, setTodayMood } from '../../features/mood-share';
+import { getRecentMoods, setTodayMood } from '../../features/mood-share';
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 if (!authHost) throw new Error('Auth 에뮬레이터가 필요합니다: npm run test:integration:local');
@@ -74,13 +74,13 @@ it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사
     expect(received).toContain('shared hello');
   } finally { unsubscribe(); }
   const event = await createEvent({ coupleId: pair, createdBy: alice.uid, title: 'shared event', type: 'date', date: new Date() });
-  await setTodayMood({ coupleId: pair, userId: alice.uid, energy: 4, mood: 'good', canMeet: true });
+  await setTodayMood({ coupleId: pair, userId: alice.uid, mood: 'good', canMeet: true });
   const photo = await savePhotoData(pair, alice.uid, { base64: 'QUJD', width: 1, height: 1 });
   const photoPath = `couples/${pair}/photoData/${photo.split('/').pop()}`;
 
   select(1);
   expect((await getDocs(query(collection(currentDb, 'calendarEvents'), where('coupleId', '==', pair)))).docs.some(d => d.id === event)).toBe(true);
-  expect((await getTodayMood(pair, alice.uid))?.mood).toBe('good');
+  expect((await getRecentMoods(pair, alice.uid))[0]?.mood).toBe('good');
   expect((await getDoc(doc(currentDb, photoPath))).data()?.data).toBe('QUJD');
   await updateEvent(event, { title: 'updated by partner' });
   select(0);

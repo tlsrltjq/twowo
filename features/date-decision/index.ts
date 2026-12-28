@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
+import { listenQuery } from '../../core/firestore-hooks/listen';
 import type { DateCandidate, VoteCategory, VoteSession } from './types';
 
 export type { DateCandidate, VoteCategory,VoteSession };
@@ -125,6 +126,14 @@ export function subscribeLatestSession(
   );
 
   return () => { u1(); u2(); };
+}
+
+/** 고르는 중인 라운드. 없으면 null */
+export function subscribeOpenRound(coupleId: string, next: (round: VoteSession | null) => void, fail?: (e: Error) => void): () => void {
+  const q = query(
+    collection(db, 'voteSessions'), where('coupleId', '==', coupleId), where('status', '==', 'in_progress'), orderBy('startedAt', 'desc'), limit(1),
+  );
+  return listenQuery(q, mapSession, rounds => next(rounds[0] ?? null), fail);
 }
 
 export async function getVoteHistory(

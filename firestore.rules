@@ -71,7 +71,8 @@ service cloud.firestore {
     // couples 문서 멤버 업데이트 — 허용 필드·상태 전이 검증
     function isAnniversaryUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['anniversaryDate']);
+               .hasOnly(['anniversaryDate'])
+          && resource.data.status == 'active';
     }
 
     function isDisconnectUpdate() {
@@ -299,6 +300,26 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isMyCouple(coupleId);
       }
+
+      // ---------- album (ADR-036: 사진의 날짜와 출처 목록) ----------
+      // 원본(photoData)과 함께 쓰고 지운다. 고칠 수 있는 것은 일정 날짜가 바뀌었을 때의 date 뿐이다.
+      match /album/{photoId} {
+        allow read: if isMyCouple(coupleId);
+        allow create: if isMyCouple(coupleId)
+                      && request.resource.data.keys().hasOnly(['date', 'source', 'sourceId', 'ref', 'thumb', 'by', 'createdAt'])
+                      && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+                      && request.resource.data.source in ['event', 'food', 'first', 'bingo']
+                      && request.resource.data.sourceId is string
+                      && request.resource.data.ref is string
+                      && (request.resource.data.thumb == null
+                          || (request.resource.data.thumb is string && request.resource.data.thumb.size() <= 130000))
+                      && (request.resource.data.by == null
+                          || request.resource.data.by in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberIds);
+        allow update: if isMyCouple(coupleId)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date'])
+                      && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+        allow delete: if isMyCouple(coupleId);
+      }
     }
 
     // ---------- invitations (초대 코드 임시 보관) ----------
@@ -393,11 +414,17 @@ service cloud.firestore {
       allow get:  if canReadCoupleDoc();
       allow list: if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
-                    && request.resource.data.userId == request.auth.uid;
+                    && request.resource.data.userId == request.auth.uid
+                    && hasValidMemo();
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.coupleId == resource.data.coupleId
                     && resource.data.userId == request.auth.uid
-                    && request.resource.data.userId == resource.data.userId;
+                    && request.resource.data.userId == resource.data.userId
+                    && hasValidMemo();
+      // 앱은 60자까지 받는다. 200자까지 받던 예전 앱도 계속 저장할 수 있어야 한다.
+      function hasValidMemo() {
+        return request.resource.data.get('memo', null) == null || request.resource.data.memo.size() <= 200;
+      }
       allow delete: if false;
     }
 
@@ -487,7 +514,13 @@ service cloud.firestore {
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.userId == resource.data.userId
                     && resource.data.userId == request.auth.uid
-                    && request.resource.data.coupleId == resource.data.coupleId;
+                    && request.resource.data.coupleId == resource.data.coupleId
+                    && request.resource.data.get('heartAt', null) in [null, resource.data.get('heartAt', null)];
+      // 하트는 상대만 남기고 거둔다.
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && resource.data.userId != request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heartAt'])
+                    && request.resource.data.heartAt in [null, request.time];
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.userId == request.auth.uid;
     }
 
@@ -497,8 +530,14 @@ service cloud.firestore {
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.fromUid == request.auth.uid
-                    && request.resource.data.text.size() <= 150;
-      allow update: if false;
+                    && request.resource.data.text.size() <= 150
+                    && request.resource.data.get('readAt', null) == null;
+      // 받은 사람이 읽은 시각을 한 번 적는 것만. 글은 고칠 수 없다.
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && resource.data.toUid == request.auth.uid
+                    && resource.data.get('readAt', null) == null
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+                    && request.resource.data.readAt == request.time;
       allow delete: if false;
     }
 

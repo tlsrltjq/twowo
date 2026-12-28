@@ -1,8 +1,8 @@
-import NetInfo from '@react-native-community/netinfo';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useOffline } from '../core/utils/useOffline';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { space, typography } from './tokens';
@@ -10,17 +10,9 @@ import { space, typography } from './tokens';
 export function OfflineBanner() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [isOffline, setIsOffline] = useState(false);
+  const isOffline = useOffline();
   const slideAnim = useRef(new Animated.Value(-80)).current;
   const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    return NetInfo.addEventListener(state => {
-      if (state.isInternetReachable !== null) {
-        setIsOffline(state.isInternetReachable === false);
-      }
-    });
-  }, []);
 
   useEffect(() => {
     const height = 36 + insets.top;

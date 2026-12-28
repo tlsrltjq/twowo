@@ -12,37 +12,48 @@ type QueryRef = { __collection: string; __filters: [string, string, any][] };
 
 const store = new Map<string, Record<string, any>>();
 const listeners = new Map<string, Set<(snap: any) => void>>();
+const queryListeners = new Set<() => void>();
 const noMeta = { fromCache: false, hasPendingWrites: false };
 
+/** 실제 Firestore 처럼, Date 로 넣은 값도 읽을 때는 Timestamp 로 나온다. */
+const read = (value: any): any => {
+  if (value instanceof Date) return Timestamp.fromDate(value);
+  if (Array.isArray(value)) return value.map(read);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && typeof value.toDate !== 'function') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, read(v)]));
+  }
+  return value;
+};
+
 const emitDoc = (path: string) => {
-  const data = store.get(path);
+  const data = read(store.get(path));
   listeners.get(path)?.forEach(cb => cb({
     exists: () => data !== undefined,
     data:   () => data,
     id:     path.split('/').pop(),
+    metadata: noMeta,
   }));
+  queryListeners.forEach(tell => tell());
 };
 
-export const resetMockDb = () => { store.clear(); listeners.clear(); _autoId = 1; };
+export const resetMockDb = () => { store.clear(); listeners.clear(); queryListeners.clear(); _autoId = 1; };
 export const seedMockDb  = (path: string, data: Record<string, any>) => { store.set(path, data); emitDoc(path); };
 export const getMockDb   = () => new Map(store);
 
-export const doc = jest.fn((dbOrColRef: any, collectionPath?: string, id?: string): DocRef => {
-  if (collectionPath === undefined) {
-    // doc(colRef) form — Firestore auto-ID generation
-    const colName: string = (dbOrColRef as QueryRef).__collection ?? 'unknown';
-    const newId = `auto_${_autoId++}`;
-    return { path: `${colName}/${newId}`, id: newId };
-  }
-  return { path: `${collectionPath}/${id}`, id: id! };
+/** doc(db, 'a', 'b') · doc(db, 'a/b') · doc(목록) · doc(목록, 'b') */
+export const doc = jest.fn((from: any, ...segments: string[]): DocRef => {
+  const base: string | undefined = (from as QueryRef)?.__collection;
+  const parts = [...(base !== undefined ? [base] : []), ...(segments.length ? segments : [`auto_${_autoId++}`])];
+  const path = parts.join('/');
+  return { path, id: path.slice(path.lastIndexOf('/') + 1) };
 });
 
-export const collection = jest.fn((_db: any, name: string): QueryRef => ({
-  __collection: name, __filters: [],
+export const collection = jest.fn((_db: any, ...segments: string[]): QueryRef => ({
+  __collection: segments.join('/'), __filters: [],
 }));
 
 export const getDoc = jest.fn(async (ref: DocRef) => {
-  const data = store.get(ref.path);
+  const data = read(store.get(ref.path));
   return { exists: () => data !== undefined, data: () => data, id: ref.id };
 });
 
@@ -85,62 +96,70 @@ export const runTransaction = jest.fn(async (_db: any, updateFn: (tx: any) => Pr
   return updateFn(tx);
 });
 
-export const onSnapshot = jest.fn((ref: DocRef | QueryRef, cb: (snap: any) => void) => {
-  if ('__collection' in ref) {
-    // 쿼리 스냅샷
-    const orderByClauses: { field: string; dir: string }[] = [];
-    const whereClauses:   [string, string, any][]          = [];
-    for (const f of (ref.__filters as any[])) {
-      if (f && '__orderBy' in f) orderByClauses.push({ field: f.__orderBy, dir: f.__dir ?? 'asc' });
-      else if (Array.isArray(f)) whereClauses.push(f as [string, string, any]);
-    }
-    const docs: any[] = [];
-    for (const [path, data] of store.entries()) {
-      if (!path.startsWith(ref.__collection + '/')) continue;
-      const matches = whereClauses.every(([field, op, value]) => {
-        if (op === '==') return data[field] === value;
-        return false;
-      });
-      if (matches) docs.push({ data: () => data, id: path.split('/').pop(), metadata: noMeta, __raw: data });
-    }
-    // orderBy 적용
-    if (orderByClauses.length > 0) {
-      docs.sort((a, b) => {
-        for (const { field, dir } of orderByClauses) {
-          const av = a.__raw[field]; const bv = b.__raw[field];
-          if (av === bv) continue;
-          const cmp = av < bv ? -1 : 1;
-          return dir === 'desc' ? -cmp : cmp;
-        }
-        return 0;
-      });
-    }
-    cb({ docs, metadata: noMeta });
-    return () => {};
+const compare = (op: string, a: any, b: any) => {
+  const n = (v: any) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : v);
+  const [x, y] = [n(a), n(b)];
+  if (op === '==') return x === y;
+  if (op === '!=') return x !== y;
+  if (x === undefined || x === null) return false;
+  return op === '<' ? x < y : op === '<=' ? x <= y : op === '>' ? x > y : op === '>=' ? x >= y : op === 'in' ? b.includes(a) : false;
+};
+
+const runQuery = (ref: QueryRef) => {
+  const filters = ref.__filters as any[];
+  const orders = filters.filter(f => f && '__orderBy' in f);
+  const max = filters.find(f => f && '__limit' in f)?.__limit ?? Infinity;
+  const after = filters.find(f => f && '__after' in f)?.__after;
+  const docs: any[] = [];
+  for (const [path, data] of store.entries()) {
+    const slash = path.lastIndexOf('/');
+    if (path.slice(0, slash) !== ref.__collection) continue;
+    if (!filters.every(f => !Array.isArray(f) || compare(f[1], data[f[0]], f[2]))) continue;
+    docs.push({ data: () => read(data), id: path.slice(slash + 1), metadata: noMeta, __raw: data, ref: { path } });
   }
-  // 단일 문서 스냅샷 (기존 동작 유지)
+  docs.sort((a, b) => {
+    for (const { __orderBy: field, __dir: dir } of orders) {
+      if (compare('==', a.__raw[field], b.__raw[field])) continue;
+      const cmp = compare('<', a.__raw[field], b.__raw[field]) ? -1 : 1;
+      return dir === 'desc' ? -cmp : cmp;
+    }
+    return 0;
+  });
+  const from = after === undefined ? 0 : docs.findIndex(d => d.id === after) + 1;
+  const shown = docs.slice(from, from + max);
+  return { docs: shown, metadata: noMeta, empty: shown.length === 0, size: shown.length, docChanges: () => shown, forEach: (cb: (d: any) => void) => shown.forEach(cb) };
+};
+
+/** (참조, 콜백) 과 (참조, 옵션, 콜백) 을 모두 받는다. 쿼리도 문서가 바뀌면 다시 알린다. */
+export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
+  const cb = args.find(a => typeof a === 'function') as (snap: any) => void;
+  if ('__collection' in ref) {
+    const tell = () => cb(runQuery(ref));
+    queryListeners.add(tell);
+    tell();
+    return () => { queryListeners.delete(tell); };
+  }
   if (!listeners.has(ref.path)) listeners.set(ref.path, new Set());
   listeners.get(ref.path)!.add(cb);
-  const data = store.get(ref.path);
-  cb({ exists: () => data !== undefined, data: () => data, id: ref.id });
+  const data = read(store.get(ref.path));
+  cb({ exists: () => data !== undefined, data: () => data, id: ref.id, metadata: noMeta });
   return () => { listeners.get(ref.path)?.delete(cb); };
 });
 
 export const serverTimestamp = jest.fn(() => new Date());
-export const Timestamp = {
-  now: () => ({ toMillis: () => Date.now(), toDate: () => new Date() }),
-  fromDate: (d: Date) => ({ toMillis: () => d.getTime(), toDate: () => d }),
-  fromMillis: (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) }),
-};
+const stamp = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms), valueOf: () => ms });
+export const Timestamp = { now: () => stamp(Date.now()), fromDate: (d: Date) => stamp(d.getTime()), fromMillis: stamp };
 
 export const arrayUnion = (...vals: any[]) => ({ __op: 'arrayUnion', vals });
 export const arrayRemove = (...vals: any[]) => ({ __op: 'arrayRemove', vals });
 export const deleteField = () => ({ __op: 'deleteField' });
 
 export const limit   = (_n: number) => ({ __limit: _n });
+/** 앞 쪽의 마지막 문서 다음부터 */
+export const startAfter = (last: { id: string }) => ({ __after: last.id });
 export const where   = (field: string, op: string, value: any) => [field, op, value];
 export const orderBy = (field: string, dir: 'asc' | 'desc' = 'asc') => ({ __orderBy: field, __dir: dir });
-export const query   = (ref: QueryRef, ...filters: any[]) => ({ ...ref, __filters: filters });
+export const query   = (ref: QueryRef, ...filters: any[]) => ({ ...ref, __filters: [...(ref.__filters ?? []), ...filters] });
 
 export const writeBatch = jest.fn((_db: any) => {
   const ops: (() => Promise<void>)[] = [];
@@ -153,20 +172,6 @@ export const writeBatch = jest.fn((_db: any) => {
   return batch;
 });
 
-export const getDocs = jest.fn(async (q: QueryRef) => {
-  const docs: any[] = [];
-  for (const [path, data] of store.entries()) {
-    if (!path.startsWith(q.__collection + '/')) continue;
-    const matches = q.__filters.every((f: any) => {
-      if (!Array.isArray(f)) return true; // limit / orderBy markers — ignored
-      const [field, op, value] = f as [string, string, any];
-      if (op === '==') return data[field] === value;
-      if (op === '!=') return data[field] !== value;
-      if (op === '<')  return data[field] <  value;
-      if (op === '>')  return data[field] >  value;
-      return true;
-    });
-    if (matches) docs.push({ id: path.split('/').pop(), data: () => data, ref: { path } });
-  }
-  return { docs, forEach: (cb: (d: any) => void) => docs.forEach(cb), size: docs.length, empty: docs.length === 0 };
-});
+export const getDocs = jest.fn(async (q: QueryRef) => runQuery(q));
+export const getDocsFromServer = jest.fn(async (q: QueryRef) => runQuery(q));
+export const getCountFromServer = jest.fn(async (q: QueryRef) => ({ data: () => ({ count: runQuery(q).size }) }));

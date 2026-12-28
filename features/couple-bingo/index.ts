@@ -249,3 +249,10 @@ export async function toggleCell(
 
   return { newLines };
 }
+
+/** 우리 탭의 한 줄: 지금 판에서 채운 칸과 완성한 줄. 판이 없으면 null */
+export async function getBingoSummary(coupleId: string): Promise<{ checked: number; lines: number } | null> {
+  const snap = await getDocs(query(collection(db, 'bingoBoards'), where('coupleId', '==', coupleId), where('status', '==', 'active'), limit(10)));
+  const board = snap.docs.map(mapBoard).filter(b => b.boardType === 'couple').sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0))[0];
+  return board ? { checked: Object.keys(board.checkedItems).length, lines: board.completedLines.length } : null;
+}

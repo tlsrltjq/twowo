@@ -1,0 +1,93 @@
+/** 화면 테스트의 도우미: 메모리 Firestore, 라우터, 시계, 두 사람(민서 u1 · 지우 u2). ./mocks 를 먼저 불러온 뒤에 쓴다. */
+import { act, render, screen } from '@testing-library/react-native';
+import { ReactElement } from 'react';
+import { AppState } from 'react-native';
+
+import { MembersProvider } from '../core/members';
+import { useAuthStore } from '../core/stores/auth.store';
+import { mockNet } from './mocks';
+
+const fake = require('../__mocks__/firebase');
+export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
+export const stored = (path: string): Record<string, unknown> | undefined => fake.getMockDb().get(path);
+export const storedUnder = (prefix: string): [string, Record<string, unknown>][] => [...fake.getMockDb()].filter(([path]: [string]) => path.startsWith(prefix));
+export const router: Record<'push' | 'back' | 'navigate' | 'replace', jest.Mock> = require('expo-router').router;
+export const setParams = (params: Record<string, string>) => { require('expo-router').useLocalSearchParams.mockReturnValue(params); };
+export const setPath = (path: string) => { require('expo-router').usePathname.mockReturnValue(path); };
+
+const { onSnapshot, setDoc, getDocs } = fake;
+const normal = { onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), getDocs: getDocs.getMockImplementation() };
+/** match 에 걸리는 경로의 구독만 실패시킨다. 돌려받은 함수로 되돌린다. */
+export function failReads(match: string): () => void {
+  onSnapshot.mockImplementation((ref: { path?: string; __collection?: string }, ...args: unknown[]) => {
+    if (!(ref.path ?? ref.__collection ?? '').includes(match)) return normal.onSnapshot(ref, ...args);
+    const [, fail] = args.filter(a => typeof a === 'function') as ((e: Error) => void)[];
+    fail?.(new Error(`읽기 실패: ${match}`));
+    return () => {};
+  });
+  return () => { onSnapshot.mockImplementation(normal.onSnapshot); };
+}
+/** 다음 저장 하나를 실패시킨다 */
+export const failNextWrite = () => { setDoc.mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
+/** 나눠 읽기를 실패시킨다. 돌려받은 함수로 되돌린다. */
+export function failPages(): () => void {
+  getDocs.mockImplementation(async () => { throw new Error('읽기 실패'); });
+  return () => { getDocs.mockImplementation(normal.getDocs); };
+}
+
+const REAL_TIME = [
+  'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+  'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+] as const;
+let appState: ((s: string) => void)[] = [];
+
+/** 한국 시각으로 시계를 맞춘다. 예: setClock('2026-12-28 21:00') */
+export function setClock(kst: string) {
+  const now = new Date(`${kst.replace(' ', 'T')}:00+09:00`);
+  if (jest.isMockFunction(setTimeout) || 'clock' in setTimeout) { jest.setSystemTime(now); return; }
+  jest.useFakeTimers({ now, doNotFake: [...REAL_TIME] });
+}
+/** 앱을 다시 앞으로 가져온다 */
+export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
+export const setOnline = (online: boolean) => act(async () => { mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
+/** 화면에 뜬 확인 창의 버튼을 누른다 */
+export const answerAlert = (alert: jest.SpyInstance, label: string) => act(async () => {
+  const buttons = alert.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[];
+  buttons.find(b => b.text === label)!.onPress?.();
+});
+
+const TOUCH = { stopPropagation: () => {}, preventDefault: () => {}, nativeEvent: {} };
+/**
+ * 손가락처럼 누른다. times 가 2면 화면이 다시 그려지기 전에 두 번 누른다.
+ * fireEvent.press 는 막아 둔 줄이어도 위쪽 컴포넌트의 onPress 를 찾아 부르므로, 막힘을 볼 때는 이것을 쓴다.
+ */
+export const tap = (testID: string, times = 1) => act(async () => {
+  const { onClick } = screen.getByTestId(testID).props as { onClick?: (e: unknown) => void };
+  for (let i = 0; i < times; i++) onClick?.(TOUCH);
+});
+
+/** 앞 테스트의 흔적을 지우고 두 사람을 연결해 둔다 */
+export function resetApp(couple: Record<string, unknown> = {}) {
+  jest.clearAllMocks();
+  fake.resetMockDb();
+  onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); getDocs.mockImplementation(normal.getDocs);
+  mockNet.online = true; mockNet.listeners.clear();
+  setParams({}); setPath('/');
+  appState = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, tell: (s: string) => void) => {
+    appState.push(tell);
+    return { remove: () => { appState = appState.filter(x => x !== tell); } };
+  }) as never);
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  useAuthStore.setState({ user: { uid: 'u1', email: 'me@example.com' } as never, coupleId: 'c1', loading: false, accountDeletionPending: false });
+  seed('couples/c1', {
+    memberIds: ['u1', 'u2'], status: 'active', createdAt: new Date('2026-01-20T03:00:00Z'), anniversaryDate: new Date('2026-01-15T00:00:00Z'),
+    coverPhoto: { ref: 'fsphoto:c1/cover', thumb: 'data:image/jpeg;base64,Q09WRVI=', by: 'u2' }, ...couple,
+  });
+  seed('users/u1', { displayName: '민서', photo: null });
+  seed('users/u2', { displayName: '지우', photo: null });
+}
+export const restoreApp = () => { jest.useRealTimers(); jest.restoreAllMocks(); };
+
+export const renderApp = (screen: ReactElement) => render(<MembersProvider>{screen}</MembersProvider>);

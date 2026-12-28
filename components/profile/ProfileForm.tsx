@@ -7,11 +7,11 @@ import { choosePhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
-import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, size, space, typography } from '../../design-system/tokens';
+import { useSubmit } from '../useSubmit';
 
 interface ProfileFormProps {
   initialName: string;
@@ -31,8 +31,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
   const [name, setName] = useState(initialName);
   /** undefined 는 사진을 건드리지 않은 상태 */
   const [photoUri, setPhotoUri] = useState<string | null | undefined>(undefined);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { busy: saving, failed, submit } = useSubmit('profile');
   const photo = photoUri === undefined ? initialPhoto : photoUri;
   const ready = name.trim().length > 0;
 
@@ -42,19 +41,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
     else if (picked) setPhotoUri(picked.uri);
   };
 
-  const save = async () => {
-    if (!uid || !ready || saving) return;
-    setSaving(true); setFailed(false);
-    try {
-      await saveProfile(uid, { name, ...(photoUri === undefined ? {} : { photoUri }) });
-      haptic.success();
-      onSaved();
-    } catch (error) {
-      console.error('[profile] 저장하지 못했어요', error);
-      haptic.warning();
-      setFailed(true);
-    } finally { setSaving(false); }
-  };
+  const save = () => { if (uid && ready) void submit(() => saveProfile(uid, { name, ...(photoUri === undefined ? {} : { photoUri }) }), onSaved); };
 
   return (
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
