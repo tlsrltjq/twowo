@@ -287,7 +287,8 @@ function seedBingoAndVote() {
   round('seed-result-same', -12, 'gone', 'gone');
   round('seed-result-drawn', -26, 'seed-candidate-1', 'seed-candidate-3', { drawnId: 'seed-candidate-1' });
   round('seed-result-split', -50, 'seed-candidate-1', 'gone');
-  put('voteSessions/seed-round', { coupleId: COUPLE, status: 'in_progress', choices: { [B.uid]: 'seed-candidate-3' }, titles: { 'seed-candidate-3': '전주' }, startedAt: at(-1, '21:00') });
+  // 휴대폰이 본 결과를 id 로 기억한다. 다시 채울 때마다 새 id 라야 결과 화면이 또 나온다.
+  put(`voteSessions/seed-round-${Date.now()}`, { coupleId: COUPLE, status: 'in_progress', choices: { [B.uid]: 'seed-candidate-3' }, titles: { 'seed-candidate-3': '전주' }, startedAt: at(-1, '21:00') });
 }
 
 async function createAccounts() {

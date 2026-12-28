@@ -23,6 +23,7 @@ const load = () => jest.isolateModules(() => { require('../firebase'); });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(console, 'info').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   process.env = { ...env, EXPO_PUBLIC_FIREBASE_PROJECT_ID: 'real-project', EXPO_PUBLIC_FIREBASE_API_KEY: 'real-key' };
 });

@@ -72,6 +72,7 @@ if (isFirst && emulatorHost) {
 }
 
 if (__DEV__) {
-  console.warn('[firebase] initialized project:', app.options.projectId, emulatorHost ? `(emulator ${emulatorHost})` : '');
-  console.warn('[firebase] auth type:', auth?.constructor?.name ?? typeof auth);
+  // 경고로 찍으면 켤 때마다 개발 빌드의 탭 바를 경고 띠가 가린다.
+  // eslint-disable-next-line no-console
+  console.info('[firebase] initialized project:', app.options.projectId, emulatorHost ? `(emulator ${emulatorHost})` : '');
 }
