@@ -5,6 +5,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
+import { steadily } from '../utils/firestore';
 import { PHOTO_REF_PREFIX } from './ref';
 
 /** Firestore 문서 한도(1MiB) 안에 들어가도록 잡은 base64 글자 수 상한. */
@@ -72,9 +73,9 @@ export function photoDataRefForCouple(value: string | undefined, coupleId: strin
   return doc(db, `couples/${coupleId}/photoData`, parts[1]);
 }
 
+/** 지우거나 바꾼 사진 하나를 메모리에서 뺀다. 읽고 있던 다른 사진은 건드리지 않는다. */
 export function forgetPhoto(value: string | undefined): void {
   if (value) resolved.delete(value);
-  cacheGeneration++;
 }
 
 /** 원본은 부모 기록과 같은 트랜잭션에 넣는다. 이 함수 자체는 서버에 쓰지 않는다. */
@@ -128,7 +129,7 @@ export async function resolvePhotoUri(value: string | null | undefined): Promise
   if (!path) return null;
   const [col, id] = [path.slice(0, path.lastIndexOf('/')), path.slice(path.lastIndexOf('/') + 1)];
   const generation = cacheGeneration;
-  const snap = await getDoc(doc(db, col, id));
+  const snap = await steadily(() => getDoc(doc(db, col, id)));
   if (generation !== cacheGeneration) return null;
   const data = snap.exists() ? (snap.data()?.data as string | undefined) : undefined;
   if (!data) return null;

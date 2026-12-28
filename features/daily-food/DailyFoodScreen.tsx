@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer, ViewerAction, ViewerPhoto } from '../../components/PhotoViewer';
+import { useAttempt } from '../../components/useAttempt';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { PhotoImage } from '../../core/photos/PhotoImage';
@@ -45,13 +46,14 @@ export default function DailyFoodScreen() {
   const [viewing, setViewing] = useState<string | null>(null);
   const [heartFailed, setHeartFailed] = useState(false);
   const camera = useCamera();
-  const { uploads, upload, retry, discard } = useMealUploads();
+  const attempt = useAttempt();
+  const { uploads, upload, retry, discard } = useMealUploads(day);
 
   const live = useLive<FoodLog[]>(coupleId && `food:${coupleId}:${day}`, (next, fail) => subscribeFoodDay(coupleId!, day, next, fail));
   const logs = live.data ?? [];
   const find = (uid: string, meal: MealType) => logs.find(l => l.userId === uid && l.mealType === meal);
   const extras = logs.filter(l => l.mealType === 'extra');
-  const pendingExtras = isToday ? uploads.filter(u => u.meal === 'extra') : [];
+  const pendingExtras = uploads.filter(u => u.meal === 'extra');
 
   const dates = useMemo(() => {
     const back = couple ? daysBetween(toKSTYMD(couple.createdAt), today) : 0;
@@ -60,7 +62,7 @@ export default function DailyFoodScreen() {
 
   const capture = async (meal: MealType) => {
     const photo = await camera.open();
-    if (photo) void upload(meal, photo.uri);
+    if (photo) upload(meal, photo.uri);
   };
 
   const order = (l: FoodLog) => (l.mealType === 'extra' ? MEAL_TYPES.length : MEAL_TYPES.indexOf(l.mealType));
@@ -76,7 +78,7 @@ export default function DailyFoodScreen() {
         key: 'heart', icon: Heart, label: '하트', on: log.hearted,
         onPress: () => {
           haptic.light(); setHeartFailed(false);
-          setFoodHeart(log.id, !log.hearted).catch(error => { console.error('[daily-food] 하트', error); haptic.warning(); setHeartFailed(true); });
+          attempt(() => setFoodHeart(log.id, !log.hearted)).catch(error => { console.error('[daily-food] 하트', error); haptic.warning(); setHeartFailed(true); });
         },
       }];
     }
@@ -98,7 +100,7 @@ export default function DailyFoodScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         {live.failed ? <LoadFailed onRetry={live.retry} /> : live.data === undefined ? (
           MEAL_TYPES.map(m => <View key={m} style={styles.row}><View style={styles.label} /><Skeleton style={styles.skeleton} /><Skeleton style={styles.skeleton} /></View>)
-        ) : !isToday && logs.length === 0 ? <Text style={styles.none}>이 날은 기록이 없어요</Text> : (
+        ) : !isToday && logs.length + uploads.length === 0 ? <Text style={styles.none}>이 날은 기록이 없어요</Text> : (
           <>
             <View style={styles.row}>
               <View style={styles.label} />
@@ -111,13 +113,13 @@ export default function DailyFoodScreen() {
                   <Text tight style={[styles.label, isNow && styles.labelNow]}>{MEAL_LABEL[meal]}</Text>
                   <PartnerCell log={find(partner.uid, meal)} isToday={isToday} styles={styles} meal={meal} onOpen={setViewing} />
                   <MyCell
-                    log={find(me.uid, meal)} pending={isToday ? uploads.find(u => u.meal === meal) : undefined} isNow={isNow} isToday={isToday} styles={styles} colors={colors} meal={meal}
-                    onOpen={setViewing} onCapture={() => { void capture(meal); }} onRetry={u => { void retry(u); }} onDiscard={discard}
+                    log={find(me.uid, meal)} pending={uploads.find(u => u.meal === meal)} isNow={isNow} isToday={isToday} styles={styles} colors={colors} meal={meal}
+                    onOpen={setViewing} onCapture={() => { void capture(meal); }} onRetry={retry} onDiscard={discard}
                   />
                 </View>
               );
             })}
-            {(isToday || extras.length > 0) && (
+            {(isToday || extras.length + pendingExtras.length > 0) && (
               <View style={styles.extras} testID="extras">
                 <Text style={styles.extrasLabel}>더 찍은 것</Text>
                 <View style={styles.extraRow}>
@@ -127,7 +129,7 @@ export default function DailyFoodScreen() {
                       <View style={styles.badge}><Avatar person={l.userId === me.uid ? me : partner} size="sm" ring /></View>
                     </Pressable>
                   ))}
-                  {pendingExtras.map(u => <View key={u.key} style={styles.extra}><Pending upload={u} styles={styles} onRetry={() => { void retry(u); }} onDiscard={() => discard(u.key)} /></View>)}
+                  {pendingExtras.map(u => <View key={u.id} style={styles.extra}><Pending upload={u} styles={styles} onRetry={() => retry(u)} onDiscard={() => discard(u.id)} /></View>)}
                   {isToday && (
                     <Pressable style={[styles.extra, styles.empty]} onPress={() => { void capture('extra'); }} accessibilityRole="button" accessibilityLabel="더 찍기" testID="btn-food-extra">
                       <Plus size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} />
@@ -179,9 +181,9 @@ function PartnerCell({ log, isToday, styles, meal, onOpen }: { log: FoodLog | un
 
 function MyCell({ log, pending, isNow, isToday, styles, colors, meal, onOpen, onCapture, onRetry, onDiscard }: {
   log: FoodLog | undefined; pending: MealUpload | undefined; isNow: boolean; isToday: boolean; styles: Styles; colors: Colors; meal: Meal;
-  onOpen: (id: string) => void; onCapture: () => void; onRetry: (u: MealUpload) => void; onDiscard: (key: string) => void;
+  onOpen: (id: string) => void; onCapture: () => void; onRetry: (u: MealUpload) => void; onDiscard: (id: string) => void;
 }) {
-  if (pending) return <View style={styles.cell} testID={`slot-mine-${meal}`}><Pending upload={pending} styles={styles} onRetry={() => onRetry(pending)} onDiscard={() => onDiscard(pending.key)} /></View>;
+  if (pending) return <View style={styles.cell} testID={`slot-mine-${meal}`}><Pending upload={pending} styles={styles} onRetry={() => onRetry(pending)} onDiscard={() => onDiscard(pending.id)} /></View>;
   if (log) {
     return (
       <Pressable style={styles.cell} onPress={open(log, onOpen)} disabled={!log.photoUrl} accessibilityRole="imagebutton" accessibilityLabel={spoken(log, `내 ${MEAL_LABEL[meal]}`, '하트를 받았어요')} testID={`slot-mine-${meal}`}>

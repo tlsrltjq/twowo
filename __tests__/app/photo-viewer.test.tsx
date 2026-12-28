@@ -7,12 +7,38 @@ import { ComponentProps, useState } from 'react';
 import { Alert, Dimensions } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
+import { clearPhotoCache } from '../../core/photos';
 import { askToOpenSettings } from '../../core/photos/pick';
 import { saveToDevice } from '../../core/photos/save';
-import { answerAlert, renderApp, resetApp, restoreApp, seed, setClock, tap } from '../../test-utils/app';
+import { answerAlert, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/save', () => ({ saveToDevice: jest.fn() }));
 jest.mock('../../core/photos/pick', () => ({ askToOpenSettings: jest.fn() }));
+// 손가락 동작을 직접 부르려고, 사진에 붙은 동작을 잡아 둔다
+type MockGesture = { gestures?: MockGesture[]; handlerName?: string; config?: { numberOfTaps?: number }; handlers?: { onEnd?: (e: object, ok: boolean) => void } };
+const mockGestures: MockGesture[] = [];
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual('react-native-gesture-handler'),
+  GestureDetector: ({ gesture, children }: { gesture: MockGesture; children: unknown }) => { mockGestures.push(gesture); return children; },
+}));
+/** n 번째로 그린 사진을 두 번 눌러 확대한다 */
+const zoom = (n: number) => act(async () => {
+  const flat = (g: MockGesture): MockGesture[] => (g.gestures ? g.gestures.flatMap(flat) : [g]);
+  flat(mockGestures[n]!).find(g => g.config?.numberOfTaps === 2)!.handlers!.onEnd!({ x: 10, y: 10 }, true);
+  await new Promise(done => { setImmediate(done); });
+});
+/** 큰 사진 읽기가 끊긴다. 돌려받은 함수로 되돌린다. */
+const cutPhotos = () => {
+  const { getDoc } = require('../../__mocks__/firebase') as { getDoc: jest.Mock };
+  const real = getDoc.getMockImplementation()!;
+  getDoc.mockImplementation(async (ref: { path: string }) => {
+    if (ref.path.includes('photoData')) throw Object.assign(new Error('끊김'), { code: 'unavailable' });
+    return real(ref);
+  });
+  return () => { getDoc.mockImplementation(real); };
+};
+/** 다시 읽기까지 쉬는 시간이 모두 지나게 한다 */
+const waitRetries = async () => { for (let i = 0; i < 3; i++) { await act(async () => { jest.advanceTimersByTime(2_000); }); await settle(); } };
 
 const DATA = 'data:image/jpeg;base64,QUJD';
 const at = new Date('2026-12-28T10:05:00Z');
@@ -23,7 +49,7 @@ const close = jest.fn();
 const show = (props: Partial<ComponentProps<typeof PhotoViewer>> = {}) => renderApp(<PhotoViewer photos={PHOTOS} startId="a" onClose={close} {...props} />);
 const page = (n: number) => fireEvent.scroll(screen.getByTestId('viewer-pages'), { nativeEvent: { contentOffset: { x: Dimensions.get('window').width * n, y: 0 } } });
 
-beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); (saveToDevice as jest.Mock).mockResolvedValue('saved'); });
+beforeEach(() => { resetApp(); clearPhotoCache(); setClock('2026-12-28 21:00'); mockGestures.length = 0; (saveToDevice as jest.Mock).mockResolvedValue('saved'); });
 afterEach(restoreApp);
 
 it('[BR-PV1] 고른 사진부터 보여 주고, 넘기면 순서와 올린 사람·시각이 따라 바뀐다', async () => {
@@ -128,6 +154,74 @@ it('[BR-PV5] 큰 사진을 읽는 동안 작은 사진을, 읽지 못하면 다�
   await tap('viewer-retry');
   await waitFor(() => expect(screen.getByTestId('viewer-large')).toBeTruthy());
   expect(screen.queryByTestId('viewer-retry')).toBeNull();
+});
+
+it('[regression] [BR-PV5] 연결을 한순간 놓친 것은 알리지 않고 다시 읽는다', async () => {
+  seed('couples/c1/photoData/x', { data: 'QUJD' });
+  const back = cutPhotos();
+  await show({ photos: [{ id: 'x', source: 'fsphoto:c1/x', thumb: DATA, by: 'u1', at }], startId: 'x' });
+  await settle();
+  back();
+  expect(screen.queryByText('사진을 불러오지 못했어요')).toBeNull();
+  await waitRetries();
+  expect(screen.getByTestId('viewer-large')).toBeTruthy();
+});
+
+it('[regression] [BR-PV5] 끊겨서 읽지 못한 사진은 인터넷이 돌아오면 스스로 다시 읽는다', async () => {
+  seed('couples/c1/photoData/x', { data: 'QUJD' });
+  await setOnline(false);
+  const back = cutPhotos();
+  await show({ photos: [{ id: 'x', source: 'fsphoto:c1/x', thumb: DATA, by: 'u1', at }], startId: 'x' });
+  await waitRetries();
+  expect(screen.getByText('사진을 불러오지 못했어요')).toBeTruthy();
+  back();
+  await setOnline(true);
+  await settle();
+  expect(screen.getByTestId('viewer-large')).toBeTruthy();
+});
+
+it('[regression] [BR-PV4] "다시 시도"로 읽은 사진도 저장할 수 있다', async () => {
+  await show({ photos: [{ id: 'x', source: 'fsphoto:c1/x', thumb: DATA, by: 'u1', at }], startId: 'x' });
+  await waitFor(() => expect(screen.getByText('사진을 불러오지 못했어요')).toBeTruthy());
+  await tap('btn-viewer-save'); // 아직 읽지 못한 사진
+  await settle();
+  expect(screen.getByText('저장하지 못했어요')).toBeTruthy();
+  seed('couples/c1/photoData/x', { data: 'QUJD' });
+  await tap('viewer-retry');
+  await waitFor(() => expect(screen.getByTestId('viewer-large')).toBeTruthy());
+  await tap('btn-viewer-save');
+  await settle();
+  expect(saveToDevice).toHaveBeenCalledWith(DATA);
+  expect(screen.getByText('사진 보관함에 저장했어요')).toBeTruthy();
+});
+
+it('[regression] [BR-PV2] 확대한 사진을 지운 뒤에도 옆으로 넘길 수 있다', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  function Live() {
+    const [photos, setPhotos] = useState(PHOTOS);
+    return <PhotoViewer photos={photos} startId="a" onClose={close} onDelete={async p => setPhotos(all => all.filter(x => x.id !== p.id))} />;
+  }
+  await renderApp(<Live />);
+  const swipes = () => screen.getByTestId('viewer-pages').props.scrollEnabled;
+  await zoom(0);
+  expect(swipes()).toBe(false); // 확대한 동안에는 사진 안에서만 움직인다
+  await tap('btn-viewer-delete');
+  await answerAlert(alert, '지우기');
+  await settle();
+  expect(screen.queryByTestId('viewer-photo-a')).toBeNull();
+  expect(swipes()).toBe(true);
+});
+
+it('[regression] [BR-PV3] 인터넷이 없으면 대표 사진을 걸지 못했다고 알리고, 버튼이 잠기지 않는다', async () => {
+  const onMakeCover = jest.fn(() => new Promise<void>(() => {})); // 끊긴 채 쓰면 끝나지도 실패하지도 않는다
+  await show({ coverId: 'b', onMakeCover });
+  await setOnline(false);
+  await tap('btn-viewer-cover');
+  await settle();
+  expect(screen.getByText('저장하지 못했어요')).toBeTruthy();
+  await tap('btn-viewer-save'); // 이미 읽은 사진은 인터넷 없이도 휴대폰에 저장한다
+  await settle();
+  expect(saveToDevice).toHaveBeenCalledTimes(1);
 });
 
 it('화면이 더하는 동작을 사진마다 다르게 보여 준다', async () => {

@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import UsScreen from '../../app/(tabs)/us';
 import AlbumScreen from '../../app/album/[period]';
 import { yearBefore } from '../../components/today/useLastYear';
-import { answerAlert, failPages, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, failPages, failReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
 
 const photo = (id: string, date: string, more: object = {}) => seed(`couples/c1/album/${id}`, {
   date, source: 'food', sourceId: `food-${id}`, ref: `fsphoto:c1/${id}`, thumb: 'data:image/jpeg;base64,QUJD', by: 'u1', createdAt: new Date(`${date}T03:00:00Z`), ...more,
@@ -104,6 +104,15 @@ describe('사진 묶음', () => {
     expect(router.push).toHaveBeenCalledWith({ pathname: '/album/[period]', params: { period: 'w-2026-12-27' } });
   });
 
+  it('[regression] [BR-AL3] 다른 화면에서 사진을 더 올리고 돌아오면 남은 수도 따라 는다', async () => {
+    for (let i = 0; i < 5; i++) photo(`w${i}`, '2026-12-28');
+    await renderApp(<UsScreen />);
+    await waitFor(() => expect(screen.getByTestId('album-more')).toHaveTextContent('+2'));
+    await act(async () => { photo('sunday', '2026-12-27'); }); // 어제 일정에 올린 사진이라 크게 보이는 석 장에는 들지 않는다
+    await refocus();
+    await waitFor(() => expect(screen.getByTestId('album-more')).toHaveTextContent('+3'));
+  });
+
   it('[BR-AL3] 이번 주 사진이 없으면 그 자리를 비우지 않고 지난 묶음만 둔다', async () => {
     photo('nov', '2026-11-03');
     await renderApp(<UsScreen />);
@@ -148,6 +157,14 @@ describe('앨범', () => {
     expect(screen.queryByTestId('btn-viewer-delete')).toBeNull();
   });
 
+  it('[regression] [BR-AL3] 같은 날의 사진은 나중에 올린 것부터 둔다', async () => {
+    const at = (time: string) => ({ createdAt: new Date(`2026-11-20T${time}:00+09:00`) });
+    photo('noon', '2026-11-20', at('12:00')); photo('night', '2026-11-20', at('21:00')); photo('morning', '2026-11-20', at('08:00')); photo('before', '2026-11-19', at('23:00'));
+    await renderApp(<AlbumScreen />);
+    await waitFor(() => expect(screen.getByTestId('album-photo-noon')).toBeTruthy());
+    expect(screen.getAllByTestId(/^album-photo-/).map(n => n.props.testID.slice(12))).toEqual(['night', 'noon', 'morning', 'before']);
+  });
+
   it('[BR-AL3] 여기서 지우면 밥 기록에서도 함께 지워진다', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     seed('foodLogs/food-a', { coupleId: 'c1', userId: 'u1', date: '2026-11-03', photoUrl: 'fsphoto:c1/a' });
@@ -168,8 +185,8 @@ describe('앨범', () => {
   it('서른 장이 넘으면 나눠 읽고, 전체 장수는 바로 보여 준다', async () => {
     for (let i = 0; i < 40; i++) photo(`p${String(i).padStart(2, '0')}`, '2026-11-10', { createdAt: new Date(Date.UTC(2026, 10, 10, 0, i)) });
     await renderApp(<AlbumScreen />);
-    await waitFor(() => expect(screen.getByTestId('album-photo-p00')).toBeTruthy());
-    await tap('album-photo-p00');
+    await waitFor(() => expect(screen.getByTestId('album-photo-p39')).toBeTruthy());
+    await tap('album-photo-p39');
     await waitFor(() => expect(screen.getByTestId('viewer-count')).toHaveTextContent('1 / 40'));
   });
 

@@ -7,6 +7,7 @@ import { backfillAlbum } from '../../core/album/backfill';
 import { Bundle, getPastBundles } from '../../core/album/bundles';
 import { Period, thisWeek } from '../../core/album/periods';
 import { useLive } from '../../core/firestore-hooks';
+import { steadily } from '../../core/utils/firestore';
 import { useBackOnline } from '../../core/utils/useOffline';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -33,15 +34,16 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
   const [pastFailed, setPastFailed] = useState(false);
   const [filled, setFilled] = useState(0);
 
-  // 석 장이 찼을 때만 몇 장이 더 있는지 센다.
+  // 석 장이 찼을 때만 몇 장이 더 있는지 센다. 보이는 석 장 밖에서 늘고 준 것은 구독에 오지 않으므로 탭에 돌아올 때마다 다시 센다.
   const full = recent.length === SHOWN;
-  const newest = recent[0]?.id;
-  useEffect(() => {
+  const count = useCallback(() => {
     if (!full) return;
     let alive = true;
-    countAlbum(coupleId, week).then(n => { if (alive) setTotal(n); }).catch(() => {});
+    steadily(() => countAlbum(coupleId, week)).then(n => { if (alive) setTotal(n); }).catch(() => {});
     return () => { alive = false; };
-  }, [coupleId, week, full, newest]);
+  }, [coupleId, week, full, live.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFocusEffect(count);
+  useBackOnline(count);
 
   // 사진 목록이 생기기 전에 올린 사진을 한 번 채운 뒤 다시 읽는다.
   useEffect(() => {
@@ -50,7 +52,7 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
 
   const loadPast = useCallback(() => {
     let alive = true;
-    getPastBundles(coupleId, today, PAST_PER_PAGE)
+    steadily(() => getPastBundles(coupleId, today, PAST_PER_PAGE))
       .then(result => { if (alive) { setPast(result); setPastFailed(false); } })
       .catch(error => { console.warn('[album] 지난 묶음을 읽지 못했어요', error); if (alive) setPastFailed(true); });
     return () => { alive = false; };
@@ -63,7 +65,7 @@ export function PhotoBundles({ coupleId, today }: { coupleId: string; today: str
     const cursor = past.next;
     setPast(prev => prev && { ...prev, next: null }); // 읽는 동안 다시 부르지 않게 한다
     try {
-      const more = await getPastBundles(coupleId, today, PAST_PER_PAGE, cursor);
+      const more = await steadily(() => getPastBundles(coupleId, today, PAST_PER_PAGE, cursor));
       setPast(prev => prev && { bundles: [...prev.bundles, ...more.bundles], next: more.next });
     } catch { setPast(prev => prev && { ...prev, next: cursor }); }
   };

@@ -43,12 +43,14 @@ function read(snap: QueryDocumentSnapshot<DocumentData>): AlbumEntry {
   };
 }
 
-const within = (from: string, to: string) => [where('date', '>=', from), where('date', '<=', to), orderBy('date', 'desc')];
+const within = (from: string, to: string) => [where('date', '>=', from), where('date', '<=', to)];
+/** 새 날부터, 같은 날은 나중에 올린 것부터 */
+const newest = [orderBy('date', 'desc'), orderBy('createdAt', 'desc')];
 
 export function subscribeAlbum(
   coupleId: string, range: { from: string; to: string }, max: number, next: (entries: AlbumEntry[]) => void, fail?: (error: Error) => void,
 ): () => void {
-  return listenQuery(query(albumCollection(coupleId), ...within(range.from, range.to), limit(max)), read, next, fail);
+  return listenQuery(query(albumCollection(coupleId), ...within(range.from, range.to), ...newest, limit(max)), read, next, fail);
 }
 
 /** 기록 하나(빙고판)에 붙은 사진들 */
@@ -66,7 +68,7 @@ export type AlbumCursor = QueryDocumentSnapshot<DocumentData>;
 export async function getAlbumPage(
   coupleId: string, range: { from: string; to: string }, size: number, after?: AlbumCursor | null,
 ): Promise<{ entries: AlbumEntry[]; cursor: AlbumCursor | null }> {
-  const filters: QueryConstraint[] = [...within(range.from, range.to), limit(size), ...(after ? [startAfter(after)] : [])];
+  const filters: QueryConstraint[] = [...within(range.from, range.to), ...newest, limit(size), ...(after ? [startAfter(after)] : [])];
   const snap = await getDocsFromServer(query(albumCollection(coupleId), ...filters));
   return { entries: snap.docs.map(read), cursor: snap.docs.length < size ? null : snap.docs[snap.docs.length - 1]! };
 }

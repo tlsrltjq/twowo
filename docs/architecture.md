@@ -315,6 +315,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | `foodLogs` (coupleId ASC, date ASC, loggedAt ASC) | 하루치 밥 기록(`subscribeFoodDay`) | 2차 |
 | `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) · `compliments` (coupleId ASC, fromUid ASC, createdAt DESC) | 네 목록과 우리 탭의 최근 한 줄 — 2026-12-28 추가, 운영 미배포 | 2차 |
 | `playlistSongs` (coupleId ASC, createdAt DESC) | 노래 목록과 우리 탭의 최근 한 줄 | 2차 |
+| `album` (date DESC, createdAt DESC) | 우리 탭의 이번 주와 사진 묶음(`subscribeAlbum`, `getAlbumPage`). 같은 날은 나중에 올린 것부터 — 2026-12-29 추가, 운영 미배포 | 2차 |
 | `dateCandidates` (coupleId ASC, createdAt ASC) | 후보 목록(coupleId + 생성순) | 2차 |
 
 > 컨디션 "오늘/상대" 조회는 docId(`{coupleId}_{userId}_{YYYY-MM-DD}`) 직접 get → 인덱스 불필요(ADR-009).

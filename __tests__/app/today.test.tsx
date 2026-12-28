@@ -134,6 +134,21 @@ describe('오늘 할 것', () => {
     expect(todoIds()).toEqual(['gratitude', 'night']);
   });
 
+  it('[regression] [BR-DF3] 어제 저녁에 올리지 못한 사진을 오늘 저녁 것으로 올리지 않는다', async () => {
+    mockOpen.mockResolvedValue({ uri: 'file:///yesterday.jpg', width: 4, height: 3 });
+    (require('expo-image-manipulator').manipulateAsync as jest.Mock).mockRejectedValueOnce(new Error('메모리 부족')).mockRejectedValueOnce(new Error('메모리 부족'));
+    await renderApp(<TodayScreen />);
+    await fireEvent.press(screen.getByTestId('todo-dinner'));
+    await waitFor(() => expect(screen.getByText('올리지 못했어요. 다시 눌러 주세요')).toBeTruthy());
+    setClock('2026-12-29 19:00');
+    await comeBack();
+    expect(screen.queryByText('올리지 못했어요. 다시 눌러 주세요')).toBeNull();
+    mockOpen.mockResolvedValue({ uri: 'file:///today.jpg', width: 4, height: 3 });
+    await fireEvent.press(screen.getByTestId('todo-dinner'));
+    await waitFor(() => expect(stored('foodLogs/c1_u1_2026-12-29_dinner')).toBeTruthy());
+    expect(mockOpen).toHaveBeenCalledTimes(2); // 어제 사진을 다시 올린 것이 아니라 새로 찍었다
+  });
+
   it('[BR-TD7] 일부를 읽지 못하면 읽은 것은 그대로 두고 다시 시도를 붙인다. 다 끝냈다고 말하지 않는다', async () => {
     const recover = failReads('gratitudeEntries');
     await renderApp(<TodayScreen />);
@@ -199,6 +214,16 @@ describe('다가오는 일정과 작년 오늘', () => {
     await waitFor(() => expect(screen.getByText('눈 오는 날 온천')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('last-year'));
     expect(router.push).toHaveBeenCalledWith('/event/last');
+  });
+
+  it('[regression] [BR-TD6] 끊긴 채 켜서 읽지 못한 작년 오늘은 인터넷이 돌아오면 나온다', async () => {
+    event('last', '눈 오는 날 온천', '2025-12-28');
+    await setOnline(false);
+    await renderApp(<TodayScreen />);
+    await settle();
+    expect(screen.queryByTestId('last-year')).toBeNull();
+    await setOnline(true);
+    await waitFor(() => expect(screen.getByText('눈 오는 날 온천')).toBeTruthy());
   });
 
   it('[BR-TD6] 작년 오늘의 기록이 없으면 줄이 나오지 않는다', async () => {

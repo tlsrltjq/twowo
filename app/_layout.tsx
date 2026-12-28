@@ -17,6 +17,7 @@ import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useDeviceStore, useIsDark } from '../core/stores/device.store';
 import { ThemeProvider } from '../design-system/ThemeContext';
+import { MealUploadsProvider } from '../features/daily-food/useMealUploads';
 
 // 화면을 자동으로 누를 때(.maestro/parts/open.yaml)는 개발 빌드의 경고 띠를 띄우지 않는다. 아래쪽 버튼을 덮어 누름을 가로챈다.
 if (__DEV__ && Platform.OS === 'ios' && Settings.get('quietLogs')) LogBox.ignoreAllLogs();
@@ -77,6 +78,7 @@ function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <MembersProvider>
+        <MealUploadsProvider>
         {/* BR-TB3: 상태가 바뀌면 들어갈 수 없게 된 화면은 사라지고, 남은 것이 없으면 들어갈 수 있는 첫 화면이 열린다. 그래서 차례가 중요하다. */}
         <Stack screenOptions={{ headerShown: false }} ref={ref}>
           <Stack.Protected guard={place === null}>
@@ -108,6 +110,7 @@ function RootLayout() {
           <Stack.Screen name="legal/[slug]" options={{ presentation: place === 'welcome' ? 'modal' : 'card' }} />
         </Stack>
         <Reminders />
+        </MealUploadsProvider>
         </MembersProvider>
       </GestureHandlerRootView>
     </ThemeProvider>

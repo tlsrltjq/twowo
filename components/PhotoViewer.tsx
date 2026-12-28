@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useMembers } from '../core/members';
+import { readyPhotoUri, resolvePhotoUri } from '../core/photos';
 import { usePhoto } from '../core/photos/PhotoImage';
 import { askToOpenSettings } from '../core/photos/pick';
 import { saveToDevice } from '../core/photos/save';
@@ -16,6 +17,7 @@ import { haptic } from '../design-system/haptics';
 import { IconButton, LucideIcon } from '../design-system/IconButton';
 import { Text } from '../design-system/Text';
 import { black, radius, scrim, size, space, typography, white } from '../design-system/tokens';
+import { useAttempt } from './useAttempt';
 import { useNote } from './useNote';
 
 export interface ViewerPhoto {
@@ -80,9 +82,11 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
   const start = useMemo(() => Math.max(0, photos.findIndex(p => p.id === startId)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [index, setIndex] = useState(start);
   const [chrome, setChrome] = useState(true);
-  const [zoomed, setZoomed] = useState(false);
+  /** 확대해 둔 사진. 그 사진을 보는 동안에는 옆으로 넘기지 않는다. */
+  const [zoomed, setZoomed] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useNote();
+  const attempt = useAttempt();
   const drag = useSharedValue(0);
   const at = Math.min(index, photos.length - 1);
   const photo = photos[at];
@@ -90,7 +94,6 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
   // 마지막 한 장을 지웠거나 상대가 지워 볼 사진이 없으면 닫는다.
   useEffect(() => { if (photos.length === 0) onClose(); }, [photos.length, onClose]);
 
-  const { uri } = usePhoto(photo?.source);
   const run = async (key: string, work: () => Promise<string | null>, failedText: string, done: () => void = haptic.success) => {
     if (busy) return;
     setBusy(key);
@@ -99,14 +102,17 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
     finally { setBusy(null); }
   };
 
-  const save = () => run('save', async () => {
-    if (await saveToDevice(uri!) === 'denied') { askToOpenSettings('사진'); return null; }
+  // 이미 읽은 사진은 인터넷 없이도 저장한다. 아직이면 읽은 뒤에 저장한다.
+  const save = ({ source }: ViewerPhoto) => run('save', async () => {
+    const uri = readyPhotoUri(source) ?? await attempt(() => resolvePhotoUri(source));
+    if (!uri) throw new Error('큰 사진을 읽지 못함');
+    if (await saveToDevice(uri) === 'denied') { askToOpenSettings('사진'); return null; }
     return '사진 보관함에 저장했어요';
   }, '저장하지 못했어요');
 
   const confirmDelete = (target: ViewerPhoto) => Alert.alert('이 사진을 지울까요?', '두 사람 모두에게서 지워져요', [
     { text: '그만두기', style: 'cancel' },
-    { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void run('delete', async () => { await onDelete!(target); return null; }, '지우지 못했어요', () => {}); } },
+    { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void run('delete', async () => { await attempt(() => onDelete!(target)); return null; }, '지우지 못했어요', () => {}); } },
   ]);
 
   const toggleChrome = useCallback(() => setChrome(on => !on), []);
@@ -127,9 +133,10 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
         keyExtractor={p => p.id}
         horizontal
         pagingEnabled
-        scrollEnabled={!zoomed}
+        scrollEnabled={zoomed !== photo.id}
         showsHorizontalScrollIndicator={false}
         initialScrollIndex={start}
+        initialNumToRender={1}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         onScroll={e => setIndex(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)))}
         scrollEventThrottle={32}
@@ -151,11 +158,11 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
             <Text style={styles.meta} testID="viewer-meta">{[owner, when].filter(Boolean).join(' · ')}</Text>
             <View style={styles.actions}>
               {actions?.(photo).map(({ key, ...action }) => <Action key={key} testID={`btn-viewer-${key}`} {...action} />)}
-              <Action icon={Download} label="저장" onPress={() => { void save(); }} disabled={!uri || busy !== null} busy={busy === 'save'} testID="btn-viewer-save" />
+              <Action icon={Download} label="저장" onPress={() => { void save(photo); }} disabled={busy !== null} busy={busy === 'save'} testID="btn-viewer-save" />
               {onMakeCover && (
                 <Action
                   icon={Star} label={isCover ? '대표 사진이에요' : '대표 사진'} on={isCover} disabled={isCover || busy !== null} busy={busy === 'cover'} testID="btn-viewer-cover"
-                  onPress={() => { void run('cover', async () => { await onMakeCover(photo); return '대표 사진으로 걸었어요'; }, '저장하지 못했어요'); }}
+                  onPress={() => { void run('cover', async () => { await attempt(() => onMakeCover(photo)); return '대표 사진으로 걸었어요'; }, '저장하지 못했어요'); }}
                 />
               )}
               {canDelete && <Action icon={Trash2} label="지우기" onPress={() => confirmDelete(photo)} disabled={busy !== null} busy={busy === 'delete'} testID="btn-viewer-delete" />}
@@ -188,7 +195,7 @@ function Action({ icon: Icon, label, on = false, onPress, disabled = false, busy
 interface PageProps {
   photo: ViewerPhoto; width: number; height: number;
   drag: { value: number };
-  onTap: () => void; onZoom: (zoomed: boolean) => void; onClose: () => void;
+  onTap: () => void; onZoom: (photoId: string | null) => void; onClose: () => void;
 }
 
 /** 사진 한 장. 두 손가락으로 확대, 두 번 눌러 확대·축소, 확대하지 않았을 때 아래로 끌면 닫힌다. */
@@ -201,7 +208,7 @@ const Page = memo(function Page({ photo, width, height, drag, onTap, onZoom, onC
   const y = useSharedValue(0);
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
-  const settle = useCallback((next: boolean) => { setZoomed(next); onZoom(next); }, [onZoom]);
+  const settle = useCallback((next: boolean) => { setZoomed(next); onZoom(next ? photo.id : null); }, [onZoom, photo.id]);
 
   const gesture = useMemo(() => {
     /** 확대한 사진이 화면 밖으로 완전히 나가지 않게 잡는다 */

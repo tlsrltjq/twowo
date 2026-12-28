@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Image, ImageResizeMode, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
 
 import { useAuthStore } from '../stores/auth.store';
+import { useBackOnline } from '../utils/useOffline';
 import { readyPhotoUri, resolvePhotoUri } from './index';
 
 export interface LoadedPhoto {
@@ -11,7 +12,7 @@ export interface LoadedPhoto {
   retry: () => void;
 }
 
-/** fsphoto 참조·data URL·http URL 을 이미지 주소로 바꿔 준다. 읽는 중과 읽지 못함을 구분한다. */
+/** fsphoto 참조·data URL·http URL 을 이미지 주소로 바꿔 준다. 읽는 중과 읽지 못함을 구분하고, 끊겨서 읽지 못한 것은 이어지면 다시 읽는다. */
 export function usePhoto(source: string | null | undefined): LoadedPhoto {
   const uid = useAuthStore(s => s.user?.uid);
   const coupleId = useAuthStore(s => s.coupleId);
@@ -36,7 +37,9 @@ export function usePhoto(source: string | null | undefined): LoadedPhoto {
   }, [source, key, allowed, attempt]);
 
   const current = allowed && state.key === key;
-  return { uri: current ? state.uri : null, failed: current && state.failed, retry };
+  const failed = current && state.failed;
+  useBackOnline(() => { if (failed) retry(); });
+  return { uri: current ? state.uri : null, failed, retry };
 }
 
 export function usePhotoUri(source: string | null | undefined): string | null {

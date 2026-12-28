@@ -42,7 +42,7 @@
 - **BR-TD3**: 내가 끝낸 것과 꺼 둔 기능은 나오지 않는다.
 - **BR-TD4**: 다 끝내면 "오늘은 여기까지"와 다음에 나올 것 한 줄을 보여 준다. 읽지 못한 것이 있으면 끝냈다고 말하지 않는다.
 - **BR-TD5**: 다가오는 일정은 가장 가까운 하나. 여러 날에 걸친 일정은 끝나는 날까지 나온다. 시작한 지 세 시간이 지난 일정은 끝난 것으로 보고 다음 것을 보여 준다. 하루 종일인 오늘 일정은 밤까지 남는다.
-- **BR-TD6**: 작년 오늘은 한 해 전 같은 날의 사진(우리 탭 사진 목록)과 일정에서 찾는다. 2월 29일에는 나오지 않는다.
+- **BR-TD6**: 작년 오늘은 한 해 전 같은 날의 사진(우리 탭 사진 목록)과 일정에서 찾는다. 2월 29일에는 나오지 않는다. 끊긴 채 켜서 읽지 못했으면 이어진 뒤에 나온다.
 - **BR-TD7**: 아직 모름·비어 있음·읽지 못함·인터넷 끊김을 서로 다르게 보여 준다.
 - **BR-TD8**: 날짜와 시간대는 앱이 다시 앞으로 올 때, 자정과 정각에 다시 계산한다(`core/utils/useToday.ts`). 구독도 새 날의 문서로 갈아탄다.
 
@@ -57,6 +57,6 @@
 | BR-TD3 | 단위·화면 | todo.test.ts, today.test.tsx | 끝낸 것과 꺼 둔 기능 |
 | BR-TD4 | 단위·화면 | todo.test.ts, today.test.tsx | 다음에 나올 것, 오늘은 여기까지 |
 | BR-TD5 | 단위·화면·통합 | core/calendar/\_\_tests\_\_/when.test.ts, today.test.tsx, \_\_tests\_\_/integration/daily-rules.test.ts | 오늘·며칠 뒤, 끝나는 날까지, 이미 끝난 일정, 일정 없음 |
-| BR-TD6 | 화면 | today.test.tsx, \_\_tests\_\_/app/us.test.tsx | 있을 때만 나옴, 2월 29일 |
+| BR-TD6 | 화면 | today.test.tsx, \_\_tests\_\_/app/us.test.tsx | 있을 때만 나옴, 2월 29일, 끊긴 채 켠 뒤 |
 | BR-TD7 | 화면 | today.test.tsx | 일부를 읽지 못함, 인터넷 끊김 |
 | BR-TD8 | 단위·화면 | core/utils/useToday.test.ts, today.test.tsx | '[regression] 자정이 지나…', '[regression] 켜 둔 채 자정을 넘기면…', 정각에 시간대가 바뀜 |

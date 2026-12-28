@@ -52,7 +52,7 @@ export default function TodayScreen() {
   const upcoming = useLive<CalendarEvent[]>(coupleId && `upcoming:${coupleId}:${today}`, (next, fail) => subscribeUpcoming(coupleId!, today, next, fail));
   const lastYear = useLastYear(coupleId, today);
   const camera = useCamera();
-  const { uploads, upload, retry } = useMealUploads();
+  const { uploads, upload, retry } = useMealUploads(today);
   const [moodOpen, setMoodOpen] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
 
@@ -73,9 +73,9 @@ export default function TodayScreen() {
       case 'cover':      router.push('/settings/cover'); return;
       default: {
         const failed = mealUpload(id);
-        if (failed) { void retry(failed); return; }
+        if (failed) { retry(failed); return; }
         const photo = await camera.open();
-        if (photo) void upload(id, photo.uri);
+        if (photo) upload(id, photo.uri);
       }
     }
   };

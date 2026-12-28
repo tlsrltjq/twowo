@@ -52,10 +52,13 @@ export function mealAt(hour: number): Meal | null {
   return hour < 17 ? 'snack' : 'dinner';
 }
 
+/** 기록의 문서 ID. 끼니는 하루에 한 자리씩 정해져 있고, 더 찍은 것은 부를 때마다 새로 정한다. */
+export const foodId = (coupleId: string, userId: string, date: string, mealType: MealType): string =>
+  (mealType === 'extra' ? doc(collection(db, 'foodLogs')).id : `${coupleId}_${userId}_${date}_${mealType}`);
+
 // 사진과 식사 기록의 생성·교체를 같은 트랜잭션으로 처리한다.
-async function writeMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string, id?: string): Promise<void> {
-  const date = getTodayKST();
-  const foodRef = id ? doc(db, 'foodLogs', id) : doc(collection(db, 'foodLogs'));
+async function writeMealPhoto(id: string, coupleId: string, userId: string, date: string, mealType: MealType, localUri: string): Promise<void> {
+  const foodRef = doc(db, 'foodLogs', id);
   const photo = await readyPhoto(coupleId, userId, { uri: localUri });
   const previous = await runTransaction(db, async tx => {
     const current = await tx.get(foodRef);
@@ -69,13 +72,14 @@ async function writeMealPhoto(coupleId: string, userId: string, mealType: MealTy
   forgetPhoto(previous);
 }
 
-export async function setMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string): Promise<void> {
+export async function setMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string, date = getTodayKST()): Promise<void> {
   if (!(MEAL_TYPES as MealType[]).includes(mealType)) throw new Error('유효하지 않은 식사 타입입니다');
-  await writeMealPhoto(coupleId, userId, mealType, localUri, `${coupleId}_${userId}_${getTodayKST()}_${mealType}`);
+  await writeMealPhoto(foodId(coupleId, userId, date, mealType), coupleId, userId, date, mealType, localUri);
 }
 
-export async function addExtraPhoto(coupleId: string, userId: string, localUri: string): Promise<void> {
-  await writeMealPhoto(coupleId, userId, 'extra', localUri);
+/** 더 찍은 사진. 다시 올릴 때는 처음 정한 id 를 준다. */
+export async function addExtraPhoto(coupleId: string, userId: string, localUri: string, { date = getTodayKST(), id = foodId(coupleId, userId, date, 'extra') } = {}): Promise<void> {
+  await writeMealPhoto(id, coupleId, userId, date, 'extra', localUri);
 }
 
 /** BR-DF5: 내 기록만 지운다(보안 규칙). 사진도 함께 지워진다. */

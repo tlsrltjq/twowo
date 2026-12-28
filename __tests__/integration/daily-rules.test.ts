@@ -2,7 +2,7 @@
  * 통합 테스트: 오늘·우리 탭이 새로 쓰는 쓰기(하트·칭찬 읽음·상태 한 줄)의 규칙과, 화면이 쓰는 조회가 규칙에서 허용되는지
  */
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, Firestore, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, doc, Firestore, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -13,7 +13,7 @@ import { getEventsOn, subscribeUpcoming } from '../../core/calendar';
 import { addDaysYMD, eventDateFromYMD, getTodayKST } from '../../core/utils/date';
 import { addCompliment, Compliment, getComplimentSummary, subscribeUnreadCompliments } from '../../features/compliment-jar';
 import { getBingoSummary } from '../../features/couple-bingo';
-import { setFoodHeart, setMealPhoto } from '../../features/daily-food';
+import { addExtraPhoto, foodId, setFoodHeart, setMealPhoto } from '../../features/daily-food';
 import { getGratitudeHistory, setTodayGratitude } from '../../features/daily-gratitude';
 import { subscribeOpenRound } from '../../features/date-decision';
 import { getMomentsSummary } from '../../features/first-moments';
@@ -67,6 +67,20 @@ describe('[BR-DF7] 밥 사진의 하트', () => {
     currentDb = as('a'); await setMealPhoto('pair', 'a', 'dinner', 'file:///b.jpg');
     expect((await getDoc(doc(currentDb, 'foodLogs', ID))).data()!.heartAt).toBeUndefined();
   });
+});
+
+it('[BR-DF3] 어제 올리지 못한 끼니를 오늘 다시 올리면 어제의 기록이 된다', async () => {
+  const yesterday = addDaysYMD(today, -1);
+  await setMealPhoto('pair', 'a', 'dinner', 'file:///a.jpg', yesterday);
+  expect((await getDoc(doc(currentDb, 'foodLogs', `pair_a_${yesterday}_dinner`))).data()).toMatchObject({ date: yesterday, mealType: 'dinner' });
+});
+
+it('[BR-DF8] 더 찍은 사진은 처음 정한 ID 로 두 번 올려도 한 장이다', async () => {
+  const id = foodId('pair', 'a', today, 'extra');
+  await addExtraPhoto('pair', 'a', 'file:///a.jpg', { id, date: today });
+  await addExtraPhoto('pair', 'a', 'file:///a.jpg', { id, date: today });
+  const photo = (await getDoc(doc(currentDb, 'foodLogs', id))).data()!.photoUrl as string;
+  expect((await getDocs(collection(currentDb, 'couples/pair/album'))).docs.map(d => [d.id, d.data().sourceId])).toEqual([[photo.split('/')[1], id]]);
 });
 
 describe('[BR-CJ6] 칭찬 읽음', () => {

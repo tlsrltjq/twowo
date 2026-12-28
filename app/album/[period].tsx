@@ -11,6 +11,7 @@ import { parsePeriod } from '../../core/album/periods';
 import { usePages } from '../../core/firestore-hooks';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { formatDayLong } from '../../core/utils/date';
+import { steadily } from '../../core/utils/firestore';
 import { useTodayKST } from '../../core/utils/useToday';
 import { EmptyState } from '../../design-system/EmptyState';
 import { LoadFailed } from '../../design-system/LoadFailed';
@@ -60,7 +61,7 @@ export default function AlbumScreen() {
   useEffect(() => {
     if (!coupleId || !period) return;
     let alive = true;
-    countAlbum(coupleId, period).then(n => { if (alive) setCounted(n); }).catch(() => {});
+    steadily(() => countAlbum(coupleId, period)).then(n => { if (alive) setCounted(n); }).catch(() => {});
     return () => { alive = false; };
   }, [coupleId, period]);
 

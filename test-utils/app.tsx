@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';
+import { MealUploadsProvider } from '../features/daily-food/useMealUploads';
 import { mockFocus, mockLeave, mockNet, mockPickers } from './mocks';
 
 const fake = require('../__mocks__/firebase');
@@ -134,4 +135,4 @@ export function resetApp(couple: Record<string, unknown> = {}) {
 }
 export const restoreApp = () => { jest.useRealTimers(); jest.restoreAllMocks(); };
 
-export const renderApp = (screen: ReactElement) => render(<MembersProvider>{screen}</MembersProvider>);
+export const renderApp = (screen: ReactElement) => render(<MembersProvider><MealUploadsProvider>{screen}</MealUploadsProvider></MembersProvider>);

@@ -6,7 +6,7 @@ import { CalendarEvent, coverOf } from '../calendar';
 import { db } from '../config/firebase';
 import { listenQuery } from '../firestore-hooks/listen';
 import { thumbCache } from '../photos';
-import { tsToDate } from '../utils/firestore';
+import { steadily, tsToDate } from '../utils/firestore';
 import { useBackOnline } from '../utils/useOffline';
 
 export interface EventPhoto {
@@ -49,7 +49,7 @@ export function useEventCovers(events: CalendarEvent[]): Record<string, string> 
     let alive = true;
     // 한 장을 읽지 못해도 나머지는 보여 준다.
     Promise.allSettled(missing.split(',').map(async id => {
-      const thumb = (await getDoc(doc(db, 'photos', id))).data()?.thumbUrl as string | undefined;
+      const thumb = (await steadily(() => getDoc(doc(db, 'photos', id)))).data()?.thumbUrl as string | undefined;
       if (thumb) thumbCache.set(id, thumb);
     })).then(() => { if (alive) setVersion(n => n + 1); });
     return () => { alive = false; };

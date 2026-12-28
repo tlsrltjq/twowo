@@ -2,6 +2,7 @@ import '../../test-utils/mocks';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import DailyFoodScreen from '../../features/daily-food/DailyFoodScreen';
@@ -9,7 +10,7 @@ import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
 import { MoodCheck } from '../../features/mood-share';
 import { MoodSheet } from '../../features/mood-share/MoodSheet';
 import NightMessageScreen from '../../features/night-message/NightMessageScreen';
-import { answerAlert, comeBack, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, stored, tap } from '../../test-utils/app';
+import { answerAlert, comeBack, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
@@ -220,6 +221,62 @@ describe('오늘의 밥', () => {
     await waitFor(() => expect(stored(`foodLogs/c1_u1_${DAY}_dinner`)).toBeTruthy());
     expect(mockOpen).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('btn-retry-dinner')).toBeNull();
+  });
+
+  it('[regression] [BR-DF8] 화면을 나갔다 돌아와도 올리지 못한 사진이 남아 있다', async () => {
+    let visit = (_: boolean) => {};
+    function Visit() { const [here, setHere] = useState(true); visit = setHere; return here ? <DailyFoodScreen /> : null; }
+    mockOpen.mockResolvedValue({ uri: 'file:///meal.jpg', width: 4, height: 3 });
+    manipulate().mockRejectedValueOnce(new Error('메모리 부족'));
+    await renderApp(<Visit />);
+    await tap('slot-mine-dinner');
+    await waitFor(() => expect(screen.getByTestId('btn-retry-dinner')).toBeTruthy());
+    await act(async () => visit(false));
+    await act(async () => visit(true));
+    await tap('btn-retry-dinner');
+    await waitFor(() => expect(stored(`foodLogs/c1_u1_${DAY}_dinner`)).toBeTruthy());
+  });
+
+  it('[regression] [BR-DF3] 올리지 못한 채 자정이 지나면 찍은 날에 남고, 다시 올려도 그날의 기록이 된다', async () => {
+    mockOpen.mockResolvedValue({ uri: 'file:///meal.jpg', width: 4, height: 3 });
+    manipulate().mockRejectedValueOnce(new Error('메모리 부족')).mockRejectedValueOnce(new Error('메모리 부족'));
+    await renderApp(<DailyFoodScreen />);
+    await tap('slot-mine-dinner');
+    await waitFor(() => expect(screen.getByTestId('btn-retry-dinner')).toBeTruthy());
+    setClock('2026-12-29 19:00');
+    await comeBack();
+    expect(screen.queryByTestId('btn-retry-dinner')).toBeNull();
+    expect(screen.getByTestId('meal-dinner')).toHaveTextContent('찍기', { exact: false });
+    await tap(`day-${DAY}`); // 다른 기록이 없는 날이어도 올리지 못한 사진은 보인다
+    await tap('btn-retry-dinner');
+    await waitFor(() => expect(stored(`foodLogs/c1_u1_${DAY}_dinner`)).toMatchObject({ date: DAY, mealType: 'dinner' }));
+    expect(storedUnder('foodLogs/')).toHaveLength(1);
+  });
+
+  it('[regression] [BR-DF2] 더 찍은 사진은 답이 끊겨 다시 올려도 한 장이다', async () => {
+    const { runTransaction } = require('../../__mocks__/firebase') as { runTransaction: jest.Mock };
+    const real = runTransaction.getMockImplementation()!;
+    mockOpen.mockResolvedValue({ uri: 'file:///more.jpg', width: 4, height: 3 });
+    await renderApp(<DailyFoodScreen />);
+    runTransaction.mockImplementationOnce(async (...args: unknown[]) => { await real(...args); throw new Error('답을 받지 못함'); }); // 서버에는 닿았다
+    await tap('btn-food-extra');
+    await waitFor(() => expect(screen.getByTestId('btn-retry-extra')).toBeTruthy());
+    await tap('btn-retry-extra');
+    await waitFor(() => expect(screen.queryByTestId('btn-retry-extra')).toBeNull());
+    expect(storedUnder('foodLogs/').map(([, d]) => d.mealType)).toEqual(['extra']);
+    expect(storedUnder('couples/c1/photoData/')).toHaveLength(1);
+  });
+
+  it('[regression] [BR-DF7] 인터넷이 없으면 하트를 남기지 못했다고 알린다', async () => {
+    food('f1', 'u2', 'lunch');
+    await renderApp(<DailyFoodScreen />);
+    await tap('slot-partner-lunch');
+    await setOnline(false);
+    await tap('btn-viewer-heart');
+    await settle();
+    expect(stored('foodLogs/f1')!.heartAt).toBeNull();
+    await tap('btn-viewer-close');
+    expect(screen.getByTestId('save-failed')).toBeTruthy();
   });
 
   it('[BR-DF7] 상대 사진에만 하트를 남길 수 있고, 내 사진에는 다시 찍기와 지우기가 있다', async () => {

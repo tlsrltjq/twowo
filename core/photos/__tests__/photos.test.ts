@@ -14,6 +14,7 @@ jest.mock('../../config/firebase', () => ({ db: {} }));
 import {
   deletePhotoData,
   encodeJpeg,
+  forgetPhoto,
   isPhotoRef,
   MAX_BASE64_CHARS,
   resolvePhotoUri,
@@ -92,6 +93,13 @@ describe('savePhotoData / resolvePhotoUri / deletePhotoData', () => {
 
   it('없는 참조는 null', async () => {
     await expect(resolvePhotoUri('fsphoto:c1/missing')).resolves.toBeNull();
+  });
+
+  it('[regression] 사진 하나를 지워도 읽고 있던 다른 사진은 그대로 온다', async () => {
+    seedMockDb('couples/c1/photoData/keep', { data: 'QUJD' });
+    const reading = resolvePhotoUri('fsphoto:c1/keep');
+    forgetPhoto('fsphoto:c1/gone');
+    await expect(reading).resolves.toBe('data:image/jpeg;base64,QUJD');
   });
 
   it('참조 문서를 지운다 (참조가 아니면 아무것도 하지 않음)', async () => {
