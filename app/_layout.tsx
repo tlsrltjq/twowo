@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Reminders } from '../components/Reminders';
-import { usePlace } from '../core/auth/place';
+import { useOpening, usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
 import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
@@ -30,6 +30,7 @@ Sentry.init({
 });
 
 SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 200 });
 
 NetInfo.configure({
   reachabilityUrl: 'https://clients3.google.com/generate_204',
@@ -49,6 +50,8 @@ function RootLayout() {
   });
 
   const place = usePlace();
+  const { held, arriving } = useOpening(place);
+  const first = arriving ? { animation: 'none' as const } : {};
   const isDark = useIsDark();
   const loaded = useDeviceStore(s => s.ready) && fonts;
 
@@ -60,8 +63,8 @@ function RootLayout() {
   }, [ref]);
 
   useEffect(() => {
-    if (loaded) SplashScreen.hideAsync();
-  }, [loaded]);
+    if (loaded && !held) SplashScreen.hideAsync();
+  }, [loaded, held]);
 
   if (!loaded) return null;
 
@@ -76,7 +79,7 @@ function RootLayout() {
             <Stack.Screen name="index" />
           </Stack.Protected>
           <Stack.Protected guard={place === 'app'}>
-            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(tabs)" options={first} />
             <Stack.Screen name="(features)" />
             <Stack.Screen name="event/new" options={{ presentation: 'modal' }} />
             <Stack.Screen name="event/[id]" />
@@ -92,10 +95,10 @@ function RootLayout() {
             <Stack.Screen name="settings/disconnect" />
           </Stack.Protected>
           <Stack.Protected guard={place !== null && place !== 'app' && place !== 'deleting'}>
-            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(auth)" options={first} />
           </Stack.Protected>
           <Stack.Protected guard={place !== null && place !== 'welcome'}>
-            <Stack.Screen name="settings/delete-account" />
+            <Stack.Screen name="settings/delete-account" options={place === 'deleting' ? first : {}} />
           </Stack.Protected>
           {/* 가입하다가 열면 그 위에 덮는다. 밀어서 옮기면 적던 칸이 사라져 iOS 가 비밀번호를 저장할지 묻는다. */}
           <Stack.Screen name="legal/[slug]" options={{ presentation: place === 'welcome' ? 'modal' : 'card' }} />
