@@ -38,6 +38,16 @@ it('다음 쪽을 읽지 못해도 읽은 것은 남고, 다시 시도하면 그
   expect(read).toHaveBeenLastCalledWith('a', 1);
 });
 
+it('[regression] 읽지 못한 뒤에는 목록 끝에 다시 닿아도 스스로 읽지 않는다. "다시 시도"가 먹지 않는 사이가 생긴다', async () => {
+  read.mockResolvedValueOnce({ items: ['1'], next: 1 }).mockRejectedValueOnce(new Error('끊김')).mockResolvedValueOnce({ items: ['2'], next: null });
+  const { result } = await show();
+  await act(async () => result.current.loadMore());
+  await act(async () => result.current.loadMore()); // 실패한 줄이 나오면 목록이 길어져 다시 불린다
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => result.current.retry());
+  expect(result.current.items).toEqual(['1', '2']);
+});
+
 it('[regression] 연결을 한순간 놓친 것은 알리지 않고 다시 읽는다', async () => {
   jest.useFakeTimers();
   read.mockRejectedValueOnce(Object.assign(new Error('끊김'), { code: 'unavailable' })).mockResolvedValueOnce({ items: ['1'], next: null });

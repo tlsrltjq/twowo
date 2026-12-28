@@ -44,7 +44,8 @@ export function usePages<T, C>(key: string | null, read: (cursor: C | null) => P
     return () => { run.current++; busy.current = false; }; // eslint-disable-line react-hooks/exhaustive-deps -- 화면 요소가 아니라 차례를 세는 값이다
   }, [key, load]);
 
-  const loadMore = useCallback(() => { if (state.next !== null && !busy.current) void load(state.next, state.items); }, [load, state.next, state.items]);
+  /** 목록 끝에 닿았을 때. 읽지 못한 뒤에는 retry 로만 다시 읽는다. */
+  const loadMore = useCallback(() => { if (state.next !== null && !state.failed && !busy.current) void load(state.next, state.items); }, [load, state.next, state.failed, state.items]);
   const retry = useCallback(() => {
     if (busy.current) return;
     setState(prev => ({ ...prev, failed: false, loading: prev.items.length === 0 }));

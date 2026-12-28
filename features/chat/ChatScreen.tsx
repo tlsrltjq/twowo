@@ -79,6 +79,14 @@ export default function ChatScreen({ status = null }: { status?: string | null }
     if (!up) setFresh(false);
   }, []);
   const toLatest = useCallback(() => { list.current?.scrollToOffset({ offset: 0, animated: true }); }, []);
+  // 올려 보다가 보내면 그 말이 목록에 오른 뒤에 맨 아래로 바로 옮긴다. 맨 아래에 있었으면 목록이 스스로 내려간다.
+  // 먼저 옮기거나 미끄러져 가면, 가는 사이에 끼어든 줄의 높이만큼 모자라게 멈춰 보낸 말이 반쯤 가려진다.
+  const follow = useRef<string | null>(null);
+  useEffect(() => {
+    if (follow.current === null || !data.some(item => item.key === follow.current)) return;
+    follow.current = null;
+    if (away) list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [data, away]);
   const newest = chat.messages[0];
   const seen = useRef<string | null>(null);
   useEffect(() => {
@@ -134,8 +142,8 @@ export default function ChatScreen({ status = null }: { status?: string | null }
   const pin = act(message => { pinMessage(coupleId!, message.id === pinnedId ? null : message.id).catch(failed('고정', '고정을 바꾸지 못했어요')); });
 
   // ── 보내기 ──
-  const say = useCallback((text: string) => { sendText(text); toLatest(); }, [sendText, toLatest]);
-  const showPhotos = useCallback((picked: PickedPhoto[]) => { if (picked.length > 0) { sendPhotos(picked); toLatest(); } }, [sendPhotos, toLatest]);
+  const say = useCallback((text: string) => { follow.current = sendText(text); }, [sendText]);
+  const showPhotos = useCallback((picked: PickedPhoto[]) => { if (picked.length > 0) follow.current = sendPhotos(picked); }, [sendPhotos]);
 
   const renderItem = useCallback(({ item }: { item: Item }) => ('row' in item
     ? <MessageRow row={item.row} name={partner.name} offline={offline} lit={item.key === lit} onMenu={openMenu} onPhoto={setViewing} />
@@ -165,8 +173,9 @@ export default function ChatScreen({ status = null }: { status?: string | null }
               // 올려 보는 동안 새 말이 와도 보던 자리를 지킨다. 맨 아래에 있었으면 새 말로 내려간다.
               maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: AWAY }}
               onEndReached={chat.loadOlder} onEndReachedThreshold={0.5}
-              ListFooterComponent={chat.older === 'loading' ? <View style={styles.older}><Spinner /></View>
-                : chat.older === 'failed' ? <LoadFailed message="이전 대화를 불러오지 못했어요" onRetry={chat.loadOlder} testID="older-failed" /> : null}
+              ListFooterComponent={chat.partial && offline ? <Text style={styles.partial} testID="chat-partial">인터넷에 연결되면 이전 대화를 불러올게요</Text>
+                : chat.partial || chat.older === 'loading' ? <View style={styles.older}><Spinner /></View>
+                : chat.older === 'failed' ? <LoadFailed message="이전 대화를 불러오지 못했어요" onRetry={chat.retryOlder} testID="older-failed" /> : null}
             />
           ) : chat.status === 'loading' ? <Waiting styles={styles} /> : (
             <View style={styles.center}>
@@ -243,6 +252,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   status:      { ...typography.caption, color: colors.text.muted },
   list:        { paddingHorizontal: space[4], paddingVertical: space[2] },
   older:       { alignItems: 'center', paddingVertical: space[3] },
+  partial:     { ...typography.caption, color: colors.text.muted, textAlign: 'center', paddingVertical: space[3] },
   center:      { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[3], paddingHorizontal: space[5] },
   empty:       { ...typography.body, color: colors.text.secondary, textAlign: 'center' },
   waiting:     { flex: 1, justifyContent: 'flex-end', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[4] },

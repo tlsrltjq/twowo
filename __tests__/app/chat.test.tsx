@@ -9,7 +9,7 @@ import { FlatList, StyleSheet } from 'react-native';
 import ChatTab from '../../app/(tabs)/chat';
 import { choosePhotos } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { answerWrites, erase, failNextWrite, failPages, failReads, holdWrites, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerWrites, erase, failNextWrite, failPages, failReads, holdWrites, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, startOffline, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhotos: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -53,10 +53,10 @@ describe('[BR-10] 읽는 중·빈 대화·오프라인·오류를 나눠 보여 
     let tell: (snap: unknown) => void = () => {};
     (onSnapshot as jest.Mock).mockImplementation((ref: { __collection?: string }, ...args: unknown[]) => {
       if (ref.__collection !== 'couples/c1/messages') return normal(ref, ...args);
-      tell = args[0] as typeof tell;
+      tell = args.find(a => typeof a === 'function') as typeof tell;
       return () => {};
     });
-    return (fromCache: boolean) => act(async () => { tell({ docs: [], metadata: { fromCache } }); });
+    return (fromCache: boolean) => act(async () => { tell({ docs: [], docChanges: () => [], metadata: { fromCache } }); });
   };
 
   it('첫 결과가 오기 전에는 빈 대화 문구를 보이지 않는다', async () => {
@@ -75,6 +75,30 @@ describe('[BR-10] 읽는 중·빈 대화·오프라인·오류를 나눠 보여 
     await answer(true);
     expect(screen.queryByTestId('chat-empty')).toBeNull();
     expect(screen.getByTestId('chat-offline')).toHaveTextContent('인터넷에 연결되면 대화를 불러올게요');
+  });
+
+  it('[regression] 이 기기에 일부만 남아 있으면 그것이 전부인 것처럼 보이지 않고, 이어지면 나머지가 온다', async () => {
+    for (let i = 1; i <= 5; i++) say(String(i), 'u2', `28 13:0${i}`);
+    startOffline(`${MESSAGES}4`, `${MESSAGES}5`); // 안 읽은 수를 세느라 새 말만 먼저 와 있을 때가 있다
+    await show();
+    expect(order()).toEqual(['4', '5']);
+    expect(screen.queryByText(/대화를 시작했어요/)).toBeNull();
+    expect(screen.getByTestId('chat-partial')).toHaveTextContent('인터넷에 연결되면 이전 대화를 불러올게요');
+    await fireEvent(screen.getByTestId('chat-list'), 'endReached'); await settle();
+    expect(screen.queryByTestId('older-failed')).toBeNull();
+    await setOnline(true); await settle();
+    expect(order()).toEqual(['1', '2', '3', '4', '5']);
+    expect(screen.getByTestId('day-1')).toHaveTextContent('오늘 대화를 시작했어요');
+    expect(screen.queryByTestId('chat-partial')).toBeNull();
+  });
+
+  it('[regression] 아직 대화가 없는 두 사람이 인터넷 없이 켰다가 이어지면 첫 마디를 권한다', async () => {
+    startOffline();
+    await show();
+    expect(screen.getByTestId('chat-offline')).toBeTruthy();
+    await setOnline(true); await settle();
+    expect(screen.queryByTestId('chat-offline')).toBeNull();
+    expect(screen.getByTestId('chat-empty')).toBeTruthy();
   });
 
   it('읽지 못하면 다시 시도를 보여 주고, 누르면 다시 읽는다', async () => {
@@ -165,6 +189,19 @@ describe('[regression] [BR-5] 이전 대화 이어 보기', () => {
     expect(loaded()).toBe(52);
   });
 
+  it('[regression] 읽지 못한 뒤에는 스스로 되풀이해 읽지 않는다. 실패한 줄이 나오면 목록의 길이가 바뀌어 다시 불리기 때문이다', async () => {
+    many(52);
+    await show();
+    const restore = failPages();
+    await top(); await settle();
+    restore();
+    (getDocsFromServer as jest.Mock).mockClear();
+    await top(); await settle();
+    expect(getDocsFromServer).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('다시 시도')); await settle();
+    expect(loaded()).toBe(52);
+  });
+
   it('[BR-16] 올려 보는 중에 상대의 말이 오면 "새 메시지"가 뜨고, 누르면 맨 아래로 간다', async () => {
     many(20);
     await show();
@@ -206,7 +243,19 @@ describe('[regression] [BR-9] 말 보내기', () => {
     await write('한 번만', 2);
     await write('   ');
     expect(sent()).toHaveLength(2);
-    expect(toOffset).toHaveBeenCalledTimes(1);
+  });
+
+  it('[regression] [BR-16] 올려 보다가 보내면 그 말이 목록에 오른 뒤에 맨 아래로 간다', async () => {
+    say('1', 'u2', '28 13:00');
+    await show();
+    const rows: number[] = [];
+    toOffset.mockImplementation(function (this: FlatList) { rows.push((this.props.data as unknown[]).length); });
+    await scrollTo(400);
+    await write('위에서 보낸 말'); await settle();
+    expect(rows).toEqual([2]); // 먼저 옮기면 새 줄이 끼어들면서 그만큼 밀려 반쯤 가려진다
+    expect(toOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
+    await pickPhotos('a', 'b');
+    expect(rows).toEqual([2, 4]);
   });
 
   it('서버가 거절한 말은 그 자리에 남고, 새로 쓰던 글을 덮지 않는다', async () => {
@@ -274,6 +323,53 @@ describe('[BR-6] 사진 보내기', () => {
     expect(texts('연결되면 보낼게요')).toBe(1); // 이어진 사진에는 한 번만
     await setOnline(true); await settle();
     expect(storedUnder(MESSAGES).map(([path]) => path.slice(MESSAGES.length))).toEqual([first, second]);
+  });
+
+  const names = () => storedUnder(MESSAGES).map(([path]) => path.slice(MESSAGES.length));
+  /** 화면에 있는 보내지 않은 사진. 고른 순서 */
+  const unsent = () => screen.getAllByTestId(/^outgoing-/).map(row => row.props.testID.slice(9)).reverse();
+  /** 다음 사진 하나를 올리다가 붙들려 있게 한다. 부르면 연결이 없어 실패한다. */
+  const holdPhoto = () => {
+    let fail = (_: Error) => {};
+    (runTransaction as jest.Mock).mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+    return () => act(async () => { fail(Object.assign(new Error('offline'), { code: 'unavailable' })); });
+  };
+
+  it('[regression] 사진을 고르는 사이에 연결이 돌아오면 바로 보낸다', async () => {
+    let choose = (_: unknown) => {};
+    (choosePhotos as jest.Mock).mockImplementationOnce(() => new Promise(done => { choose = done; }));
+    await show();
+    await setOnline(false);
+    await tap('btn-chat-photo');
+    await setOnline(true);
+    await act(async () => { choose([{ uri: 'file:///a.jpg', width: 40, height: 30 }]); }); await settle();
+    expect(sent()).toHaveLength(1);
+    expect(texts('연결되면 보낼게요')).toBe(0);
+  });
+
+  it('[regression] [BR-9] 여러 장을 보내다 끊기면 거기서 기다렸다가, 이어지면 고른 순서대로 마저 보낸다', async () => {
+    await show();
+    const giveUp = holdPhoto();
+    await pickPhotos('a', 'b', 'c');
+    const picked = unsent();
+    await setOnline(false);
+    await giveUp(); await settle();
+    expect(sent()).toHaveLength(0);
+    expect(unsent()).toEqual(picked);
+    expect(texts('연결되면 보낼게요')).toBe(1);
+    expect(texts('보내지 못했어요')).toBe(0);
+    await setOnline(true); await settle();
+    expect(names()).toEqual(picked);
+  });
+
+  it('[regression] [BR-9] 끊겼다가 이미 이어졌으면 실패한 그 사진부터 다시 보낸다', async () => {
+    await show();
+    const giveUp = holdPhoto();
+    await pickPhotos('a', 'b');
+    const picked = unsent();
+    await setOnline(false); await setOnline(true);
+    await giveUp(); await settle();
+    expect(names()).toEqual(picked);
   });
 
   it('올리지 못한 사진만 남아 다시 보낼 수 있고, 둘이 되지 않는다', async () => {
@@ -385,6 +481,19 @@ describe('[BR-13] 고정', () => {
     await tap('pinned'); await settle();
     expect(toIndex).not.toHaveBeenCalled();
     expect(within(screen.getByTestId('message-sheet')).getByTestId('message-sheet-text')).toHaveTextContent('토요일 두 시 정문');
+  });
+
+  it('[regression] 이전 대화를 읽는 중에 눌러도 끝난 뒤에 그 말로 간다', async () => {
+    long(); resetPin('3');
+    await show();
+    const read = (getDocsFromServer as jest.Mock).getMockImplementation()!;
+    let answer = () => {};
+    (getDocsFromServer as jest.Mock).mockImplementationOnce(async (q: unknown) => { await new Promise<void>(done => { answer = done; }); return read(q); });
+    await fireEvent(screen.getByTestId('chat-list'), 'endReached');
+    await tap('pinned'); await settle();
+    expect(screen.queryByTestId('message-sheet-text')).toBeNull();
+    await act(async () => { answer(); }); await settle();
+    expect(toIndex).toHaveBeenLastCalledWith({ index: 57, viewPosition: 0.5, animated: true });
   });
 
   it('끊겨서 거기까지 읽지 못하면 알린다', async () => {

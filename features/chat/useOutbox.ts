@@ -11,7 +11,8 @@ interface Common {
   /** 쓴 사람과 커플. 바뀐 뒤에는 보여 주지도 다시 보내지도 않는다. */
   owner: string;
 }
-interface OutgoingPhoto extends Common { kind: 'photo'; photo: PickedPhoto; status: 'sending' | 'waiting' | 'failed' }
+/** waiting: 차례나 연결을 기다림 · sending: 올리는 중 */
+interface OutgoingPhoto extends Common { kind: 'photo'; photo: PickedPhoto; status: 'waiting' | 'sending' | 'failed' }
 interface OutgoingText extends Common { kind: 'text'; text: string; status: 'sending' | 'failed' }
 export type Outgoing = OutgoingPhoto | OutgoingText;
 
@@ -21,18 +22,19 @@ export type Outgoing = OutgoingPhoto | OutgoingText;
  */
 export function useOutbox(coupleId: string | null, uid: string | null, messages: Message[]) {
   const offline = useOffline();
-  const cut = useRef(offline);
-  cut.current = offline;
-  const [all, setAll] = useState<Outgoing[]>([]);
-  /** 보내는 중인 ID. 화면이 다시 그려지기 전에 두 번 눌러도 한 번만 보낸다. */
-  const flying = useRef(new Set<string>());
-  const line = useRef(Promise.resolve());
   const owner = `${coupleId}/${uid}`;
+  // 사진을 고르거나 올리는 사이에도 바뀌므로, 기다렸다 이어 가는 일은 그때의 값을 여기서 읽는다.
+  const now = useRef({ coupleId, uid, owner, offline });
+  now.current = { coupleId, uid, owner, offline };
+  const [all, setAll] = useState<Outgoing[]>([]);
+  /** 보내는 중인 말의 ID. 화면이 다시 그려지기 전에 두 번 눌러도 한 번만 보낸다. */
+  const flying = useRef(new Set<string>());
 
   const items = useMemo(() => {
     const shown = new Set(messages.map(m => m.id));
-    return all.filter(o => o.owner === owner && !shown.has(o.id));
-  }, [all, owner, messages]);
+    // 이어져 있으면 차례를 기다리는 사진도 보내는 중으로 보인다
+    return all.filter(o => o.owner === owner && !shown.has(o.id)).map((o): Outgoing => (o.kind === 'photo' && o.status === 'waiting' && !offline ? { ...o, status: 'sending' } : o));
+  }, [all, owner, messages, offline]);
   // 서버가 받은 것은 잊는다. 보내는 중인 말은 거절될 수 있어 아직 두고 본다.
   useEffect(() => {
     const saved = new Set(messages.filter(m => !m.pending).map(m => m.id));
@@ -40,8 +42,8 @@ export function useOutbox(coupleId: string | null, uid: string | null, messages:
   }, [messages]);
 
   const mark = useCallback((id: string, status: Outgoing['status']) => setAll(prev => prev.map(o => (o.id === id ? { ...o, status } as Outgoing : o))), []);
-  const drop = useCallback((id: string) => setAll(prev => prev.filter(o => o.id !== id)), []);
 
+  // ── 말 ──
   const say = useCallback((id: string, text: string) => {
     if (!coupleId || !uid || flying.current.has(id)) return;
     flying.current.add(id);
@@ -55,38 +57,73 @@ export function useOutbox(coupleId: string | null, uid: string | null, messages:
     ).finally(() => { flying.current.delete(id); });
   }, [coupleId, uid, owner, offline]);
 
-  /** 고른 순서대로 한 장씩 올린다. 앞에서 올리던 것이 있으면 그 뒤에 선다. */
-  const upload = useCallback((photos: OutgoingPhoto[]) => {
-    const next = photos.filter(({ id }) => !flying.current.has(id));
-    if (!coupleId || !uid || next.length === 0) return;
-    next.forEach(({ id }) => { flying.current.add(id); mark(id, 'sending'); });
-    line.current = line.current.then(async () => {
-      let sent = 0;
-      for (const { id, photo } of next) {
-        try { await sendImageMessage(coupleId, uid, photo, id); sent++; }
-        catch (error) { console.error('[chat] 사진을 보내지 못했어요', error); mark(id, cut.current ? 'waiting' : 'failed'); }
-        finally { flying.current.delete(id); }
+  // ── 사진 ──
+  /** 올릴 사진. 고른 순서대로 한 장씩 올린다. */
+  const queue = useRef<OutgoingPhoto[]>([]);
+  const uploading = useRef(false);
+  /** 지금 올리는 사진을 시작한 뒤로 끊긴 적이 있다 */
+  const wasCut = useRef(false);
+  useEffect(() => { if (offline) wasCut.current = true; }, [offline]);
+
+  const upload = useCallback(async () => {
+    if (uploading.current || now.current.offline) return;
+    uploading.current = true;
+    let [sent, failed] = [0, 0];
+    while (queue.current[0] && !now.current.offline) {
+      const next = queue.current[0];
+      const { coupleId, uid, owner } = now.current;
+      if (coupleId && uid && next.owner === owner) {
+        wasCut.current = false;
+        mark(next.id, 'sending');
+        try {
+          await sendImageMessage(coupleId, uid, next.photo, next.id);
+          sent++;
+        } catch (error) {
+          console.error('[chat] 사진을 보내지 못했어요', error);
+          if (now.current.offline || wasCut.current) { mark(next.id, 'waiting'); continue; } // 끊겨서 못 보낸 것은 맨 앞에 두었다가 이어지면 여기부터
+          mark(next.id, 'failed');
+          failed++;
+        }
       }
-      if (sent === next.length) haptic.success(); else haptic.warning();
-    });
-  }, [coupleId, uid, mark]);
+      queue.current = queue.current.filter(o => o.id !== next.id);
+    }
+    uploading.current = false;
+    if (failed > 0 || queue.current.length > 0) haptic.warning();
+    else if (sent > 0) haptic.success();
+  }, [mark]);
+  useBackOnline(() => { void upload(); });
 
-  const sendText = useCallback((text: string) => { if (coupleId) say(newMessageId(coupleId), text); }, [coupleId, say]);
+  // ── 화면에서 부르는 것 ──
+  /** 보낸 말의 ID. 이 말이 목록에 오르면 맨 아래로 간다. */
+  const sendText = useCallback((text: string): string | null => {
+    if (!coupleId) return null;
+    const id = newMessageId(coupleId);
+    say(id, text);
+    return id;
+  }, [coupleId, say]);
 
-  const sendPhotos = useCallback((picked: PickedPhoto[]) => {
-    if (!coupleId) return;
+  /** 보낸 사진 가운데 맨 아래에 오는 것의 ID */
+  const sendPhotos = useCallback((picked: PickedPhoto[]): string | null => {
+    if (!coupleId) return null;
     const photos = picked.map((photo): OutgoingPhoto => ({ id: newMessageId(coupleId), owner, kind: 'photo', photo, status: 'waiting' }));
     setAll(prev => [...[...photos].reverse(), ...prev]);
-    if (!offline) upload(photos);
-  }, [coupleId, owner, offline, upload]);
-
-  useBackOnline(() => upload(items.filter(o => o.kind === 'photo' && o.status === 'waiting').reverse() as OutgoingPhoto[]));
+    queue.current = [...queue.current, ...photos];
+    void upload();
+    return photos.at(-1)?.id ?? null;
+  }, [coupleId, owner, upload]);
 
   const resend = useCallback((item: Outgoing) => {
-    if (item.kind === 'text') { mark(item.id, 'sending'); say(item.id, item.text); }
-    else if (offline) mark(item.id, 'waiting');
-    else upload([item]);
-  }, [mark, say, offline, upload]);
+    if (item.kind === 'text') { mark(item.id, 'sending'); say(item.id, item.text); return; }
+    if (queue.current.some(o => o.id === item.id)) return;
+    mark(item.id, 'waiting');
+    queue.current = [...queue.current, item];
+    void upload();
+  }, [mark, say, upload]);
+
+  const drop = useCallback((id: string) => {
+    queue.current = queue.current.filter(o => o.id !== id);
+    setAll(prev => prev.filter(o => o.id !== id));
+  }, []);
 
   return { items, sendText, sendPhotos, resend, drop };
 }

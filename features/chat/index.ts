@@ -59,19 +59,30 @@ function toPage(docs: QueryDocumentSnapshot[], fromCache: boolean): ChatPage {
   return {
     messages: readEach(docs, toMessage),
     cursor: docs[docs.length - 1] ?? null,
-    hasMore: docs.length === CHAT_PAGE_SIZE,
+    hasMore: fromCache || docs.length === CHAT_PAGE_SIZE,
     fromCache,
   };
 }
 
-/** 최신 50개를 실시간으로 구독한다. 그 앞의 대화는 fetchOlderMessages 로 이어서 불러온다. */
+/**
+ * 최신 50개를 실시간으로 구독한다. 그 앞의 대화는 fetchOlderMessages 로 이어서 불러온다.
+ * 처음에는 이 기기에 남은 몇 개만 먼저 올 수 있다(안 읽은 수를 세느라 읽어 둔 새 말). 그것을 대화 전체로 여기지 않도록
+ * 서버와 맞춰 볼 때까지 fromCache 로 알리고, 내용이 그대로여도 맞춰 본 순간에 한 번 더 알린다.
+ */
 export function subscribeMessages(
   coupleId: string,
   cb: (page: ChatPage) => void,
   onError?: (error: Error) => void,
 ): () => void {
   const q = query(messagesOf(coupleId), orderBy('createdAt', 'desc'), limit(CHAT_PAGE_SIZE));
-  return onSnapshot(q, snap => cb(toPage(snap.docs, snap.metadata.fromCache)), error => onError?.(error));
+  let [told, synced] = [false, false];
+  return onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    const justSynced = !synced && !snap.metadata.fromCache;
+    if (told && !justSynced && snap.docChanges().length === 0) return; // 저장 상태만 바뀜
+    told = true;
+    synced ||= justSynced;
+    cb(toPage(snap.docs, !synced));
+  }, error => onError?.(error));
 }
 
 /** cursor 보다 오래된 50개. 오프라인이면 빈 결과로 끝나지 않고 실패한다. */
@@ -174,8 +185,8 @@ export function subscribeUnread(coupleId: string, uid: string, cb: (unread: Unre
   let since: Timestamp | null = null;
   let stopMessages: (() => void) | undefined;
 
-  const stopReadState = onSnapshot(readStateRef(coupleId, uid), snap => {
-    const readAt = (snap.data()?.chatReadAt as Timestamp | undefined) ?? Timestamp.fromMillis(0);
+  const stopReadState = listenDoc(readStateRef(coupleId, uid), snap => snap.data()!.chatReadAt as Timestamp, saved => {
+    const readAt = saved ?? Timestamp.fromMillis(0);
     // 읽은 시각은 뒤로 가지 않는다. 쓰기 직후 문서가 잠깐 없는 것처럼 오는 경우를 걸러 낸다.
     if (since && readAt.valueOf() <= since.valueOf()) return;
     since = readAt;
