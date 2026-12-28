@@ -7,6 +7,7 @@ export interface Message {
 }
 
 export interface PendingImage {
+  coupleId: string;
   tempId: string;
   senderId: string;
   localUri: string;

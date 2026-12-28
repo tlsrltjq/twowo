@@ -57,7 +57,7 @@
 
 ### 설정
 - **BR-S1**: 닉네임 수정 = `users/{uid}.displayName` 업데이트. 본인만 수정 가능 (`firestore.rules`).
-- **BR-S2**: 로그아웃 = Firebase Auth signOut + Zustand store 초기화 + 캐시 정리.
+- **BR-S2**: 로그아웃 = Firebase Auth signOut + Zustand store 초기화 + 캐시 정리. 사용자·커플 변경 시 사진과 진행 중 읽기 결과를 비운다. 이전 로그인 요청이 늦게 끝나도 새 계정의 상태·화면을 변경하지 않는다.
 
 ### 커플 해제 (위험 영역)
 
@@ -137,7 +137,7 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR-L3 | 단위 | core/features/__tests__/setFeatureEnabled.test.ts | '[BR-L3] 저장된 featureSettings를 featureId→enabled 맵으로 반환' |
 | BR-L4 | 통합 | __tests__/integration/feature-hidden-data.test.ts | '[BR-L4] hidden 전환 시 데이터 보존' *(2차 에뮬레이터 필요)* |
 | BR-S1 | 통합 | __tests__/integration/security-rules.test.ts | '[BR-S1] 다른 사용자 닉네임 수정 → DENIED' |
-| BR-S2 | 단위 | core/auth/signOut.test.ts | '[BR-S2] signOut 후 Zustand store clear' ✅ |
+| BR-S2 | 단위·화면 | core/auth/signOut.test.ts / core/auth/session.test.ts / core/photos/__tests__/sessionCache.test.ts / core/photos/__tests__/PhotoImage.test.tsx | 로그아웃 호출·늦은 계정 조회 무시·사진 캐시 및 화면 정리 |
 | BR-D1 | 통합 | __tests__/integration/couple-real-flow.test.ts | 두 계정 연결 후 해제 |
 | BR-D2 | 실기기 대체 | tasks/current.md | 두 시뮬레이터에서 양쪽 연결 화면 전환 확인 |
 | BR-D3 | 통합 | __tests__/integration/couple-privacy-flow.test.ts | 해제된 연결 데이터 접근 거부 |
@@ -151,3 +151,5 @@ export const cleanupExpiredCouples = onSchedule('every day 00:00', async () => {
 | BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts / app/__tests__/DangerZone.test.tsx / __tests__/integration/account-deletion.test.ts | 마지막 단계 실패 안내·재실행 후 멱등 재시도 |
 | BR-A4 | 통합 | __tests__/integration/account-deletion.test.ts / storage-rules.test.ts | 기존 토큰의 데이터 접근·프로필 복원 차단 |
 | BR-A5 | 화면 | app/__tests__/DangerZone.test.tsx | 공유 기록 보관 및 마무리 화면 안내 |
+
+| BR-D3 | 통합 | __tests__/integration/couple-privacy-flow.test.ts | 14개 기록 종류에서 해제·새 연결 후 본인·전 상대·새 상대의 읽기/목록/수정/삭제 차단 |

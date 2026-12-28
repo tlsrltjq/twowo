@@ -25,7 +25,7 @@ describe('guardPhotoLimit', () => {
 });
 
 // BR-6: 압축/EXIF 제거 결과는 expo-image-manipulator를 실제 실행해야 검증 가능.
-// 에뮬레이터/실기기 환경에서 통합 테스트로 커버 (photo-upload-order.test.ts).
-describe('upload BR-6 — 통합 테스트 위임', () => {
-  test.skip('[BR-6] 1440px / quality 0.75 결과 검증 — 통합 테스트에서 커버', () => {});
+// 현재 통합 검사는 인코더를 대체하므로 실제 JPEG 크기·EXIF 검증은 별도 네이티브 실행이 필요하다.
+describe('upload BR-6 — 네이티브 검증 미실행', () => {
+  test.skip('[BR-6] 실제 1280px / quality 0.7 JPEG·EXIF 검증 — 네이티브 실행 필요', () => {});
 });

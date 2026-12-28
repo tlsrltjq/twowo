@@ -96,20 +96,27 @@ export default function EventDetailScreen() {
     if (result.canceled || !result.assets[0]) return;
 
     const asset = result.assets[0];
-    show('사진을 업로드 중이에요...', 'info');
-
-    try {
-      await uploadPhoto(asset.uri, {
-        coupleId:          event.coupleId,
-        eventId:           id,
-        currentPhotoCount: event.photoIds.length,
-        width:             asset.width,
-        height:            asset.height,
-      });
-      show('사진을 올렸어요', 'success');
-    } catch {
-      show('사진 업로드에 실패했어요', 'error');
-    }
+    const operationId = `photo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const upload = async () => {
+      const current = useAuthStore.getState();
+      if (current.user?.uid !== user.uid || current.coupleId !== event.coupleId) return;
+      show('사진을 업로드 중이에요...', 'info');
+      try {
+        await uploadPhoto(asset.uri, {
+          coupleId: event.coupleId, eventId: id,
+          currentPhotoCount: event.photoIds.length,
+          width: asset.width, height: asset.height, operationId,
+        });
+        show('사진을 올렸어요', 'success');
+      } catch {
+        show('사진 업로드에 실패했어요', 'error');
+        Alert.alert('사진 저장을 확인하지 못했어요', '다시 시도하면 이미 저장된 사진은 중복으로 추가하지 않아요.', [
+          { text: '닫기', style: 'cancel' },
+          { text: '다시 시도', onPress: () => { void upload(); } },
+        ]);
+      }
+    };
+    await upload();
   }, [event, id, user]);
 
   const handleDelete = useCallback(() => {

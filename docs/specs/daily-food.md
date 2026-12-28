@@ -141,3 +141,11 @@ match /foodLogs/{docId} {
 | BR-DF3 | 단위 | features/daily-food/__tests__/subscribeTodayFood.test.ts | '[BR-DF3] 어제 로그는 null' |
 | BR-DF4 | 단위 | features/daily-food/__tests__/subscribeTodayFood.test.ts | '[BR-DF4] 새 로그 추가 후 콜백 호출' |
 | BR-DF5 | 단위 | features/daily-food/__tests__/logFood.test.ts | '[BR-DF5] deleteFood 호출 후 문서 삭제' |
+
+## 2026-11-15 사진 정합성 보강
+
+식사 사진 생성·교체는 원본 저장, 식사 기록 변경, 이전 원본 삭제를 한 트랜잭션으로 처리한다. 동시 교체 뒤에는 최종 사진만 남는다. 삭제도 식사와 원본을 함께 처리하고 실패를 화면에 알린다. 다른 커플을 가리키는 참조는 삭제 전에 거부한다. 서버의 실제 규칙은 `firestore.rules`가 기준이며 위 이전 예시의 단순 작성자 삭제 규칙은 사용하지 않는다.
+
+| BR | 종류 | 위치 | 검증 |
+|---|---|---|---|
+| BR-DF5 | 통합 | __tests__/integration/photo-recovery.test.ts | 동시 교체·삭제 원자성·잘못된 참조 거부·해제 후 삭제 차단 |

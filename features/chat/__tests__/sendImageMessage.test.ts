@@ -2,7 +2,7 @@ import { resetMockDb } from '../../../__mocks__/firebase';
 
 // ADR-032: 채팅 이미지는 core/photos 로 인코딩해 Firestore photoData 에 저장하고 참조를 imageUrl 에 둔다.
 const mockEncodeJpeg    = jest.fn();
-const mockSavePhotoData = jest.fn();
+const mockMakePhotoWrite = jest.fn();
 const mockUploadBytes   = jest.fn();
 
 jest.mock('firebase/firestore', () => require('../../../__mocks__/firebase'));
@@ -14,7 +14,7 @@ jest.mock('firebase/storage', () => ({
 jest.mock('../../../core/config/firebase', () => ({ db: {} }));
 jest.mock('../../../core/photos', () => ({
   encodeJpeg:    (...args: unknown[]) => mockEncodeJpeg(...args),
-  savePhotoData: (...args: unknown[]) => mockSavePhotoData(...args),
+  makePhotoWrite: (...args: unknown[]) => mockMakePhotoWrite(...args),
 }));
 
 import { sendImageMessage } from '../index';
@@ -25,7 +25,7 @@ beforeEach(() => {
   resetMockDb();
   jest.clearAllMocks();
   mockEncodeJpeg.mockResolvedValue(ENCODED);
-  mockSavePhotoData.mockResolvedValue('fsphoto:couple1/img1');
+  mockMakePhotoWrite.mockReturnValue({ ref: { path: 'couples/couple1/photoData/img1', id: 'img1' }, url: 'fsphoto:couple1/img1', data: { data: ENCODED.base64, createdBy: 'u1' } });
 });
 
 describe('sendImageMessage', () => {
@@ -36,7 +36,7 @@ describe('sendImageMessage', () => {
 
   it('[ADR-032] 인코딩한 이미지를 보낸 사람 uid 로 커플 photoData 에 저장', async () => {
     await sendImageMessage('couple1', 'u1', 'file://img.jpg');
-    expect(mockSavePhotoData).toHaveBeenCalledWith('couple1', 'u1', ENCODED);
+    expect(mockMakePhotoWrite).toHaveBeenCalledWith('couple1', 'u1', ENCODED);
   });
 
   it('[회귀] firebase uploadBytes 를 쓰지 않는다 — RN 에서 ArrayBuffer Blob 생성 오류로 실패', async () => {

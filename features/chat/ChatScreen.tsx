@@ -112,19 +112,19 @@ export default function ChatScreen() {
     if (result.canceled || !result.assets[0]) return;
 
     const localUri = result.assets[0].uri;
-    const tempId = `pending-${Date.now()}`;
+    const tempId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     const addPending = (status: PendingImage['status']) =>
       setPendingImages(prev => {
         const next = prev.filter(p => p.tempId !== tempId);
         return status === 'uploading'
-          ? [{ tempId, senderId: user.uid, localUri, status }, ...next]
-          : [...next, { tempId, senderId: user.uid, localUri, status }];
+          ? [{ tempId, coupleId, senderId: user.uid, localUri, status }, ...next]
+          : [...next, { tempId, coupleId, senderId: user.uid, localUri, status }];
       });
 
     addPending('uploading');
     try {
-      await sendImageMessage(coupleId, user.uid, localUri);
+      await sendImageMessage(coupleId, user.uid, localUri, tempId);
       setPendingImages(prev => prev.filter(p => p.tempId !== tempId));
     } catch {
       addPending('failed');
@@ -133,12 +133,12 @@ export default function ChatScreen() {
 
   // 실패 이미지 재시도
   const handleRetry = useCallback(async (pending: PendingImage) => {
-    if (!coupleId || !user) return;
+    if (!coupleId || !user || pending.coupleId !== coupleId || pending.senderId !== user.uid) return;
     setPendingImages(prev =>
       prev.map(p => p.tempId === pending.tempId ? { ...p, status: 'uploading' } : p)
     );
     try {
-      await sendImageMessage(coupleId, user.uid, pending.localUri);
+      await sendImageMessage(coupleId, user.uid, pending.localUri, pending.tempId);
       setPendingImages(prev => prev.filter(p => p.tempId !== pending.tempId));
     } catch {
       setPendingImages(prev =>
@@ -149,7 +149,7 @@ export default function ChatScreen() {
 
   // FlatList data: pending at front (= bottom in inverted), then Firestore messages with separators
   const listData: ListItem[] = [
-    ...pendingImages.map<PendItem>(p => ({ type: 'pending', key: p.tempId, data: p })),
+    ...pendingImages.filter(p => p.coupleId === coupleId && p.senderId === user?.uid).map<PendItem>(p => ({ type: 'pending', key: p.tempId, data: p })),
     ...buildItems(messages),
   ];
 

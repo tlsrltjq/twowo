@@ -74,6 +74,16 @@ export function photoDataRefForCouple(value: string | undefined, coupleId: strin
 
 export function forgetPhoto(value: string | undefined): void {
   if (value) resolved.delete(value);
+  cacheGeneration++;
+}
+
+/** 원본은 부모 기록과 같은 트랜잭션에 넣는다. 이 함수 자체는 서버에 쓰지 않는다. */
+export function makePhotoWrite(coupleId: string, uid: string, photo: EncodedPhoto) {
+  const ref = doc(collection(db, `couples/${coupleId}/photoData`));
+  return {
+    ref, url: `${PHOTO_REF_PREFIX}${coupleId}/${ref.id}`,
+    data: { data: photo.base64, width: photo.width, height: photo.height, createdBy: uid, createdAt: serverTimestamp() },
+  };
 }
 
 /** 큰 이미지를 photoData 에 저장하고 참조를 돌려준다. createdBy 는 보안 규칙상 로그인한 본인이어야 한다. */
@@ -91,6 +101,13 @@ export async function savePhotoData(coupleId: string, uid: string, photo: Encode
 
 // 같은 사진을 여러 화면에서 다시 읽지 않도록 메모리에 둔다(앱 실행 동안만).
 const resolved = new Map<string, string>();
+let cacheGeneration = 0;
+
+/** 계정·커플 경계가 바뀌면 이전 사진과 진행 중인 읽기의 결과를 버린다. */
+export function clearPhotoCache(): void {
+  cacheGeneration++;
+  resolved.clear();
+}
 
 /** 참조는 data URL 로 풀고, data URL·http URL 은 그대로 돌려준다. 없는 참조는 null. */
 export async function resolvePhotoUri(value: string | null | undefined): Promise<string | null> {
@@ -101,7 +118,9 @@ export async function resolvePhotoUri(value: string | null | undefined): Promise
   const path = photoDataPath(value);
   if (!path) return null;
   const [col, id] = [path.slice(0, path.lastIndexOf('/')), path.slice(path.lastIndexOf('/') + 1)];
+  const generation = cacheGeneration;
   const snap = await getDoc(doc(db, col, id));
+  if (generation !== cacheGeneration) return null;
   const data = snap.exists() ? (snap.data()?.data as string | undefined) : undefined;
   if (!data) return null;
   const uri = toDataUrl(data);
@@ -116,5 +135,5 @@ export async function deletePhotoData(value: string | null | undefined): Promise
   if (!path) return;
   const [col, id] = [path.slice(0, path.lastIndexOf('/')), path.slice(path.lastIndexOf('/') + 1)];
   await deleteDoc(doc(db, col, id));
-  resolved.delete(value);
+  forgetPhoto(value);
 }

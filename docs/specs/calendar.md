@@ -59,21 +59,21 @@
 - **BR-2**: 이벤트 타입은 3개로 고정 — `date / exercise / general`. 향후 확장 시 `decisions.md`에 ADR.
 - **BR-3**: 운동 이벤트는 `exerciseData` 필수 (`type === 'exercise'` 와 동시 강제).
 - **BR-4**: 데이트 이벤트의 `dateData.rating` 은 1~5 정수. mood 는 4단계 enum.
-- **BR-5**: 사진 첨부는 이벤트당 최대 20장. 21장 시도 시 UI 가드.
-- **BR-6**: 사진 원본은 긴 쪽 1440px 리사이즈 + quality 0.75. 썸네일 400px / quality 0.6.
-- **BR-7**: 사진 업로드 순서 — ① Storage 원본 ② Storage 썸네일 ③ Firestore `photos` 메타 ④ 이벤트의 `photoIds` 추가. ③ 까지 성공해야 UI 에 노출.
-- **BR-8**: 이벤트 삭제는 같은 `coupleId`·`eventId`로 찾은 photos 메타·참조된 현재 커플의 photoData·이벤트를 하나의 쓰기 묶음으로 처리한다. 개별 사진 삭제도 원본·메타·이벤트 photoIds 변경을 함께 처리하며 서버가 거부하면 모두 보존한다. 비정상 참조와 이벤트당 200장 초과는 중단한다. 과거 Storage 객체 정리 실패만 별도로 허용한다.
+- **BR-5**: 사진 첨부는 이벤트당 최대 20장. UI 가드와 저장 트랜잭션의 최신 개수 검사를 함께 적용한다. 동시 업로드도 한도를 넘기지 않는다.
+- **BR-6**: 사진 원본은 긴 쪽 1280px 리사이즈 + quality 0.7. 썸네일 400px / quality 0.6.
+- **BR-7**: 사진 원본 photoData·썸네일이 포함된 photos 메타·일정 photoIds를 한 트랜잭션으로 저장한다. 서버 거부·통신 장애 때 일부만 남기지 않는다. 같은 operationId 재시도는 기존 결과를 반환한다. 화면의 실패 안내에서 재시도할 때도 같은 ID를 사용한다.
+- **BR-8**: 이벤트 삭제는 같은 `coupleId`·`eventId`로 찾은 photos 메타·참조된 현재 커플의 photoData·이벤트를 최신 일정 참조를 다시 읽는 하나의 트랜잭션으로 처리한다. 업로드와 동시에 실행되어도 새로 연결된 사진을 함께 정리한다. 개별 사진 삭제도 원본·메타·이벤트 photoIds 변경을 함께 처리하며 서버가 거부하면 모두 보존한다. 비정상 참조와 이벤트당 200장 초과는 중단한다. 과거 Storage 객체 정리 실패만 별도로 허용한다.
 - **BR-9**: 캘린더 점 색상 — date=핑크, exercise=오렌지, general=회색. design-system 토큰 사용.
 - **BR-10**: 사진 뷰 그리드 정렬은 `event.date` desc (촬영일 아님).
 
 ## Edge case
 | 상황 | 동작 |
 |------|------|
-| 사진 업로드 중 앱 종료 | 다음 실행 시 `core/storage/cleanupOrphans()` 가 Firestore 없는 Storage 객체 삭제 |
+| 사진 업로드 중 앱 종료 | 서버 트랜잭션은 전체 성공 또는 실패. 현재 화면의 재시도 ID는 앱 종료 후 보존되지 않으며 자동 재전송은 미지원 |
 | 같은 이벤트를 양쪽이 동시에 수정 | Firestore last-write-wins. `updatedAt` 으로 충돌 안내 (옵션) |
 | 권한 거부 (카메라/사진 라이브러리) | 그 자리에서 다시 권한 요청 안내. 앱 크래시 금지 |
-| 거대한 사진 (10MB+) | Storage Rules 가 차단. 사용자에게 "용량 초과" 메시지 |
-| 사진 압축 실패 | 원본 그대로 업로드 시도. 그것도 실패하면 에러 토스트 |
+| 거대한 사진 (10MB+) | 인코딩 크기를 단계적으로 줄이고 원본 base64 90만 자·썸네일 12만 자 상한을 넘으면 실패 안내 |
+| 사진 압축 실패 | 저장하지 않고 실패 안내. 압축되지 않은 원본을 우회 업로드하지 않음 |
 | 네트워크 오프라인에서 이벤트 추가 | Firestore 오프라인 캐시로 임시 저장, 복귀 시 자동 동기화 |
 | 뷰 전환 직후 깜빡임 | 동일 데이터 소스 사용으로 캐시 재활용. 별도 로딩 X |
 
@@ -120,31 +120,15 @@ export function usePhotoEvents(coupleId: string | null): { events: CalendarEvent
 // core/storage/
 export async function uploadPhoto(
   localUri: string,
-  ctx: { coupleId: string; eventId: string; currentPhotoCount: number; width?: number; height?: number }
+  ctx: { coupleId: string; eventId: string; currentPhotoCount: number; width?: number; height?: number; operationId?: string }
 ): Promise<{ photoId: string; originalUrl: string; thumbUrl: string }>
 export async function deletePhoto(photoId: string): Promise<void>   // 메타 + Storage 모두 삭제
 export async function cleanupOrphans(coupleId: string): Promise<{ removed: number }>
 ```
 
-## Firestore / Storage 쓰기 패턴
-```ts
-// 사진 1장 첨부 (BR-7 순서)
-const photoId = uuid();
-const originalPath = `couples/${coupleId}/events/${eventId}/${photoId}_original.jpg`;
-const thumbPath    = `couples/${coupleId}/events/${eventId}/${photoId}_thumb.jpg`;
+## Firestore 사진 쓰기 패턴
 
-await uploadBytes(ref(storage, originalPath), originalBlob);   // ①
-await uploadBytes(ref(storage, thumbPath),    thumbBlob);      // ②
-await setDoc(doc(photos, photoId), {                            // ③
-  eventId, coupleId,
-  storagePath: originalPath, thumbnailPath: thumbPath,
-  width, height, sizeBytes, source,
-  createdAt: serverTimestamp(),
-});
-await updateDoc(doc(calendarEvents, eventId), {                 // ④
-  photoIds: arrayUnion(photoId), updatedAt: serverTimestamp(),
-});
-```
+`core/storage/upload.ts`에서 먼저 인코딩한 뒤, 트랜잭션 안에서 일정과 기존 작업 ID를 읽는다. 기존 성공 결과가 없으면 현재 개수를 검사하고 원본·메타·일정 참조를 함께 쓴다. 삭제도 같은 일정 문서의 충돌을 감지한다. 과거 Storage 자료의 정리는 최선 시도이며 현재 무료 운영에서는 실패할 수 있다.
 
 ## 다른 기능과의 연계
 - **홈 화면 (4단계)**: 다가오는 일정 = `subscribeEvents` 의 오늘부터 7일 범위, 상위 3개.
@@ -163,9 +147,9 @@ await updateDoc(doc(calendarEvents, eventId), {                 // ④
 | BR-2 | 단위 | core/calendar/schema.test.ts | '[BR-2] type enum 3개 외 거부' |
 | BR-3 | 단위 | core/calendar/schema.test.ts | '[BR-3] exercise 일 때 exerciseData 필수' |
 | BR-4 | 단위 | core/calendar/schema.test.ts | '[BR-4] rating 1~5 정수, 그 외 거부' |
-| BR-5 | 단위 | core/storage/upload.test.ts | '[BR-5] photoIds 20 초과 시 거부' |
-| BR-6 | 단위 | core/storage/upload.test.ts | '[BR-6] 1440px / quality 0.75 결과 검증' |
-| BR-7 | 통합 | __tests__/integration/photo-upload-order.test.ts | '[BR-7] Storage 원본→썸네일→메타→photoIds 순서' |
+| BR-5 | 단위·통합 | core/storage/__tests__/upload.test.ts / __tests__/integration/photo-recovery.test.ts | 20장 한도·19장에서 두 동시 업로드 |
+| BR-6 | 단위 | core/photos/__tests__/photos.test.ts | 크기·품질 인자와 단계별 축소 확인. 실제 JPEG·EXIF는 네이티브 미검증 |
+| BR-7 | 통합·화면 | __tests__/integration/photo-recovery.test.ts / app/event/__tests__/EventDetail.test.tsx | 저장 거부·통신 장애·응답 유실 후 중복 없는 재시도 |
 | BR-8 | 단위·통합 | core/calendar/__tests__/deleteEvent.test.ts / core/storage/__tests__/delete.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 사진·이벤트 삭제와 서버 거부 시 원본·메타 보존 |
 | BR-9 | 수동 | qa-checklist | 캘린더 점 색상이 design-system 토큰과 일치 |
 | BR-10 | 단위 | core/calendar/__tests__/subscribeEvents.test.ts | '[BR-10] 사진 뷰 정렬 = event.date desc' ✅ |

@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, runTransaction,where } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { db, storage } from '../config/firebase';
@@ -15,24 +15,32 @@ export async function deleteEvent(eventId: string): Promise<void> {
   );
 
   if (photosSnap.size > 200) throw new Error('사진이 많아 한 번에 삭제하지 못했습니다');
-  const batch = writeBatch(db);
   const legacyPaths: string[] = [];
   const originals: (string | undefined)[] = [];
-  for (const photoDoc of photosSnap.docs) {
-    const { originalUrl, storagePath, thumbnailPath } = photoDoc.data() as {
-      originalUrl?: string;
-      storagePath?: string;
-      thumbnailPath?: string;
-    };
-    const originalRef = photoDataRefForCouple(originalUrl, event.data()!.coupleId);
-    if (originalRef) batch.delete(originalRef);
-    batch.delete(photoDoc.ref);
-    originals.push(originalUrl);
-    legacyPaths.push(...[storagePath, thumbnailPath].filter((p): p is string => !!p));
-  }
-  batch.delete(doc(db, 'calendarEvents', eventId));
-  await batch.commit();
+  await runTransaction(db, async tx => {
+    legacyPaths.length = 0; originals.length = 0;
+    const eventRef = doc(db, 'calendarEvents', eventId);
+    const fresh = await tx.get(eventRef);
+    if (!fresh.exists()) return;
+    const coupleId = fresh.data().coupleId as string;
+    // 조회 뒤 추가된 사진도 최신 일정 참조에서 읽는다. 업로드와 동일한 일정 문서로 충돌을 감지한다.
+    const ids = [...new Set([...photosSnap.docs.map(p => p.id), ...(fresh.data().photoIds ?? []) as string[]])];
+    if (ids.length > 200) throw new Error('사진이 많아 한 번에 삭제하지 못했습니다');
+    const refs = ids.map(id => doc(db, 'photos', id));
+    const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+    for (let i = 0; i < snapshots.length; i++) {
+      const snapshot = snapshots[i]!;
+      if (!snapshot.exists()) continue;
+      const data = snapshot.data();
+      if (data.coupleId !== coupleId || data.eventId !== eventId) throw new Error('사진과 일정의 연결이 올바르지 않습니다');
+      const originalRef = photoDataRefForCouple(data.originalUrl, coupleId);
+      if (originalRef) await tx.delete(originalRef);
+      await tx.delete(refs[i]!);
+      originals.push(data.originalUrl);
+      legacyPaths.push(...[data.storagePath, data.thumbnailPath].filter((p): p is string => typeof p === 'string' && !!p));
+    }
+    await tx.delete(eventRef);
+  });
   originals.forEach(forgetPhoto);
-  // 과거 유료 Storage 객체는 별도 서비스라 원자적으로 정리할 수 없다.
   await Promise.allSettled(legacyPaths.map(path => deleteObject(ref(storage, path))));
 }

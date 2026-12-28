@@ -6,14 +6,14 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
   Timestamp,
   where,
 } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
-import { encodeJpeg, savePhotoData } from '../../core/photos';
+import { encodeJpeg, makePhotoWrite } from '../../core/photos';
 import type { Message } from './types';
 
 export type { Message };
@@ -74,16 +74,19 @@ export async function sendImageMessage(
   coupleId: string,
   senderId: string,
   localUri: string,
+  operationId?: string,
 ): Promise<void> {
-  // ADR-032: 긴 변 1080px JPEG 를 photoData 에 저장하고 참조를 imageUrl 에 둔다
+  if (operationId && !/^[A-Za-z0-9_-]{1,120}$/.test(operationId)) throw new Error('잘못된 작업 ID입니다');
   const encoded = await encodeJpeg(localUri, { maxSide: 1080, quality: 0.7 });
-  const msgRef = doc(collection(db, 'couples', coupleId, 'messages'));
-  const downloadURL = await savePhotoData(coupleId, senderId, encoded);
-
-  await setDoc(msgRef, {
-    senderId,
-    text: '',
-    imageUrl: downloadURL,
-    createdAt: serverTimestamp(),
+  const msgRef = operationId ? doc(db, `couples/${coupleId}/messages`, operationId) : doc(collection(db, `couples/${coupleId}/messages`));
+  const photo = makePhotoWrite(coupleId, senderId, encoded);
+  await runTransaction(db, async tx => {
+    const existing = await tx.get(msgRef);
+    if (existing.exists()) {
+      if (existing.data().senderId !== senderId) throw new Error('다른 사람의 전송 ID입니다');
+      return;
+    }
+    await tx.set(photo.ref, photo.data);
+    await tx.set(msgRef, { senderId, text: '', imageUrl: photo.url, createdAt: serverTimestamp() });
   });
 }

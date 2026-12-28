@@ -58,7 +58,7 @@
 - **BR-3**: 텍스트 최대 1000자. 초과 시 `TextInput maxLength`로 입력 차단.
 - **BR-4**: 전송 조건 — 텍스트가 비어있으면 `imageUrl`이 있어야 전송 가능. 둘 다 없으면 거부.
 - **BR-5**: 최신 50개만 실시간 구독 (`orderBy createdAt desc, limit 50`). 무한 스크롤 없음.
-- **BR-6**: 이미지 전송 시 긴 쪽 최대 1080px 압축 + quality 0.75 (재인코딩으로 메타데이터 제거). Storage 경로: `couples/{coupleId}/chat/{messageId}.jpg`.
+- **BR-6**: 이미지 전송 시 1080px 기준 압축 + quality 0.7. photoData 원본과 메시지를 한 트랜잭션으로 저장한다. 실패 후 같은 전송 ID로 재시도하면 중복 생성하지 않는다. 대기 사진은 현재 사용자·커플에서만 표시/재시도하며 앱 종료 후 자동 복구는 미지원이다.
 - **BR-7**: 메시지 수정/삭제 불가 (`update: if false`, `delete: if false`).
 - **BR-8**: 날짜 구분선 — "오늘" / "어제" / 같은 연도는 "M월 D일" / 다른 연도는 "YYYY년 M월 D일".
 - **BR-9**: 텍스트 전송 실패 시 입력창에 원문 복원 + Alert. 이미지 전송 실패 시 말풍선에 재시도 버튼.
@@ -155,3 +155,5 @@ await setDoc(msgRef, { senderId, text: '', imageUrl: downloadURL, createdAt: ser
 | BR-7 | 통합 | __tests__/integration/security-rules.test.ts | '[BR-7] 메시지 update/delete → PERMISSION_DENIED' |
 | BR-8 | 단위 | features/chat/__tests__/ChatScreen.test.tsx | '[BR-8] 날짜 구분선 오늘/어제/날짜 형식' |
 | BR-9 | 단위 | features/chat/__tests__/ChatScreen.test.tsx | '[BR-9] 전송 실패 시 입력창 복원' |
+
+| BR-6 | 통합 | __tests__/integration/photo-recovery.test.ts | 메시지 거부 시 원본도 미저장·같은 전송 ID 중복 방지 |

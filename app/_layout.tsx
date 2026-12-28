@@ -9,9 +9,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { isAccountDeletionPending, subscribeAuthState } from '../core/auth';
-import { ensureUserDoc, getConnectedCoupleId, subscribeCouple } from '../core/couple';
-import { ensurePermissionAndToken } from '../core/notifications';
+import { watchAuthSession } from '../core/auth/session';
+import { subscribeCouple } from '../core/couple';
+import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useThemeStore } from '../core/stores/theme.store';
 import { OfflineBanner } from '../design-system/OfflineBanner';
@@ -49,12 +49,15 @@ function RootLayout() {
     'Pretendard-Bold':     require('../assets/fonts/Pretendard-Bold.otf'),
   });
 
-  const { coupleId, setUser, setCoupleId, setLoading } = useAuthStore();
+  const { coupleId, setCoupleId } = useAuthStore();
   const isDark = useThemeStore(s => s.isDark);
+
+  useEffect(watchPhotoCacheSession, []);
 
   useEffect(() => {
     if (!coupleId) return;
     return subscribeCouple(coupleId, (couple) => {
+      if (useAuthStore.getState().coupleId !== coupleId) return;
       if (couple.status === 'disconnected') {
         setCoupleId(null);
         if (!useAuthStore.getState().deletingAccount && !useAuthStore.getState().accountDeletionPending) {
@@ -64,36 +67,7 @@ function RootLayout() {
     });
   }, [coupleId, setCoupleId, router]);
 
-  useEffect(() => {
-    const unsub = subscribeAuthState(async (user) => {
-      setLoading(true);
-      setUser(user);
-      try {
-        if (user) {
-          const pending = await isAccountDeletionPending(user.uid);
-          useAuthStore.getState().setAccountDeletionPending(pending);
-          if (pending) {
-            setCoupleId(null);
-            router.replace('/danger-zone');
-            return;
-          }
-          await ensureUserDoc(user.uid, user.displayName ?? '');
-          const coupleId = await getConnectedCoupleId(user.uid);
-          setCoupleId(coupleId);
-          ensurePermissionAndToken(user.uid).catch(() => {});
-        } else {
-          useAuthStore.getState().setAccountDeletionPending(false);
-          setCoupleId(null);
-        }
-      } catch (e) {
-        console.error('[auth] ensureUserDoc/getCoupleId failed:', e);
-        if (user) setCoupleId(null);
-      } finally {
-        setLoading(false);
-      }
-    });
-    return unsub;
-  }, [setUser, setCoupleId, setLoading, router]);
+  useEffect(() => watchAuthSession(() => router.replace('/danger-zone')), [router]);
 
   useEffect(() => {
     if (ref) routingInstrumentation.registerNavigationContainer(ref);

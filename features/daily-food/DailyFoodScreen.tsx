@@ -144,7 +144,7 @@ export default function DailyFoodScreen() {
           text: '삭제', style: 'destructive',
           onPress: () => Alert.alert('삭제', '이 식사 기록을 삭제할까요?', [
             { text: '취소', style: 'cancel' },
-            { text: '삭제', style: 'destructive', onPress: () => deleteFood(existing.id) },
+            { text: '삭제', style: 'destructive', onPress: () => deleteFood(existing.id).catch(() => Alert.alert('삭제하지 못했습니다', '기록을 보존했습니다. 연결 상태를 확인하고 다시 시도해주세요')) },
           ]),
         },
         { text: '취소', style: 'cancel' },
@@ -169,7 +169,7 @@ export default function DailyFoodScreen() {
   const handleDeleteExtra = useCallback((log: FoodLog) => {
     Alert.alert('삭제', '이 기록을 삭제할까요?', [
       { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => deleteFood(log.id) },
+      { text: '삭제', style: 'destructive', onPress: () => deleteFood(log.id).catch(() => Alert.alert('삭제하지 못했습니다', '기록을 보존했습니다. 연결 상태를 확인하고 다시 시도해주세요')) },
     ]);
   }, []);
 

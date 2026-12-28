@@ -1,32 +1,29 @@
-import { arrayRemove, doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
 
 import { db, storage } from '../config/firebase';
 import { forgetPhoto, photoDataRefForCouple } from '../photos';
 
 export async function deletePhoto(photoId: string): Promise<void> {
-  const photoRef = doc(db, 'photos', photoId);
-  const photoDoc = await getDoc(photoRef);
-  if (!photoDoc.exists()) return;
-  const { originalUrl, storagePath, thumbnailPath, eventId, coupleId } = photoDoc.data() as {
-    originalUrl?: string;
-    storagePath?: string;
-    thumbnailPath?: string;
-    eventId: string;
-    coupleId: string;
-  };
-
-  const batch = writeBatch(db);
-  const originalRef = photoDataRefForCouple(originalUrl, coupleId);
-  if (originalRef) batch.delete(originalRef);
-  batch.delete(photoRef);
-  batch.update(doc(db, 'calendarEvents', eventId), {
-    photoIds:  arrayRemove(photoId),
-    updatedAt: serverTimestamp(),
+  const removed = await runTransaction(db, async tx => {
+    const photoRef = doc(db, 'photos', photoId);
+    const photo = await tx.get(photoRef);
+    if (!photo.exists()) return null;
+    const data = photo.data();
+    const eventRef = doc(db, 'calendarEvents', data.eventId);
+    const event = await tx.get(eventRef);
+    if (event.exists() && event.data().coupleId !== data.coupleId) throw new Error('사진과 일정의 연결이 올바르지 않습니다');
+    const originalRef = photoDataRefForCouple(data.originalUrl, data.coupleId);
+    if (originalRef) await tx.delete(originalRef);
+    await tx.delete(photoRef);
+    if (event.exists()) await tx.update(eventRef, {
+      photoIds: ((event.data().photoIds ?? []) as string[]).filter(id => id !== photoId), updatedAt: serverTimestamp(),
+    });
+    return data;
   });
-  await batch.commit();
-  forgetPhoto(originalUrl);
-  await Promise.allSettled([storagePath, thumbnailPath]
-    .filter((p): p is string => !!p)
+  if (!removed) return;
+  forgetPhoto(removed.originalUrl);
+  await Promise.allSettled([removed.storagePath, removed.thumbnailPath]
+    .filter((p): p is string => typeof p === 'string' && !!p)
     .map(p => deleteObject(ref(storage, p))));
 }

@@ -1,22 +1,20 @@
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   DocumentData,
-  getDoc,
   getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
   where,
 } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
-import { deletePhotoData, encodeJpeg, savePhotoData } from '../../core/photos';
+import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple } from '../../core/photos';
 import { getTodayKST } from '../../core/utils/date';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'extra';
@@ -66,60 +64,32 @@ export function suggestMealType(): MealType {
   return 'snack';
 }
 
-// ─── photo upload helper ──────────────────────────────────────────────────────
-
-// ADR-032: 긴 변 800px JPEG 를 photoData 에 저장하고 참조를 photoUrl 에 둔다
-async function saveFoodPhoto(coupleId: string, userId: string, localUri: string): Promise<string> {
+// 사진과 식사 기록의 생성·교체를 같은 트랜잭션으로 처리한다.
+async function writeMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string, id?: string): Promise<void> {
+  const date = getTodayKST();
+  const foodRef = id ? doc(db, 'foodLogs', id) : doc(collection(db, 'foodLogs'));
   const encoded = await encodeJpeg(localUri, { maxSide: 800, quality: 0.75 });
-  return savePhotoData(coupleId, userId, encoded);
+  const photo = makePhotoWrite(coupleId, userId, encoded);
+  const previous = await runTransaction(db, async tx => {
+    const current = await tx.get(foodRef);
+    const old = current.exists() ? current.data() : null;
+    if (old && (old.coupleId !== coupleId || old.userId !== userId)) throw new Error('내 식사 기록만 변경할 수 있습니다');
+    const oldRef = photoDataRefForCouple(old?.photoUrl, coupleId);
+    await tx.set(photo.ref, photo.data);
+    await tx.set(foodRef, { coupleId, userId, date, mealType, name: MEAL_LABEL[mealType], photoUrl: photo.url, loggedAt: serverTimestamp() });
+    if (oldRef) await tx.delete(oldRef);
+    return old?.photoUrl as string | undefined;
+  });
+  forgetPhoto(previous);
 }
 
-// ─── mutations ────────────────────────────────────────────────────────────────
-
-// 고정 슬롯 사진 upsert (deterministic docId → 재촬영 시 덮어씀)
-export async function setMealPhoto(
-  coupleId: string,
-  userId: string,
-  mealType: MealType,
-  localUri: string,
-): Promise<void> {
-  const date = getTodayKST();
-  const id = `${coupleId}_${userId}_${date}_${mealType}`;
-  const ref = doc(db, 'foodLogs', id);
-  // 이전 사진 정리용 조회. 아직 없는 칸은 foodLogs 규칙(resource.data.coupleId)상 읽기가 거부되므로 없음으로 본다.
-  const prev = await getDoc(ref).catch(() => null);
-  const prevPhoto = prev?.exists() ? (prev.data()?.photoUrl as string | null | undefined) : null;
-  const photoUrl = await saveFoodPhoto(coupleId, userId, localUri);
-  await setDoc(ref, {
-    coupleId,
-    userId,
-    date,
-    mealType,
-    name:      MEAL_LABEL[mealType],
-    photoUrl,
-    loggedAt:  serverTimestamp(),
-  });
-  // 같은 끼니 칸을 다시 찍으면 이전 사진 데이터는 지운다
-  await deletePhotoData(prevPhoto).catch(() => undefined);
+export async function setMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string): Promise<void> {
+  if (!MEAL_TYPES.includes(mealType)) throw new Error('유효하지 않은 식사 타입입니다');
+  await writeMealPhoto(coupleId, userId, mealType, localUri, `${coupleId}_${userId}_${getTodayKST()}_${mealType}`);
 }
 
-// 추가 사진 (addDoc, 여러 개 허용)
-export async function addExtraPhoto(
-  coupleId: string,
-  userId: string,
-  localUri: string,
-): Promise<void> {
-  const date = getTodayKST();
-  const photoUrl = await saveFoodPhoto(coupleId, userId, localUri);
-  await addDoc(collection(db, 'foodLogs'), {
-    coupleId,
-    userId,
-    date,
-    mealType:  'extra' as MealType,
-    name:      '추가',
-    photoUrl,
-    loggedAt:  serverTimestamp(),
-  });
+export async function addExtraPhoto(coupleId: string, userId: string, localUri: string): Promise<void> {
+  await writeMealPhoto(coupleId, userId, 'extra', localUri);
 }
 
 // BR-DF1: 1~50자, 공백 금지. BR-DF2: 유효 mealType 검증. (텍스트 기반 — 레거시 호환)
@@ -151,10 +121,16 @@ export async function logFood(
 // BR-DF5: 삭제 (내 기록만 — 보안 규칙에서 userId 검증)
 export async function deleteFood(id: string): Promise<void> {
   const ref = doc(db, 'foodLogs', id);
-  const snap = await getDoc(ref);
-  const photoUrl = snap.exists() ? (snap.data()?.photoUrl as string | null | undefined) : null;
-  await deleteDoc(ref);
-  await deletePhotoData(photoUrl).catch(() => undefined);
+  const previous = await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return undefined;
+    const data = snap.data();
+    const photo = photoDataRefForCouple(data.photoUrl, data.coupleId);
+    if (photo) await tx.delete(photo);
+    await tx.delete(ref);
+    return data.photoUrl as string | undefined;
+  });
+  forgetPhoto(previous);
 }
 
 // ─── subscriptions / queries ──────────────────────────────────────────────────

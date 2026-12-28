@@ -352,6 +352,7 @@ service cloud.firestore {
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.userId == request.auth.uid;
       allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.coupleId == resource.data.coupleId
                     && resource.data.userId == request.auth.uid
                     && request.resource.data.userId == resource.data.userId;
       allow delete: if false;
@@ -361,13 +362,20 @@ service cloud.firestore {
     match /bingoBoards/{docId} {
       allow get:  if canReadCoupleDoc();
       allow list: if isMyCouple(resource.data.coupleId);
-      allow create: if isMyCouple(request.resource.data.coupleId);
+      allow create: if isMyCouple(request.resource.data.coupleId)
+                    && request.resource.data.get('boardType', 'couple') in ['couple', 'personal']
+                    && (request.resource.data.get('boardType', 'couple') != 'personal'
+                        || request.resource.data.ownerUid == request.auth.uid);
       // 개인 보드(boardType=='personal')는 ownerUid 본인만 체크 가능 (BR-P2)
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.coupleId == resource.data.coupleId
-                    && (resource.data.boardType != 'personal'
+                    && request.resource.data.get('boardType', 'couple') == resource.data.get('boardType', 'couple')
+                    && request.resource.data.get('ownerUid', null) == resource.data.get('ownerUid', null)
+                    && (resource.data.get('boardType', 'couple') != 'personal'
                         || resource.data.ownerUid == request.auth.uid);
-      allow delete: if isMyCouple(resource.data.coupleId);
+      allow delete: if isMyCouple(resource.data.coupleId)
+                    && (resource.data.get('boardType', 'couple') != 'personal'
+                        || resource.data.ownerUid == request.auth.uid);
     }
 
     // ---------- voteSessions (3a 둘다좋아) ----------
@@ -375,11 +383,30 @@ service cloud.firestore {
       allow get:  if canReadCoupleDoc();
       allow list: if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
+                    && request.resource.data.choices is map
+                    && request.resource.data.choices.size() == 0
                     && request.resource.data.status == 'in_progress';
-      // 투표(choices 갱신) + reveal(status 변경) 허용. coupleId·startedAt 불변.
+      // 본인 선택만 변경. 실제 두 멤버가 제출했을 때만 공개하고 공개 후에는 고정한다.
+      function validVoteUpdate() {
+        let members = get(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.memberIds;
+        let choices = request.resource.data.choices;
+        return members.size() == 2
+               && choices is map
+               && choices.keys().hasOnly(members)
+               && choices.diff(resource.data.choices).affectedKeys().hasOnly([request.auth.uid])
+               && choices[request.auth.uid] is string
+               && choices[request.auth.uid].size() > 0
+               && choices[request.auth.uid].size() <= 1500
+               && (choices.keys().hasAll(members)
+                   ? (request.resource.data.status == 'revealed' && request.resource.data.revealedAt == request.time)
+                   : (request.resource.data.status == 'in_progress' && !('revealedAt' in request.resource.data)));
+      }
       allow update: if isMyCouple(resource.data.coupleId)
+                    && resource.data.status == 'in_progress'
                     && request.resource.data.coupleId == resource.data.coupleId
-                    && request.resource.data.startedAt == resource.data.startedAt;
+                    && request.resource.data.startedAt == resource.data.startedAt
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['choices', 'status', 'revealedAt'])
+                    && validVoteUpdate();
       allow delete: if false;
     }
 
@@ -391,9 +418,10 @@ service cloud.firestore {
                     && request.resource.data.addedBy == request.auth.uid
                     && request.resource.data.name.size() <= 60;
       allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.coupleId == resource.data.coupleId
                     && request.resource.data.addedBy == resource.data.addedBy
                     && request.resource.data.name == resource.data.name;
-      allow delete: if resource.data.addedBy == request.auth.uid;
+      allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
     }
 
     // ---------- firstMoments (우리가 처음 한 것들) ----------
@@ -404,18 +432,20 @@ service cloud.firestore {
                     && request.resource.data.addedBy == request.auth.uid
                     && request.resource.data.title.size() <= 60;
       allow update: if false;
-      allow delete: if resource.data.addedBy == request.auth.uid;
+      allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
     }
 
     // ---------- foodLogs (오늘의 밥) ----------
     match /foodLogs/{docId} {
-      allow get:    if isMyCouple(resource.data.coupleId);
+      allow get:    if canReadCoupleDoc();
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.userId == request.auth.uid;
-      allow update: if resource.data.userId == request.auth.uid
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.userId == resource.data.userId
+                    && resource.data.userId == request.auth.uid
                     && request.resource.data.coupleId == resource.data.coupleId;
-      allow delete: if resource.data.userId == request.auth.uid;
+      allow delete: if isMyCouple(resource.data.coupleId) && resource.data.userId == request.auth.uid;
     }
 
     // ---------- compliments (칭찬 저금통) ----------
@@ -456,6 +486,7 @@ service cloud.firestore {
                     && request.resource.data.message.size() >= 1
                     && request.resource.data.message.size() <= 100;
       allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.coupleId == resource.data.coupleId
                     && resource.data.userId == request.auth.uid
                     && request.resource.data.userId == resource.data.userId
                     && request.resource.data.message.size() >= 1
