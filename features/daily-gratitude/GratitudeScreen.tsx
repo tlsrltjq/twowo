@@ -29,7 +29,7 @@ export default function GratitudeScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const coupleId = useAuthStore(s => s.coupleId);
-  const { me, partner } = useMembers();
+  const { me, partner, error: membersFailed, retry: retryMembers } = useMembers();
   const today = useTodayKST();
 
   const key = (uid: string) => (coupleId && uid ? `gratitude:${coupleId}:${uid}:${today}` : null);
@@ -50,7 +50,7 @@ export default function GratitudeScreen() {
 
   const written = mine.data ?? null;
   const partnerWrote = Boolean(theirs.data);
-  const readFailed = mine.failed || theirs.failed;
+  const readFailed = membersFailed || mine.failed || theirs.failed;
 
   return (
     <SafeAreaView testID="screen-daily-gratitude" style={styles.screen} edges={['top']}>
@@ -64,7 +64,7 @@ export default function GratitudeScreen() {
           onEndReached={history.loadMore}
           ListHeaderComponent={
             <View style={styles.today}>
-              {readFailed ? <LoadFailed onRetry={() => { mine.retry(); theirs.retry(); }} />
+              {readFailed ? <LoadFailed onRetry={() => { if (membersFailed) retryMembers(); mine.retry(); theirs.retry(); }} />
                 : mine.data === undefined || theirs.data === undefined ? <SkeletonBlock lines={3} /> : (
                   <>
                     {!written || editing ? (

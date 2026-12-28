@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SinceForm } from '../../components/profile/SinceForm';
+import { WithMembers } from '../../components/profile/WithMembers';
 import { StepBody, StepFrame } from '../../components/start/StepFrame';
 import { passSetup } from '../../core/auth/session';
 import { useMembers } from '../../core/members';
@@ -28,7 +29,7 @@ export default function StartSinceScreen() {
       right={confirm ? undefined : <Button testID="btn-skip" label="건너뛰기" variant="ghost" size="sm" onPress={passSetup} />}
     >
       <View style={styles.pair}>{loading ? <SkeletonBlock lines={1} /> : <AvatarPair people={[me, partner]} size="lg" />}</View>
-      {loading ? null : confirm ? (
+      {confirm ? (
         <StepBody
           heading={`${iGa(partner.name)} ${formatDay(saved, today)}로 정했어요`} sub={`오늘이 ${daysBetween(saved, today) + 1}일째예요. 맞나요?`}
           footer={
@@ -38,7 +39,11 @@ export default function StartSinceScreen() {
             </>
           }
         />
-      ) : <SinceForm heading={`${waGwa(partner.name)} 연결됐어요. 언제부터 만났어요?`} submitLabel="다음" onPick={() => setPicking(true)} onSaved={passSetup} />}
+      ) : (
+        <WithMembers padded>
+          <SinceForm heading={`${waGwa(partner.name)} 연결됐어요. 언제부터 만났어요?`} submitLabel="다음" onPick={() => setPicking(true)} onSaved={passSetup} />
+        </WithMembers>
+      )}
     </StepFrame>
   );
 }

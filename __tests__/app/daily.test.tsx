@@ -1,5 +1,6 @@
 import '../../test-utils/mocks';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
@@ -151,6 +152,16 @@ describe('오늘의 고마움', () => {
     await renderApp(<GratitudeScreen />);
     expect(screen.getByTestId('load-failed')).toBeTruthy();
     expect(screen.queryByTestId('input-gratitude')).toBeNull();
+    recover();
+    await tap('load-failed-retry');
+    expect(screen.getByTestId('input-gratitude')).toBeTruthy();
+  });
+
+  it('[regression] 두 사람의 정보를 읽지 못해도 다시 시도할 수 있다', async () => {
+    await AsyncStorage.clear(); // 기기에 남은 두 사람의 정보가 없을 때다
+    const recover = failReads('couples/c1');
+    await renderApp(<GratitudeScreen />);
+    expect(screen.getByTestId('load-failed')).toBeTruthy();
     recover();
     await tap('load-failed-retry');
     expect(screen.getByTestId('input-gratitude')).toBeTruthy();

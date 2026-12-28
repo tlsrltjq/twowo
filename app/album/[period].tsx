@@ -90,7 +90,7 @@ export default function AlbumScreen() {
               ))}
             </View>
           )}
-          ListEmptyComponent={pages.failed ? null : <EmptyState title="이 기간에는 사진이 없어요" />}
+          ListEmptyComponent={pages.failed ? null : <EmptyState title="이 기간에는 사진이 없어요" inset={false} />}
           ListFooterComponent={pages.failed ? <LoadFailed onRetry={pages.retry} /> : pages.more ? <Spinner /> : null}
         />
       )}

@@ -133,7 +133,7 @@ export default function TodayScreen() {
               />
             ) : (
               <Row
-                testID="next-event-none" title="아직 잡힌 일정이 없어요" last onPress={offline ? undefined : () => router.push('/event/new')}
+                testID="next-event-none" title="아직 잡힌 일정이 없어요" last dim={offline} onPress={offline ? undefined : () => router.push('/event/new')}
                 right={<Text style={styles.link}>일정 잡기</Text>} accessibilityLabel="아직 잡힌 일정이 없어요, 일정 잡기"
               />
             )}

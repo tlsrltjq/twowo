@@ -19,8 +19,8 @@ export interface RecordRow {
   route: Href;
   /** 최근 한 줄. 아직 모르면 undefined */
   sub: string | undefined;
-  /** 개수. 비어 있으면 '시작하기' */
-  right: string | undefined;
+  /** 개수. 비어 있으면 '시작하기'. 아직 모르면 undefined, 읽지 못했으면 null */
+  right: string | null | undefined;
   isNew: boolean;
 }
 
@@ -84,7 +84,7 @@ export function useRecords(): { rows: RecordRow[]; loading: boolean } {
       id: record.id, title: record.title, route: record.route, isNew,
       sub: isNew ? (newCount > 1 ? `${iGa(partner.name)} 넣은 칭찬이 ${newCount}개 있어요` : `${iGa(partner.name)} 새로 넣었어요`)
         : summary === 'failed' ? '불러오지 못했어요' : summary?.sub ?? undefined,
-      right: summary === undefined || summary === 'failed' ? undefined : summary.right ?? '시작하기',
+      right: summary === 'failed' ? null : summary && (summary.right ?? '시작하기'),
     };
   });
   return { rows: rows.sort((a, b) => Number(b.isNew) - Number(a.isNew)), loading: !ready };

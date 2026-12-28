@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { CoverForm } from '../../components/profile/CoverForm';
 import { CoverImage } from '../../components/profile/CoverImage';
+import { WithMembers } from '../../components/profile/WithMembers';
 import { StepBody, StepFrame } from '../../components/start/StepFrame';
 import { passSetup } from '../../core/auth/session';
 import { useMembers } from '../../core/members';
@@ -35,7 +36,7 @@ export default function StartCoverScreen() {
         >
           <View style={styles.frame} testID="cover-preview"><CoverImage cover={theirs} /></View>
         </StepBody>
-      ) : <StepBody heading="첫 화면에 걸 사진"><CoverForm removable={false} onSaved={passSetup} /></StepBody>}
+      ) : <StepBody heading="첫 화면에 걸 사진"><WithMembers><CoverForm removable={false} onSaved={passSetup} /></WithMembers></StepBody>}
     </StepFrame>
   );
 }

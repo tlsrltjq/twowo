@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import CoverScreen from '../../app/settings/cover';
 import ProfileScreen from '../../app/settings/profile';
+import SinceScreen from '../../app/settings/since';
 import { Members, useMembers } from '../../core/members';
 import { choosePhoto } from '../../core/photos/pick';
 
@@ -16,6 +17,7 @@ jest.mock('../../core/couple/cover', () => ({
   setCoverPhoto: (...args: unknown[]) => mockSetCover(...args),
   clearCoverPhoto: (...args: unknown[]) => mockClearCover(...args),
 }));
+jest.mock('../../core/couple/since', () => ({ setSince: jest.fn() }));
 jest.mock('../../core/members', () => ({ useMembers: jest.fn() }));
 jest.mock('../../core/photos/pick', () => ({ choosePhoto: jest.fn() }));
 jest.mock('../../core/photos/PhotoImage', () => ({ usePhotoUri: () => null }));
@@ -31,6 +33,26 @@ beforeEach(() => {
   jest.clearAllMocks();
   members();
   mockSave.mockResolvedValue(undefined); mockSetCover.mockResolvedValue(undefined); mockClearCover.mockResolvedValue(undefined);
+});
+
+describe('[regression] 두 사람의 정보를 아직 읽지 못했으면 눌러도 소용없는 단추를 두지 않는다', () => {
+  const screens = [['프로필', ProfileScreen, 'btn-profile-save'], ['사귄 날', SinceScreen, 'btn-since-save'], ['커버 사진', CoverScreen, 'btn-cover-pick']] as const;
+
+  it.each(screens)('%s: 읽는 동안에는 자리만 잡아 둔다', async (_name, Screen, button) => {
+    members({ couple: null, loading: true });
+    await render(<Screen />);
+    expect(screen.queryByTestId(button)).toBeNull();
+    expect(screen.getAllByTestId('skeleton').length).toBeGreaterThan(0);
+  });
+
+  it.each(screens)('%s: 읽지 못했으면 다시 시도하게 한다', async (_name, Screen, button) => {
+    const retry = jest.fn();
+    members({ couple: null, error: true, retry });
+    await render(<Screen />);
+    expect(screen.queryByTestId(button)).toBeNull();
+    await fireEvent.press(screen.getByTestId('members-failed-retry'));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('프로필', () => {

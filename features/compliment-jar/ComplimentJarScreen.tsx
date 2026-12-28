@@ -102,9 +102,9 @@ export default function ComplimentJarScreen() {
             </View>
           }
           ListEmptyComponent={
-            list.failed && side === 'sent' ? <LoadFailed onRetry={list.retry} />
+            list.failed ? (side === 'sent' ? <LoadFailed onRetry={list.retry} /> : null) // 받은 것을 못 읽었다는 말은 맨 위에 있다
               : !rows ? <SkeletonBlock lines={3} />
-              : list.failed || top.waiting.length > 0 ? null
+              : top.waiting.length > 0 ? null
               : <Text style={styles.none}>{side === 'received' ? '받은 칭찬이 여기에 쌓여요' : `${partner.name}에게 넣은 칭찬이 여기에 쌓여요`}</Text>
           }
           renderItem={({ item }) => (

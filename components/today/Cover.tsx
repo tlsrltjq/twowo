@@ -50,7 +50,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   date:    { ...typography.label, color: colors.text.secondary },
   days:    { ...typography.display, color: colors.text.primary },
   onPhoto: { color: white },
-  plain:   { paddingHorizontal: space[5], gap: space[4] },
+  plain:   { paddingHorizontal: space[5], paddingBottom: space[2], gap: space[4] }, // 끊김 띠가 바로 아래에 붙는다
   pair:    { flexDirection: 'row', gap: space[3] },
   // 위쪽은 상태 막대의 시계가, 아래쪽은 날짜와 일수가 읽히게 어둡게 한다.
   shade:   { experimental_backgroundImage: `linear-gradient(to bottom, ${scrim.soft} 0%, ${scrim.clear} 35%, ${scrim.clear} 45%, ${scrim.strong} 100%)` },

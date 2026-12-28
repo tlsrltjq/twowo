@@ -1,5 +1,6 @@
 import '../../test-utils/mocks';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 
@@ -143,6 +144,19 @@ describe('오늘 할 것', () => {
     await fireEvent.press(screen.getByTestId('todo-failed-retry'));
     expect(todoIds()).toEqual(['dinner', 'gratitude', 'night']);
     expect(screen.queryByTestId('todo-failed')).toBeNull();
+  });
+
+  it('[regression] [BR-TD7] 두 사람의 정보를 읽지 못하면 기다리는 모습에 머물지 않고 다시 시도를 둔다', async () => {
+    await AsyncStorage.clear(); // 기기에 남은 두 사람의 정보가 없을 때다
+    const recover = failReads('couples/c1');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByTestId('partner-failed')).toBeTruthy();
+    expect(screen.getByTestId('todo-failed')).toBeTruthy();
+    expect(screen.queryByTestId('todo-done')).toBeNull();
+    recover();
+    await tap('todo-failed-retry');
+    expect(todoIds()).toEqual(['dinner', 'gratitude', 'night']);
+    expect(screen.queryByTestId('partner-failed')).toBeNull();
   });
 
   it('[BR-TD7] 인터넷이 끊기면 내용은 그대로 두고 할 것만 누를 수 없게 한다', async () => {

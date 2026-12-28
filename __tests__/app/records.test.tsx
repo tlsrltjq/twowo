@@ -271,6 +271,7 @@ describe('칭찬 저금통', () => {
     await open();
     expect(screen.getByTestId('top-failed')).toBeTruthy();
     expect(screen.queryByText('아직 비어 있어요. 먼저 하나 넣어 볼까요')).toBeNull();
+    expect(screen.queryByTestId('skeleton')).toBeNull(); // 위에서 못 읽었다고 했으니 아래에서 기다리는 척하지 않는다
   });
 });
 

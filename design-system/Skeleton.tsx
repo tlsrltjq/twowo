@@ -29,6 +29,7 @@ export function Skeleton({ width = '100%', height = 16, style }: SkeletonProps) 
 
   return (
     <Animated.View
+      testID="skeleton"
       style={[styles.base, { width, height, opacity }, style]}
     />
   );

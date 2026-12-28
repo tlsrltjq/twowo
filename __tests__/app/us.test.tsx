@@ -1,7 +1,7 @@
 import '../../test-utils/mocks';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, screen, waitFor } from '@testing-library/react-native';
+import { act, screen, waitFor, within } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import UsScreen from '../../app/(tabs)/us';
@@ -72,6 +72,7 @@ describe('쌓는 기록', () => {
     expect(screen.getByTestId('record-our-playlist')).toHaveTextContent('시작하기', { exact: false });
     expect(screen.getByTestId('record-gift-wishlist')).toHaveTextContent('불러오지 못했어요', { exact: false });
     expect(screen.getByTestId('record-gift-wishlist')).not.toHaveTextContent('시작하기', { exact: false });
+    expect(within(screen.getByTestId('record-gift-wishlist')).queryByTestId('skeleton')).toBeNull(); // 아직 읽는 중인 척하지 않는다
   });
 
   it('[regression] [BR-US1] 인터넷이 끊긴 채 열면 있는 빙고판을 "시작하기"라 하지 않고, 돌아오면 스스로 읽는다', async () => {

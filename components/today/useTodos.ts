@@ -37,7 +37,7 @@ const OPEN: Both = { me: false, partner: false };
 /** 여러 기능의 오늘 상태를 모아 "오늘 할 것"을 고른다 */
 export function useTodos(): TodosState {
   const coupleId = useAuthStore(s => s.coupleId);
-  const { me, partner, couple, loading: membersLoading } = useMembers();
+  const { me, partner, couple, loading: membersLoading, error: membersFailed, retry: retryMembers } = useMembers();
   const { isOn, ready } = useFeatures();
   const today = useTodayKST();
   const hour = useHourKST();
@@ -65,11 +65,11 @@ export function useTodos(): TodosState {
     ...(isOn('date-decision') ? [round] : []),
     ...(isOn('compliment-jar') ? [unread] : []),
   ];
-  const failed = needed.some(l => l.failed);
-  const loading = membersLoading || !id || needed.some(l => l.data === undefined && !l.failed);
+  const failed = membersFailed || needed.some(l => l.failed);
+  const loading = membersLoading || (!membersFailed && (!id || needed.some(l => l.data === undefined && !l.failed)));
 
   const input = useMemo((): TodoInput | null => {
-    if (loading) return null;
+    if (loading || membersFailed) return null;
     const both = (mine: Live<unknown>, theirs: Live<unknown>): Both =>
       mine.data === undefined || theirs.data === undefined ? SKIP : { me: Boolean(mine.data), partner: Boolean(theirs.data) };
     const byUid = (has: ((uid: string) => boolean) | null): Both => (has ? { me: has(me.uid), partner: has(partner.uid) } : SKIP);
@@ -84,7 +84,7 @@ export function useTodos(): TodosState {
       meals: { breakfast: meal('breakfast'), lunch: meal('lunch'), snack: meal('snack'), dinner: meal('dinner') },
       hasSince: Boolean(couple?.anniversaryDate), hasCover: Boolean(couple?.coverPhoto),
     };
-  }, [loading, hour, greeting, isOn, me.uid, partner.uid, partner.name, couple, round.data, myThanks, theirThanks, unread.data, greetings.data, myMood, partnerMood, food.data]);
+  }, [loading, membersFailed, hour, greeting, isOn, me.uid, partner.uid, partner.name, couple, round.data, myThanks, theirThanks, unread.data, greetings.data, myMood, partnerMood, food.data]);
 
   const items = useMemo(() => (input ? pickTodos(input) : []), [input]);
 
@@ -96,8 +96,10 @@ export function useTodos(): TodosState {
   }).length > 0 : null), [input, failed, greeting, band]);
 
   return {
-    items, loading, failed, myMood, partnerMood, food: food.data ?? [], leftAt,
+    items, loading, failed, myMood, food: food.data ?? [], leftAt,
+    // 상대가 누구인지 모르면 상대의 한 줄도 읽지 못한 것이다.
+    partnerMood: membersFailed ? { data: undefined, failed: true, retry: retryMembers } : partnerMood,
     done: !loading && !failed && items.length === 0 ? doneText(hour, isOn) : null,
-    retry: () => needed.forEach(l => { if (l.failed) l.retry(); }),
+    retry: () => { if (membersFailed) retryMembers(); needed.forEach(l => { if (l.failed) l.retry(); }); },
   };
 }
