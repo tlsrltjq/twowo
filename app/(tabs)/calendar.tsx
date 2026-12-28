@@ -61,7 +61,7 @@ export default function CalendarScreen() {
 
   const { coupleId, user } = useAuthStore();
   const myUid = user?.uid ?? '';
-  const { partnerName } = usePartnerProfile(coupleId, myUid || null);
+  const { partnerName } = usePartnerProfile();
   const [couple, setCouple] = useState<Couple | null>(null);
   useEffect(() => {
     if (!coupleId) return;

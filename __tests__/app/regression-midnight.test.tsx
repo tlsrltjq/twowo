@@ -17,9 +17,9 @@ jest.mock('../../core/couple', () => {
   const couple = { memberIds: ['u1', 'u2'], createdAt: new Date('2026-12-01T03:00:00Z') };
   return {
     subscribeCouple: (_id: string, cb: (c: unknown) => void) => { cb(couple); return () => {}; },
-    usePartnerProfile: () => ({ partnerUid: 'u2', partnerName: '지우' }),
   };
 });
+jest.mock('../../core/couple/usePartnerProfile', () => ({ usePartnerProfile: () => ({ partnerUid: 'u2', partnerName: '지우' }) }));
 const mockSubscribeEvents = jest.fn((..._a: unknown[]) => () => {});
 jest.mock('../../core/calendar', () => ({ subscribeEvents: (...a: unknown[]) => mockSubscribeEvents(...a) }));
 jest.mock('../../core/stores/auth.store', () => {

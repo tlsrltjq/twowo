@@ -88,6 +88,9 @@ export const radius = {
 /** 구분선 두께. 카드 테두리 대신 목록 사이에 쓴다. */
 export const hairline = 0.5 as const;
 
+/** 프로필 사진이 없을 때 이름 첫 글자를 올리는 원. 포인트 색과 겹치지 않는 차분한 두 색. */
+export const avatarTones = ['#64798A', '#6B8573'] as const;
+
 /** 순수 흰색 — 스위치 손잡이처럼 테마와 무관하게 흰색이어야 하는 곳에만. */
 export const white = '#FFFFFF' as const;
 

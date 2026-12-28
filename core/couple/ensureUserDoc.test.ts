@@ -23,10 +23,16 @@ describe('ensureUserDoc', () => {
     expect(db.get('users/uid1')!.coupleId).toBe('couple123');
   });
 
-  it('[BR-1] 동일 uid 재호출 시 displayName 업데이트', async () => {
-    await ensureUserDoc('uid2', '첫이름');
-    await ensureUserDoc('uid2', '바뀐이름');
-    const db = getMockDb();
-    expect(db.get('users/uid2')!.displayName).toBe('바뀐이름');
+  it('[BR-1][회귀] 앱에서 바꾼 이름은 다시 로그인해도 가입할 때 이름으로 돌아가지 않는다', async () => {
+    await ensureUserDoc('uid2', '가입이름');
+    seedMockDb('users/uid2', { ...getMockDb().get('users/uid2'), displayName: '바꾼이름' });
+    await ensureUserDoc('uid2', '가입이름');
+    expect(getMockDb().get('users/uid2')!.displayName).toBe('바꾼이름');
+  });
+
+  it('[BR-1] 이름이 비어 있는 문서는 로그인한 이름으로 채운다', async () => {
+    seedMockDb('users/uid3', { id: 'uid3', displayName: ' ', coupleId: 'c' });
+    await ensureUserDoc('uid3', '하늘');
+    expect(getMockDb().get('users/uid3')).toMatchObject({ displayName: '하늘', coupleId: 'c' });
   });
 });

@@ -8,13 +8,12 @@ import {
   ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-// TextInput은 닉네임/기념일 편집에 사용
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import appJson from '../../app.json';
 import { signOut } from '../../core/auth';
 import { db } from '../../core/config/firebase';
-import { usePartnerProfile } from '../../core/couple';
+import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { buildCoupleExport } from '../../core/export/coupleExport';
 import { shareCoupleExport } from '../../core/export/shareExport';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -38,12 +37,8 @@ export default function SettingsScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, coupleId } = useAuthStore();
-  const { couple, partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
+  const { couple, partnerName } = usePartnerProfile();
   const { accentId, isDark, setAccent, setDark } = useThemeStore();
-
-  // 닉네임
-  const [nickname, setNickname]               = useState('');
-  const [nicknameEditing, setNicknameEditing] = useState(false);
 
   // 기념일
   const [anniversaryInput, setAnniversaryInput]     = useState('');
@@ -79,10 +74,6 @@ export default function SettingsScreen() {
     ]);
 
   useEffect(() => {
-    if (user?.displayName) setNickname(user.displayName);
-  }, [user?.displayName]);
-
-  useEffect(() => {
     const refresh = () => Notifications.getPermissionsAsync()
       .then(({ status }) => setNotifGranted(status === 'granted')).catch(() => setNotifGranted(false));
     void refresh();
@@ -102,17 +93,6 @@ export default function SettingsScreen() {
     ? timestampToKST(couple.anniversaryDate)
     : couple?.createdAt ? timestampToKST(couple.createdAt) : '';
 
-  const saveNickname = async () => {
-    if (!user || !nickname.trim()) return;
-    setSaving(true);
-    try {
-      await setDoc(doc(db, 'users', user.uid), { displayName: nickname.trim() }, { merge: true });
-      setNicknameEditing(false);
-    } catch {
-      Alert.alert('오류', '닉네임 저장에 실패했습니다');
-    } finally { setSaving(false); }
-  };
-
   const saveAnniversary = async () => {
     if (!coupleId || !anniversaryInput.match(/^\d{4}-\d{2}-\d{2}$/)) {
       Alert.alert('오류', 'YYYY-MM-DD 형식으로 입력해주세요'); return;
@@ -131,7 +111,7 @@ export default function SettingsScreen() {
   const handleNotifToggle = async () => {
     const openSettings = () => Linking.openSettings().catch(() => Alert.alert('설정을 열지 못했습니다', '아이폰 설정에서 알림 권한을 확인해주세요'));
     if (notifGranted) { await openSettings(); return; }
-    Alert.alert('이 기기의 알림', '오늘의 컨디션 입력을 잊지 않도록 알림을 보낼 수 있습니다. 상대방의 새 메시지 알림은 아직 지원하지 않습니다.', [
+    Alert.alert('이 기기의 알림', '오늘의 컨디션 입력을 잊지 않도록 알림을 보낼 수 있습니다. 새 메시지 알림은 아직 지원하지 않습니다.', [
       { text: '취소', style: 'cancel' },
       { text: '권한 확인', onPress: async () => {
         try {
@@ -200,13 +180,13 @@ export default function SettingsScreen() {
             ios_backgroundColor={colors.border.subtle}
           />
         </View>
-        <Text style={styles.rowSub}>현재 상대방의 새 메시지·기록을 알려주는 원격 알림은 지원하지 않습니다.</Text>
+        <Text style={styles.rowSub}>현재 새 메시지·기록을 알려주는 원격 알림은 지원하지 않습니다.</Text>
       </Section>
 
       {/* ── 커플 정보 ── */}
       <Section title="커플 정보" colors={colors}>
         {dDay !== null && <Row label="함께한 날" value={`${dDay}일`} styles={styles} />}
-        {partnerName ? <Row label="상대방" value={partnerName} styles={styles} /> : null}
+        <Row label="상대" value={partnerName} styles={styles} />
         <View style={styles.row}>
           <Text style={styles.rowLabel}>기념일</Text>
           {anniversaryEditing ? (
@@ -237,24 +217,8 @@ export default function SettingsScreen() {
 
       {/* ── 내 프로필 ── */}
       <Section title="내 프로필" colors={colors}>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>닉네임</Text>
-          {nicknameEditing ? (
-            <View style={styles.editRow}>
-              <TextInput style={styles.input} value={nickname} onChangeText={setNickname} autoFocus maxLength={20} />
-              <TouchableOpacity onPress={saveNickname} disabled={saving} style={styles.saveBtn}>
-                <Text style={styles.saveBtnText}>저장</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setNicknameEditing(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>취소</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity onPress={() => setNicknameEditing(true)}>
-              <Text style={styles.rowValue}>{nickname || user?.email || '-'}  <Text style={styles.rowEdit}>변경</Text></Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <NavRow testID="btn-profile" label="프로필" onPress={() => router.push('/settings/profile')} styles={styles} />
+        <NavRow testID="btn-cover" label="커버 사진" onPress={() => router.push('/settings/cover')} styles={styles} />
         <Row label="이메일" value={user?.email ?? '-'} styles={styles} />
       </Section>
 

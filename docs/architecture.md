@@ -35,6 +35,9 @@ status: 'active' | 'disconnected'  // 기본값: 'active'
 disconnectedAt?: Timestamp          // 해제 시각 (해제 시에만 존재)
 disconnectedBy?: string             // 해제한 userId (해제 시에만 존재)
 // disconnectedAt 기준 30일 경과 시 Scheduled Function이 모든 데이터 삭제
+
+coverPhoto?: { ref, thumb, by, at } | null // 오늘 탭 맨 위 사진. ref=photoData 참조, thumb=data URL(12만 자 이하), by=건 사람
+pinnedMessageId?: string | null     // 채팅 위에 고정한 메시지
 ```
 > 초대 코드는 `couples` 안에 두지 않고 별도 `invitations` 컬렉션으로 분리 (ADR-007).
 > 이유: Security Rules에서 멤버가 아닌 사용자에게 couples 컬렉션 list 권한을 줄 수 없기 때문.
@@ -54,7 +57,8 @@ expiresAt: Timestamp      // TTL (권장 24시간)
 ```
 id: string
 coupleId: string | null   // null = 커플 미연결. create 시 반드시 null (rules 강제). join/create 트랜잭션의 update 경로로만 설정 가능
-displayName: string
+displayName: string        // 이름의 기준. 로그인은 비어 있을 때만 채운다
+photo?: string | null      // 프로필 사진 data URL(긴 변 400, 13만 자 이하). 커플이 되기 전에도 고르므로 photoData 를 쓰지 않는다
 activeInviteCode?: string // 현재 유효한 초대 코드 (재발급·서버 합류 검증용)
 accessDisabled?: boolean // 관리자 전용. true이면 기존 토큰의 Firestore·Storage 접근 차단
 deletionRequestedAt?: Timestamp // 탈퇴 표식: 이 값이 있으면 id/coupleId:null/요청시각만 남고 접근 차단
@@ -291,7 +295,7 @@ coupleId 있음? → 메인 화면
 |--------|------|-------|
 | users | 본인 + 같은 커플 상대방 | 본인. **create 시 coupleId==null 강제**. update 시 coupleId 변경은 `getAfter(couples).memberIds` 로 멤버십 증명 필수 (위조 차단) |
 | userTokens | 본인만 | 본인만 (파트너 접근 완전 차단) |
-| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 기념일 변경·해제만 허용(일방적 복원 금지) |
+| couples | 멤버 또는 합류 전 조회용 size==1 커플 | 합류는 유효한 현재 초대 사용·사용자 연결과 원자적으로 size 1→2 변경. 기존 멤버는 기념일·커버 사진·고정 메시지 변경과 해제만, 각각 따로 허용(일방적 복원 금지) |
 | invitations | 차단되지 않은 인증 사용자(코드 비밀, list 금지) | 생성은 발급자. usedBy 업데이트는 유효한 현재 초대와 커플·가입자 합류를 함께 검증. 삭제는 발급자 또는 usedBy 본인 |
 | calendarEvents | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
 | photos | 내 coupleId 와 일치 | 내 coupleId 와 일치 |

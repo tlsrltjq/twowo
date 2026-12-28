@@ -23,7 +23,7 @@ jest.mock('../../../core/photos/PhotoImage', () => ({ PhotoImage: () => null }))
 jest.mock('../../../core/stores/auth.store', () => ({
   useAuthStore: () => ({ user: { uid: 'u1', email: 'a@b.com' }, coupleId: 'c1' }),
 }));
-jest.mock('../../../core/couple', () => ({ usePartnerProfile: () => ({ partnerName: '파트너' }) }));
+jest.mock('../../../core/couple/usePartnerProfile', () => ({ usePartnerProfile: () => ({ partnerName: '파트너' }) }));
 jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync:             jest.fn(),

@@ -38,6 +38,50 @@ export function formatYMD(ymd: string): string {
   return `${y}년 ${m}월 ${d}일`;
 }
 
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+/** 그날의 요일 한 글자 */
+export function weekdayOf(ymd: string): string {
+  return WEEKDAYS[new Date(`${ymd}T00:00:00Z`).getUTCDay()]!;
+}
+
+/** '2026-12-24' → '12월 24일 목요일'. 올해가 아니면 연도를 붙인다. */
+export function formatDayLong(ymd: string, today: string = getTodayKST()): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return `${ymd.slice(0, 4) === today.slice(0, 4) ? '' : `${y}년 `}${m}월 ${d}일 ${weekdayOf(ymd)}요일`;
+}
+
+/** a 에서 b 까지의 날수. b 가 앞서면 음수. */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+}
+
+/** '오늘' · '내일' · '3일 뒤' · '어제' · '3일 전' */
+export function relativeDay(ymd: string, today: string = getTodayKST()): string {
+  const n = daysBetween(today, ymd);
+  if (n === 0) return '오늘';
+  if (n === 1) return '내일';
+  if (n === -1) return '어제';
+  return n > 0 ? `${n}일 뒤` : `${-n}일 전`;
+}
+
+/** '19:00' → '저녁 7:00' */
+export function formatClock(time: string): string {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  const part = h < 5 ? '새벽' : h < 12 ? '오전' : h === 12 ? '낮' : h < 18 ? '오후' : h < 22 ? '저녁' : '밤';
+  return `${part} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
+}
+
+/** 어떤 순간이 KST 로 몇 시 몇 분인지 'HH:mm' */
+export function toKSTTime(d: Date): string {
+  return new Date(d.getTime() + KST_OFFSET_MS).toISOString().slice(11, 16);
+}
+
+/** KST 로 그날 그 시각인 순간 */
+export function kstMoment(ymd: string, time: string): Date {
+  return new Date(Date.parse(`${ymd}T${time}:00Z`) - KST_OFFSET_MS);
+}
+
 /** KST 로 그날이 시작하는 순간(00:00) */
 export function kstDayStart(ymd: string): Date {
   return new Date(Date.parse(`${ymd}T00:00:00Z`) - KST_OFFSET_MS);

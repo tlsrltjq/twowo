@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { usePartnerProfile } from '../../core/couple';
+import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useTodayKST } from '../../core/utils/useToday';
@@ -70,7 +70,7 @@ export default function ChatScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId } = useAuthStore();
-  const { partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
+  const { partnerName } = usePartnerProfile();
   const today = useTodayKST(); // 자정이 지나면 '오늘' 구분선을 다시 그린다
   const { messages, status, older, loadOlder, retry } = useChatMessages(coupleId);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);

@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { usePartnerProfile } from '../../core/couple';
+import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -35,7 +35,7 @@ export default function ComplimentJarScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId } = useAuthStore();
-  const { partnerUid, partnerName, couple } = usePartnerProfile(coupleId, user?.uid ?? null);
+  const { partnerUid, partnerName, couple } = usePartnerProfile();
   const [all, setAll]               = useState<Compliment[] | null>(null);
   const [activeTab, setActiveTab]   = useState<ViewTab>('received');
   const [modalVisible, setModal]    = useState(false);

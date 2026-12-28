@@ -12,7 +12,7 @@ jest.mock('expo-notifications', () => ({ getPermissionsAsync: jest.fn().mockReso
 jest.mock('../../core/auth', () => ({ signOut: jest.fn() }));
 jest.mock('../../core/config/firebase', () => ({ db: {} }));
 jest.mock('firebase/firestore', () => ({ doc: jest.fn(), setDoc: jest.fn() }));
-jest.mock('../../core/couple', () => ({ usePartnerProfile: () => ({ couple: null, partnerName: '상대방' }) }));
+jest.mock('../../core/couple/usePartnerProfile', () => ({ usePartnerProfile: () => ({ couple: null, partnerName: '상대방' }) }));
 jest.mock('../../core/export/coupleExport', () => ({ buildCoupleExport: jest.fn() }));
 jest.mock('../../core/export/shareExport', () => ({ shareCoupleExport: jest.fn() }));
 const mockColors = buildColors({ accentId: 'orange', isDark: false });

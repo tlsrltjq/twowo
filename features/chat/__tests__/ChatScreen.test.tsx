@@ -71,7 +71,7 @@ jest.mock('../../../core/stores/auth.store', () => {
   return { useAuthStore: () => state };
 });
 
-jest.mock('../../../core/couple', () => ({
+jest.mock('../../../core/couple/usePartnerProfile', () => ({
   usePartnerProfile: () => ({ partnerName: '파트너' }),
 }));
 

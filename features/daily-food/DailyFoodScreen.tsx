@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { usePartnerProfile } from '../../core/couple';
+import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { formatYMD } from '../../core/utils/date';
@@ -62,7 +62,7 @@ export default function DailyFoodScreen() {
 
   const { user, coupleId }          = useAuthStore();
   const today = useTodayKST();
-  const { partnerUid, partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
+  const { partnerUid, partnerName } = usePartnerProfile();
 
   const [logs, setLogs]           = useState<FoodLog[] | null>(null);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});

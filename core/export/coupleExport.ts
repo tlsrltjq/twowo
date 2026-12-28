@@ -39,7 +39,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
   const pair = await checkMembership();
   const result: CoupleExport = {
     format: 'twowo-couple-export', version: 1, exportedAt: new Date().toISOString(), coupleId,
-    couple: { memberIds: pair.memberIds, createdAt: pair.createdAt ?? null, anniversaryDate: pair.anniversaryDate ?? null },
+    couple: { memberIds: pair.memberIds, createdAt: pair.createdAt ?? null, anniversaryDate: pair.anniversaryDate ?? null, coverPhoto: pair.coverPhoto ?? null },
     records: {}, photoData: {}, missingPhotos: [], externalPhotos: [],
   };
   let chars = 0;
@@ -49,6 +49,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
     chars += JSON.stringify(data).length;
     if (chars > MAX_CHARS) throw new Error('기록 용량이 커서 한 파일로 내보낼 수 없습니다');
   }
+  if (typeof pair.coverPhoto?.ref === 'string') photoRefs.add(pair.coverPhoto.ref);
   for (const name of [...COLLECTIONS, 'messages']) {
     const path = name === 'messages' ? `couples/${coupleId}/messages` : name;
     const rows: Record<string, unknown>[] = [];

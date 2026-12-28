@@ -21,13 +21,13 @@ function newDocId(): string {
 }
 
 // BR-1: 로그인 직후 users 문서가 반드시 존재해야 한다. 없으면 자동 생성.
-// 기존 문서가 있으면 displayName만 갱신하고 coupleId는 건드리지 않는다.
+// 이름의 기준은 Firestore 다. Auth 의 이름은 가입할 때 값이라 문서에 이름이 없을 때만 채운다.
 export async function ensureUserDoc(uid: string, displayName: string): Promise<void> {
   const ref = doc(db, 'users', uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     await setDoc(ref, { id: uid, displayName, coupleId: null });
-  } else {
+  } else if (displayName && !String(snap.data()?.displayName ?? '').trim()) {
     await setDoc(ref, { displayName }, { merge: true });
   }
 }
@@ -167,12 +167,11 @@ export async function cancelPendingInvite(uid: string): Promise<void> {
   });
 }
 
-export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void): () => void {
+export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void, onError?: (error: Error) => void): () => void {
   return onSnapshot(doc(db, 'couples', coupleId), (snap) => {
     if (snap.exists()) cb({ id: snap.id, ...snap.data() } as Couple);
-  });
+  }, error => onError?.(error));
 }
 
 export { disconnectCouple } from './disconnect';
 export type { Couple, JoinError, JoinErrorReason } from './types';
-export { usePartnerProfile } from './usePartnerProfile';

@@ -82,6 +82,34 @@ service cloud.firestore {
           && request.resource.data.disconnectedBy == request.auth.uid;
     }
 
+    // 커버 사진: 이 커플의 사진만 걸 수 있고, 건 사람은 본인이다. null 이면 뺀다.
+    function isCoverUpdate(coupleId) {
+      let cover = request.resource.data.get('coverPhoto', null);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coverPhoto'])
+        && resource.data.status == 'active'
+        && (cover == null || (
+          cover.keys().hasOnly(['ref', 'thumb', 'by', 'at'])
+          && cover.by == request.auth.uid
+          && cover.at == request.time
+          && cover.ref is string && cover.ref.split('/')[0] == 'fsphoto:' + coupleId
+          && cover.thumb is string && cover.thumb.size() <= 120000));
+    }
+
+    // 채팅 고정: 이 커플의 메시지 하나. null 이면 푼다.
+    function isPinUpdate(coupleId) {
+      let pinned = request.resource.data.get('pinnedMessageId', null);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinnedMessageId'])
+        && resource.data.status == 'active'
+        && (pinned == null || (pinned is string
+          && exists(/databases/$(database)/documents/couples/$(coupleId)/messages/$(pinned))));
+    }
+
+    // 프로필 사진은 users 문서 안에 작은 data URL 로 둔다.
+    function hasValidProfile(data) {
+      return data.get('photo', null) == null
+        || (data.photo is string && data.photo.size() <= 130000 && data.photo.matches('data:image/.*'));
+    }
+
     // 앱의 사전 검사와 별개로 서버가 유효한 현재 초대의 원자적 사용을 증명한다.
     function hasValidJoinInvite(coupleId) {
       let ownerId = resource.data.memberIds[0];
@@ -148,6 +176,7 @@ service cloud.firestore {
       allow create: if isMe(userId)
                     && request.resource.data.id == userId
                     && !request.resource.data.keys().hasAny(['accessDisabled', 'deletionRequestedAt'])
+                    && hasValidProfile(request.resource.data)
                     && (!('coupleId' in request.resource.data) || request.resource.data.coupleId == null);
       // coupleId 직접 변경 금지: 불변이거나, join 트랜잭션에서 getAfter()로 멤버십 증명해야 함
       // 주의: 에뮬레이터가 단일 allow 블록 내 || 를 완전 단락하지 않아 별개 블록으로 분리.
@@ -155,11 +184,13 @@ service cloud.firestore {
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled', 'deletionRequestedAt'])
+                    && hasValidProfile(request.resource.data)
                     && request.resource.data.coupleId == resource.data.coupleId;
       // 해제된/없어진 연결만 초기화. 활성 연결을 지워 미연결자로 위장하지 못한다.
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled', 'deletionRequestedAt'])
+                    && hasValidProfile(request.resource.data)
                     && request.resource.data.coupleId == null
                     && (resource.data.coupleId == null
                       || !exists(/databases/$(database)/documents/couples/$(resource.data.coupleId))
@@ -168,6 +199,7 @@ service cloud.firestore {
       allow update: if isMe(userId)
                     && request.resource.data.id == userId
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accessDisabled', 'deletionRequestedAt'])
+                    && hasValidProfile(request.resource.data)
                     && request.resource.data.coupleId is string
                     && request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(request.resource.data.coupleId)).data.memberIds;
       // 최근 재인증 + 연결 해제 + 토큰/초대 정리가 같은 요청에서 완료돼야 한다.
@@ -205,7 +237,7 @@ service cloud.firestore {
 
       // 업데이트:
       //   (a) 초대 join: size 1→2, 기존 멤버 유지, 본인이 두 번째로 추가, status active 유지
-      //   (b) 기존 멤버: memberIds·createdAt 불변 + 허용 필드(anniversaryDate/disconnect)만
+      //   (b) 기존 멤버: memberIds·createdAt 불변 + 허용 필드(기념일/해제/커버/고정)만
       allow update: if isSignedIn() && (
         (
           resource.data.memberIds.size() == 1
@@ -222,7 +254,7 @@ service cloud.firestore {
           isMemberOf(resource.data)
           && request.resource.data.memberIds == resource.data.memberIds
           && request.resource.data.createdAt == resource.data.createdAt
-          && (isAnniversaryUpdate() || isDisconnectUpdate())
+          && (isAnniversaryUpdate() || isDisconnectUpdate() || isCoverUpdate(coupleId) || isPinUpdate(coupleId))
         )
       );
 

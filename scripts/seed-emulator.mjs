@@ -94,9 +94,13 @@ function photo(createdBy, createdAt) {
 }
 
 function seedCouple() {
-  for (const user of [A, B]) put(`users/${user.uid}`, { id: user.uid, displayName: user.name, coupleId: COUPLE });
+  // 바다는 프로필 사진이 있고 하늘은 없다(이름 첫 글자로 보인다).
+  put(`users/${A.uid}`, { id: A.uid, displayName: A.name, coupleId: COUPLE });
+  put(`users/${B.uid}`, { id: B.uid, displayName: B.name, coupleId: COUPLE, photo: pick(photos, 1).thumb });
+  const cover = photo(B.uid, at(-30, '12:00'));
   put(`couples/${COUPLE}`, {
     id: COUPLE, memberIds: [A.uid, B.uid], createdAt: at(-420, '20:00'), anniversaryDate: allDay(-412), status: 'active',
+    coverPhoto: { ref: cover.ref, thumb: cover.thumb, by: B.uid, at: at(-30, '12:00') },
   });
   for (const featureId of ['couple-bingo', 'date-decision', 'night-message', 'compliment-jar', 'daily-food',
     'first-moments', 'gift-wishlist', 'daily-gratitude', 'our-playlist']) {
@@ -230,12 +234,12 @@ function seedBingoAndVote() {
 
 async function createAccounts() {
   const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
-  const cleared = await fetch(`http://127.0.0.1:${emulators.auth.port}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE', headers });
-  if (!cleared.ok) throw new Error('Auth 에뮬레이터를 비우지 못했습니다');
   for (const user of [A, B]) {
     const body = JSON.stringify({ localId: user.uid, email: user.email, password: user.password, displayName: user.name });
     const response = await fetch(AUTH, { method: 'POST', headers, body });
-    if (!response.ok) throw new Error(`계정을 만들지 못했습니다: ${await response.text()}`);
+    // 이미 있는 계정은 그대로 둔다. 다시 만들면 앱의 로그인이 풀린다.
+    const problem = response.ok ? '' : await response.text();
+    if (problem && !/DUPLICATE_LOCAL_ID|EMAIL_EXISTS/.test(problem)) throw new Error(`계정을 만들지 못했습니다: ${problem}`);
   }
 }
 

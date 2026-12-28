@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
@@ -49,15 +48,10 @@ export function Button({
   const v = variantStyle[variant];
   const s = sizeStyle[size];
 
-  const handlePress = () => {
-    Haptics.selectionAsync();
-    onPress();
-  };
-
   return (
     <Pressable
       testID={testID}
-      onPress={handlePress}
+      onPress={onPress}
       disabled={disabled || loading}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"

@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { watchAuthSession } from '../core/auth/session';
 import { subscribeCouple } from '../core/couple';
+import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useThemeStore } from '../core/stores/theme.store';
@@ -83,6 +84,7 @@ function RootLayout() {
     <ThemeProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
+        <MembersProvider>
         <Stack screenOptions={{ headerShown: false }} ref={ref}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="(auth)" />
@@ -93,6 +95,7 @@ function RootLayout() {
           <Stack.Screen name="legal/[slug]" />
           <Stack.Screen name="danger-zone" />
         </Stack>
+        </MembersProvider>
         <OfflineBanner />
       </GestureHandlerRootView>
     </ThemeProvider>

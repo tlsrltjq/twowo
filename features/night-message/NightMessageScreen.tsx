@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { usePartnerProfile } from '../../core/couple';
+import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -61,7 +61,7 @@ export default function NightMessageScreen() {
 
   const { user, coupleId } = useAuthStore();
   const today = useTodayKST();
-  const { partnerUid, partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
+  const { partnerUid, partnerName } = usePartnerProfile();
   const [activeType, setActiveType] = useState<MessageType>('night');
   const [mine, setMine]       = useState<NightMessage | null | 'loading'>('loading');
   const [partner, setPartner] = useState<NightMessage | null | 'loading'>('loading');
