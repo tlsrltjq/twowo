@@ -3,7 +3,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { doc, DocumentData } from 'firebase/firestore';
 import { Calendar as CalendarIcon, ChevronUp } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   KeyboardAvoidingView,
@@ -22,6 +22,7 @@ import { updateEvent } from '../../../core/calendar';
 import { EventType } from '../../../core/calendar/schema';
 import { db } from '../../../core/config/firebase';
 import { useFirestoreDoc } from '../../../core/firestore-hooks';
+import { eventDateFromYMD, toKSTYMD, toLocalYMD } from '../../../core/utils/date';
 import { Button } from '../../../design-system/Button';
 import { Spinner } from '../../../design-system/Spinner';
 import { TextField } from '../../../design-system/TextField';
@@ -54,6 +55,8 @@ export default function EditEventScreen() {
     { message: '', type: 'success', visible: false },
   );
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const savingRef = useRef(false);
+  const [saved, setSaved] = useState(false);
 
   const eventRef = doc(db, 'calendarEvents', id);
   const { data: raw, loading } = useFirestoreDoc(eventRef);
@@ -70,7 +73,7 @@ export default function EditEventScreen() {
       title:     d.title ?? '',
       type:      d.type ?? 'general',
       date:      d.date?.toDate
-        ? d.date.toDate().toISOString().slice(0, 10)
+        ? toKSTYMD(d.date.toDate())
         : typeof d.date === 'string'
           ? d.date.slice(0, 10)
           : '',
@@ -82,17 +85,21 @@ export default function EditEventScreen() {
   const selectedType = watch('type');
 
   const onSubmit = async (values: FormValues) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     try {
       await updateEvent(id, {
         type:      values.type,
         title:     values.title,
-        date:      new Date(values.date),
+        date:      eventDateFromYMD(values.date),
         placeName: values.placeName || undefined,
         memo:      values.memo || undefined,
       });
+      setSaved(true);
       setToast({ message: '저장했어요', type: 'success', visible: true });
       setTimeout(() => router.back(), 900);
     } catch {
+      savingRef.current = false;
       setToast({ message: '저장에 실패했어요. 다시 시도해주세요', type: 'error', visible: true });
     }
   };
@@ -183,7 +190,7 @@ export default function EditEventScreen() {
                     onChange={(_, selected) => {
                       if (Platform.OS === 'android') setShowDatePicker(false);
                       if (selected) {
-                        onChange(selected.toISOString().slice(0, 10));
+                        onChange(toLocalYMD(selected)); // 선택기는 기기 시간대의 날짜를 돌려준다
                         setShowDatePicker(false);
                       }
                     }}
@@ -234,7 +241,7 @@ export default function EditEventScreen() {
           <Button
             label={isSubmitting ? '저장 중...' : '저장'}
             onPress={handleSubmit(onSubmit)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || saved}
           />
         </View>
       </ScrollView>

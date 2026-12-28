@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { CalendarEvent } from '../../core/calendar/schema';
-import { addDays, toLocalYMD } from '../../core/utils/date';
+import { addDaysYMD, getTodayKST, toKSTYMD } from '../../core/utils/date';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Skeleton } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
@@ -13,12 +13,12 @@ import { TypeEventCard, useSharedStyles } from './_shared';
 const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
 function calcStreaks(events: CalendarEvent[]): { current: number; best: number } {
-  const daySet = new Set(events.map(ev => toLocalYMD(ev.date)));
+  const daySet = new Set(events.map(ev => toKSTYMD(ev.date)));
 
   let current = 0;
-  const today = new Date();
+  const today = getTodayKST();
   for (let i = 0; ; i++) {
-    if (daySet.has(toLocalYMD(addDays(today, -i)))) current++;
+    if (daySet.has(addDaysYMD(today, -i))) current++;
     else break;
   }
 
@@ -42,7 +42,7 @@ function HeatmapCalendar({
   colors: Colors;
 }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const todayStr = toLocalYMD(new Date());
+  const todayStr = getTodayKST();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDow = new Date(year, month, 1).getDay();
 
@@ -117,9 +117,10 @@ export function DateView({
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const sharedStyles = useSharedStyles();
 
-  const today = new Date();
-  const [viewYear, setViewYear]   = useState(today.getFullYear());
-  const [viewMonth, setViewMonth] = useState(today.getMonth());
+  const [thisYear = 0, thisMonth = 1] = getTodayKST().split('-').map(Number);
+  const [viewYear, setViewYear]   = useState(thisYear);
+  const [viewMonth, setViewMonth] = useState(thisMonth - 1);
+  const viewKey = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
 
   const goPrev = () => {
     if (viewMonth === 0) { setViewYear(y => y - 1); setViewMonth(11); }
@@ -128,14 +129,14 @@ export function DateView({
   const goNext = () => {
     const nextMonth = viewMonth === 11 ? 0 : viewMonth + 1;
     const nextYear  = viewMonth === 11 ? viewYear + 1 : viewYear;
-    if (nextYear > today.getFullYear() || (nextYear === today.getFullYear() && nextMonth > today.getMonth())) return;
+    if (nextYear > thisYear || (nextYear === thisYear && nextMonth > thisMonth - 1)) return;
     setViewYear(nextYear); setViewMonth(nextMonth);
   };
 
   const datesByDay = useMemo(() => {
     const map: Record<string, number> = {};
     events.forEach(ev => {
-      const k = toLocalYMD(ev.date);
+      const k = toKSTYMD(ev.date);
       map[k] = (map[k] ?? 0) + 1;
     });
     return map;
@@ -144,18 +145,16 @@ export function DateView({
   const { current: currentStreak, best: bestStreak } = useMemo(() => calcStreaks(events), [events]);
 
   const thisMonthCount = useMemo(() => {
-    return events.filter(ev =>
-      ev.date.getFullYear() === viewYear && ev.date.getMonth() === viewMonth,
-    ).length;
-  }, [events, viewYear, viewMonth]);
+    return events.filter(ev => toKSTYMD(ev.date).startsWith(viewKey)).length;
+  }, [events, viewKey]);
 
   const viewMonthEvents = useMemo(() => {
     return events
-      .filter(ev => ev.date.getFullYear() === viewYear && ev.date.getMonth() === viewMonth)
+      .filter(ev => toKSTYMD(ev.date).startsWith(viewKey))
       .sort((a, b) => a.date.getTime() - b.date.getTime());
-  }, [events, viewYear, viewMonth]);
+  }, [events, viewKey]);
 
-  const isCurrentMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
+  const isCurrentMonth = viewYear === thisYear && viewMonth === thisMonth - 1;
 
   if (loading) {
     return (

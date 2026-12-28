@@ -5,12 +5,13 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 
 import { CalendarEvent } from '../../core/calendar/schema';
 import { db } from '../../core/config/firebase';
+import { getTodayKST, toKSTYMD } from '../../core/utils/date';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Skeleton } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, space, typography } from '../../design-system/tokens';
-import { groupByYearMonth, useSharedStyles } from './_shared';
+import { formatDate, groupByYearMonth, useSharedStyles } from './_shared';
 
 // 이벤트 ID → 대표 썸네일 URL
 function usePhotoThumbnails(events: CalendarEvent[]): Record<string, string> {
@@ -55,8 +56,7 @@ function PhotoCard({ event, thumbUrl }: { event: CalendarEvent; thumbUrl?: strin
   };
   const bg = photoBg[event.type] ?? photoBg['general']!;
 
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const dateStr = `${event.date.getFullYear()}.${pad(event.date.getMonth() + 1)}.${pad(event.date.getDate())}`;
+  const dateStr = formatDate(event.date);
 
   return (
     <TouchableOpacity
@@ -94,9 +94,9 @@ export function PhotoView({ events, loading }: { events: CalendarEvent[]; loadin
     [events],
   );
   const thisMonthPhotos = useMemo(() => {
-    const now = new Date();
+    const thisMonth = getTodayKST().slice(0, 7);
     return events
-      .filter(ev => ev.date.getFullYear() === now.getFullYear() && ev.date.getMonth() === now.getMonth())
+      .filter(ev => toKSTYMD(ev.date).startsWith(thisMonth))
       .reduce((sum, ev) => sum + ev.photoIds.length, 0);
   }, [events]);
 

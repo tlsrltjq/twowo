@@ -65,6 +65,8 @@
 - **BR-8**: 이벤트 삭제는 같은 `coupleId`·`eventId`로 찾은 photos 메타·참조된 현재 커플의 photoData·이벤트를 최신 일정 참조를 다시 읽는 하나의 트랜잭션으로 처리한다. 업로드와 동시에 실행되어도 새로 연결된 사진을 함께 정리한다. 개별 사진 삭제도 원본·메타·이벤트 photoIds 변경을 함께 처리하며 서버가 거부하면 모두 보존한다. 비정상 참조와 이벤트당 200장 초과는 중단한다. 과거 Storage 객체 정리 실패만 별도로 허용한다.
 - **BR-9**: 캘린더 점 색상 — date=핑크, exercise=오렌지, general=회색. design-system 토큰 사용.
 - **BR-10**: 사진 뷰 그리드 정렬은 `event.date` desc (촬영일 아님).
+- **BR-11**: 하루의 기준은 기기 시간대와 무관하게 KST 다(ADR-009). 종일 일정은 고른 날의 UTC 00:00(= KST 09:00)으로 저장하고, 날짜 비교는 KST `YYYY-MM-DD` 문자열로 한다. 조회 범위는 첫날 KST 0시부터 마지막 날 KST 23:59:59.999까지다. 날짜 선택기가 돌려준 값만 기기 시간대로 읽는다.
+- **BR-12**: 일정 저장은 한 번 누르면 화면이 닫힐 때까지 다시 받지 않는다. 저장에 실패했을 때만 다시 누를 수 있다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -153,3 +155,5 @@ export async function cleanupOrphans(coupleId: string): Promise<{ removed: numbe
 | BR-8 | 단위·통합 | core/calendar/__tests__/deleteEvent.test.ts / core/storage/__tests__/delete.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 사진·이벤트 삭제와 서버 거부 시 원본·메타 보존 |
 | BR-9 | 수동 | qa-checklist | 캘린더 점 색상이 design-system 토큰과 일치 |
 | BR-10 | 단위 | core/calendar/__tests__/subscribeEvents.test.ts | '[BR-10] 사진 뷰 정렬 = event.date desc' ✅ |
+| BR-11 | 단위·화면 | core/utils/date.test.ts / __tests__/app/regression-calendar-dates.test.tsx / __tests__/app/regression-event-form-dates.test.tsx | '[regression] 하루의 기준은 KST', '[regression] 캘린더 조회 범위', '[regression] 새 일정 날짜' ✅ |
+| BR-12 | 화면 | __tests__/app/regression-event-form-dates.test.tsx | '저장한 뒤 화면이 닫히기 전에 다시 눌러도 한 번만 저장한다' ✅ |

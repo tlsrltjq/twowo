@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { CalendarEvent } from '../../core/calendar/schema';
+import { toKSTYMD } from '../../core/utils/date';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, space, typography } from '../../design-system/tokens';
@@ -40,7 +41,7 @@ export function PersonBadge({ isMe, name }: { isMe: boolean; name: string }) {
 }
 
 export function formatDate(d: Date): string {
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  return toKSTYMD(d).replaceAll('-', '.');
 }
 
 export function groupByYearMonth(
@@ -48,9 +49,7 @@ export function groupByYearMonth(
 ): { title: string; data: CalendarEvent[]; key: string }[] {
   const map = new Map<string, CalendarEvent[]>();
   for (const ev of events) {
-    const y = ev.date.getFullYear();
-    const m = ev.date.getMonth() + 1;
-    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const key = toKSTYMD(ev.date).slice(0, 7);
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(ev);
   }

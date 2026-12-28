@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import { Calendar as CalendarIcon, ChevronUp } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   KeyboardAvoidingView,
@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { createEvent } from '../../core/calendar';
 import { EventType } from '../../core/calendar/schema';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { eventDateFromYMD, getTodayKST, toLocalYMD } from '../../core/utils/date';
 import { Button } from '../../design-system/Button';
 import { TextField } from '../../design-system/TextField';
 import { useColors } from '../../design-system/ThemeContext';
@@ -43,10 +44,6 @@ const TYPE_LABELS: Record<EventType, string> = {
   exercise: '운동',
 };
 
-function todayString(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function NewEventScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -55,29 +52,35 @@ export default function NewEventScreen() {
     { message: '', type: 'success', visible: false },
   );
   const [showDatePicker, setShowDatePicker] = useState(false);
+  // 저장을 시작하면 화면이 닫힐 때까지 다시 누를 수 없다. 실패했을 때만 풀린다.
+  const savingRef = useRef(false);
+  const [saved, setSaved] = useState(false);
 
   const { control, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { type: 'general', date: todayString() },
+    defaultValues: { type: 'general', date: getTodayKST() },
   });
 
   const selectedType = watch('type');
 
   const onSubmit = async (values: FormValues) => {
-    if (!user || !coupleId) return;
+    if (!user || !coupleId || savingRef.current) return;
+    savingRef.current = true;
     try {
       await createEvent({
         coupleId,
         createdBy: user.uid,
         type:      values.type,
         title:     values.title,
-        date:      new Date(values.date),
+        date:      eventDateFromYMD(values.date),
         placeName: values.placeName || undefined,
         memo:      values.memo || undefined,
       });
+      setSaved(true);
       setToast({ message: '일정을 추가했어요', type: 'success', visible: true });
       setTimeout(() => router.back(), 1200);
     } catch {
+      savingRef.current = false;
       setToast({ message: '저장에 실패했어요. 다시 시도해주세요', type: 'error', visible: true });
     }
   };
@@ -93,10 +96,10 @@ export default function NewEventScreen() {
         <Pressable
           testID="btn-event-save"
           onPress={handleSubmit(onSubmit)}
-          disabled={isSubmitting}
+          disabled={isSubmitting || saved}
           style={styles.cancelBtn}
         >
-          <Text style={[styles.cancelText, styles.saveText, isSubmitting && styles.disabledText]}>
+          <Text style={[styles.cancelText, styles.saveText, (isSubmitting || saved) && styles.disabledText]}>
             {isSubmitting ? '저장 중' : '저장'}
           </Text>
         </Pressable>
@@ -177,7 +180,7 @@ export default function NewEventScreen() {
                     onChange={(_, selected) => {
                       if (Platform.OS === 'android') setShowDatePicker(false);
                       if (selected) {
-                        onChange(selected.toISOString().slice(0, 10));
+                        onChange(toLocalYMD(selected)); // 선택기는 기기 시간대의 날짜를 돌려준다
                         setShowDatePicker(false);
                       }
                     }}
@@ -229,7 +232,7 @@ export default function NewEventScreen() {
             testID="btn-event-save-bottom"
             label={isSubmitting ? '저장 중...' : '저장'}
             onPress={handleSubmit(onSubmit)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || saved}
           />
         </View>
       </ScrollView>

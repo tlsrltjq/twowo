@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { subscribeEvents, subscribeEventsByType, subscribeEventsSince } from '../calendar';
 import { CalendarEvent } from '../calendar/schema';
 import { db } from '../config/firebase';
-import { toLocalYMD } from '../utils/date';
+import { toKSTYMD } from '../utils/date';
 
 export type EventPhoto = {
   id: string;
@@ -106,7 +106,7 @@ export function useEventThumbnails(events: CalendarEvent[]): Record<string, stri
   const photoRefs = useMemo(
     () => events
       .filter(ev => ev.photoIds.length > 0)
-      .map(ev => ({ dateKey: toLocalYMD(ev.date), photoId: ev.photoIds[ev.photoIds.length - 1]! })),
+      .map(ev => ({ dateKey: toKSTYMD(ev.date), photoId: ev.photoIds[ev.photoIds.length - 1]! })),
     [events],
   );
 

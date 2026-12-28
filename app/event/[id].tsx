@@ -25,6 +25,7 @@ import { EventPhoto, useEventPhotos } from '../../core/memory';
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { guardPhotoLimit, uploadPhoto } from '../../core/storage';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { formatYMD, toKSTYMD } from '../../core/utils/date';
 import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -168,7 +169,7 @@ export default function EventDetailScreen() {
         <Text style={styles.typeLabel}>{TYPE_LABEL[event.type] ?? event.type}</Text>
         <Text style={styles.title}>{event.title}</Text>
         <Text style={styles.date}>
-          {event.date.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}
+          {formatYMD(toKSTYMD(event.date))}
         </Text>
 
         {event.placeName && (

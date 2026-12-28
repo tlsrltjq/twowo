@@ -22,7 +22,9 @@ import { Couple, subscribeCouple } from '../../core/couple';
 import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
 import { useCalendarEvents, useCalendarEventsByType, useEventThumbnails, usePhotoEvents } from '../../core/memory';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { addDays, getAnniversaryMarkers, parseYMD, startOfWeek, toYMD } from '../../core/utils/date';
+import {
+  addDaysYMD, getAnniversaryMarkers, getTodayKST, kstDayEnd, kstDayStart, monthRangeYMD, parseYMD, startOfWeekYMD, toKSTYMD,
+} from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -68,27 +70,22 @@ export default function CalendarScreen() {
 
   const [activeView, setActiveView]     = useState<ViewTab>('calendar');
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
-  const [selectedDate, setSelectedDate] = useState<string>(toYMD(new Date()));
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayKST);
+  const [currentMonth, setCurrentMonth] = useState<string>(() => getTodayKST().slice(0, 7)); // 'YYYY-MM'
   const [calendarKey, setCalendarKey]   = useState(0);
 
-  const monthStart = useMemo(
-    () => new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1),
-    [currentMonth],
-  );
-  const monthEnd = useMemo(
-    () => new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0),
-    [currentMonth],
-  );
+  // 조회 범위는 날짜 문자열로 정하고, 쿼리에 넘길 때만 그날의 처음과 끝(KST) 시각으로 바꾼다.
+  const month     = useMemo(() => {
+    const [y = 0, m = 1] = currentMonth.split('-').map(Number);
+    return monthRangeYMD(y, m);
+  }, [currentMonth]);
+  const weekStart = useMemo(() => startOfWeekYMD(selectedDate), [selectedDate]);
+  const weekDays  = useMemo(() => Array.from({ length: 7 }, (_, i) => parseYMD(addDaysYMD(weekStart, i))), [weekStart]);
 
-  const weekStart = useMemo(() => startOfWeek(parseYMD(selectedDate)), [selectedDate]);
-  const weekDays  = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
-  const weekEnd   = weekDays[6]!;
+  const firstDay = calendarMode === 'week' ? weekStart                : month.first;
+  const lastDay  = calendarMode === 'week' ? addDaysYMD(weekStart, 6) : month.last;
 
-  const rangeFrom = calendarMode === 'week' ? weekStart : monthStart;
-  const rangeTo   = calendarMode === 'week' ? weekEnd   : monthEnd;
-
-  const { events, loading } = useCalendarEvents(coupleId, { from: rangeFrom, to: rangeTo });
+  const { events, loading } = useCalendarEvents(coupleId, { from: kstDayStart(firstDay), to: kstDayEnd(lastDay) });
   const { events: exerciseEvents, loading: exerciseLoading } = useCalendarEventsByType(
     activeView === 'exercise' ? coupleId : null, 'exercise',
   );
@@ -103,18 +100,18 @@ export default function CalendarScreen() {
 
   const anniversaryBase = useMemo(() => {
     const raw = couple?.anniversaryDate ?? couple?.createdAt;
-    return raw ? tsToDate(raw) : null;
+    return raw ? toKSTYMD(tsToDate(raw)) : null;
   }, [couple?.anniversaryDate, couple?.createdAt]);
   const anniversaryMarkers = useMemo<Record<string, string>>(() => {
     if (!anniversaryBase) return {};
-    const list = getAnniversaryMarkers(anniversaryBase, rangeFrom, rangeTo);
+    const list = getAnniversaryMarkers(anniversaryBase, firstDay, lastDay);
     return Object.fromEntries(list.map(m => [m.dateString, m.label]));
-  }, [anniversaryBase, rangeFrom, rangeTo]);
+  }, [anniversaryBase, firstDay, lastDay]);
 
   const dotsByDate = useMemo(() => {
     const marks: Record<string, { color: string }[]> = {};
     events.forEach(ev => {
-      const key = toYMD(ev.date);
+      const key = toKSTYMD(ev.date);
       if (!marks[key]) marks[key] = [];
       if (marks[key]!.length < DOTS_MAX) {
         marks[key]!.push({ color: dotColorMap[ev.type] ?? colors.text.muted });
@@ -138,22 +135,22 @@ export default function CalendarScreen() {
   }, [dotsByDate, selectedDate, thumbnails, colors.accent.primary]);
 
   const dayEvents = useMemo(
-    () => events.filter(ev => toYMD(ev.date) === selectedDate),
+    () => events.filter(ev => toKSTYMD(ev.date) === selectedDate),
     [events, selectedDate],
   );
 
   const onDayPress    = useCallback((day: DateData) => setSelectedDate(day.dateString), []);
-  const onMonthChange = useCallback((month: DateData) => setCurrentMonth(new Date(month.year, month.month - 1, 1)), []);
+  const onMonthChange = useCallback((shown: DateData) => setCurrentMonth(shown.dateString.slice(0, 7)), []);
 
   const goToToday = useCallback(() => {
-    const today = new Date();
-    setSelectedDate(toYMD(today));
-    setCurrentMonth(today);
+    const today = getTodayKST();
+    setSelectedDate(today);
+    setCurrentMonth(today.slice(0, 7));
     setCalendarKey(k => k + 1);
   }, []);
 
   const showMonthMode = useCallback(() => {
-    setCurrentMonth(parseYMD(selectedDate));
+    setCurrentMonth(selectedDate.slice(0, 7));
     setCalendarKey(k => k + 1);
     setCalendarMode('month');
   }, [selectedDate]);
@@ -161,11 +158,11 @@ export default function CalendarScreen() {
   const showWeekMode = useCallback(() => setCalendarMode('week'), []);
 
   const goPrevWeek = useCallback(() => {
-    setSelectedDate(prev => toYMD(addDays(parseYMD(prev), -7)));
+    setSelectedDate(prev => addDaysYMD(prev, -7));
   }, []);
 
   const goNextWeek = useCallback(() => {
-    setSelectedDate(prev => toYMD(addDays(parseYMD(prev), 7)));
+    setSelectedDate(prev => addDaysYMD(prev, 7));
   }, []);
 
   if (!coupleId) return <Spinner />;
@@ -223,7 +220,7 @@ export default function CalendarScreen() {
               <Calendar
                 key={`${calendarKey}-${colors.bg.base}`}
                 style={{ backgroundColor: colors.bg.base }}
-                current={toYMD(currentMonth)}
+                current={`${currentMonth}-01`}
                 markingType="multi-dot"
                 monthFormat="yyyy년 M월"
                 markedDates={markedDates}

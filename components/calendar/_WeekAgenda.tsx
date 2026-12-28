@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { CalendarEvent } from '../../core/calendar/schema';
-import { toLocalYMD } from '../../core/utils/date';
+import { getTodayKST, toKSTYMD, toLocalYMD } from '../../core/utils/date';
 import { Skeleton } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -32,12 +32,12 @@ export function WeekAgenda({
 }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const todayYMD = toLocalYMD(new Date());
+  const todayYMD = getTodayKST();
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
     events.forEach(ev => {
-      const key = toLocalYMD(ev.date);
+      const key = toKSTYMD(ev.date);
       if (!map[key]) map[key] = [];
       map[key]!.push(ev);
     });
