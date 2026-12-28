@@ -58,6 +58,8 @@
 - **BR-7**: 원격 알림은 **본인 행동에 대한 알림을 본인에게 보내지 않는다** — 컨디션 입력 등 본인 행동은 상대방 기기로만 전달.
 - **BR-8** *(2차, ADR-018)*: 원격 푸시는 **Cloud Function 경유**로만 발송한다. 클라이언트는 상대 `expoPushToken` 을 직접 읽어 Expo Push API 를 호출하지 않는다 — 토큰이 클라이언트에 노출되거나 임의 발송(스팸)이 가능해지기 때문. 흐름: 본인 행동(예: 컨디션 입력) → Firestore 쓰기 → onWrite **Cloud Function** 이 서버에서 상대 토큰을 읽어 Expo Push API 로 발송. (1차 MVP 에는 원격 푸시 없음 — 로컬 알림 BR-6 만)
 
+- **BR-9**: "오늘"은 앱이 다시 앞으로 올 때와 KST 자정에 새로 계산한다(`core/utils/useToday.ts`). 오늘 문서를 구독하는 화면(홈·컨디션·자기 전 한 마디·오늘의 고마움·오늘의 밥)은 날이 바뀌면 새 날의 문서로 갈아탄다.
+
 ## Edge case
 | 상황 | 동작 |
 |------|------|
@@ -142,4 +144,5 @@ export const onMoodWritten = onDocumentWritten('moodChecks/{docId}', async (even
 | BR-5 | 통합 | __tests__/integration/push-token-sync.test.ts | '[BR-5] 토큰 변경 시 Firestore 업데이트' |
 | BR-6 | 단위 | core/notifications/scheduleMoodReminder.test.ts | '[BR-6] 미입력 시 schedule, 입력 후 cancel' |
 | BR-7 | 단위(2차) | functions/onMoodWritten.test.ts | '[BR-7] 작성자 본인에게 발송 안 함 — 상대 uid 로만' |
+| BR-9 | 단위·화면 | core/utils/useToday.test.ts / __tests__/app/regression-midnight.test.tsx | '[BR-9] 켜 둔 채 자정이 지나면 새 날짜로 바뀐다', '[regression] 앱을 켜 둔 채 자정이 지남' ✅ |
 | BR-8 | 단위(2차) | functions/onMoodWritten.test.ts | '[BR-8] 서버에서만 토큰 조회·발송, 클라이언트 직접 발송 코드 없음' |

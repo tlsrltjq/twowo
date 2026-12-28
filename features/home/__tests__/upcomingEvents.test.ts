@@ -6,14 +6,9 @@ const makeEvent = (id: string, date: Date): CalendarEvent =>
 
 describe('[BR-3] 다가오는 일정 — 오늘~7일, date asc, 최대 3개', () => {
   test('getUpcomingRange — from은 오늘 00:00, to는 +7일', () => {
-    const today = new Date('2024-03-15T14:30:00');
-    const { from, to } = getUpcomingRange(today);
+    const { from, to } = getUpcomingRange('2024-03-15');
 
-    expect(from.getHours()).toBe(0);
-    expect(from.getMinutes()).toBe(0);
-    expect(from.getFullYear()).toBe(2024);
-    expect(from.getMonth()).toBe(2);
-    expect(from.getDate()).toBe(15);
+    expect(from.toISOString()).toBe('2024-03-14T15:00:00.000Z'); // KST 3/15 00:00
 
     const diffDays = (to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24);
     expect(diffDays).toBe(UPCOMING_DAYS);

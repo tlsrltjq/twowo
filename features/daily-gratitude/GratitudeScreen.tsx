@@ -16,7 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { subscribeCouple } from '../../core/couple';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { getTodayKST } from '../../core/utils/date';
+import { formatYMD } from '../../core/utils/date';
+import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
@@ -37,11 +38,6 @@ const MAX_LEN = 100;
 type ToastState  = { message: string; type: 'success' | 'error' | 'info'; visible: boolean };
 type ScreenMode  = 'main' | 'history';
 
-function formatHistoryDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return `${y}년 ${m}월 ${d}일`;
-}
-
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export default function GratitudeScreen() {
@@ -50,6 +46,7 @@ export default function GratitudeScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId } = useAuthStore();
+  const today = useTodayKST();
 
   const [myEntry, setMyEntry]           = useState<GratitudeEntry | null>(null);
   const [partnerEntry, setPartnerEntry] = useState<GratitudeEntry | null>(null);
@@ -75,13 +72,16 @@ export default function GratitudeScreen() {
   useEffect(() => {
     if (!user || !coupleId) return;
 
+    let cancelled = false;
     (async () => {
       try {
         const todayMy = await getTodayGratitude(coupleId, user.uid);
+        if (cancelled) return;
         setMyEntry(todayMy);
+        setEditing(false);
         if (todayMy) setMessage(todayMy.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
 
@@ -99,10 +99,11 @@ export default function GratitudeScreen() {
     });
 
     return () => {
+      cancelled = true;
       unsubCouple();
       unsubPartnerRef.current?.();
     };
-  }, [user, coupleId]);
+  }, [user, coupleId, today]);
 
   const loadHistory = useCallback(async (days: number) => {
     if (!coupleId || !user || !partnerUid) return;
@@ -140,7 +141,7 @@ export default function GratitudeScreen() {
     }
   }, [user, coupleId, message, saving]);
 
-  const isToday = (entry: GratitudeEntry) => entry.date === getTodayKST();
+  const isToday = (entry: GratitudeEntry) => entry.date === today;
 
   if (!coupleId) return <Spinner />;
   if (loading)   return <Spinner />;
@@ -302,7 +303,7 @@ function HistoryPairCard({
 }) {
   return (
     <View style={styles.pairCard}>
-      <Text style={styles.pairDate}>{formatHistoryDate(pair.date)}</Text>
+      <Text style={styles.pairDate}>{formatYMD(pair.date)}</Text>
 
       {pair.mine && (
         <View style={[styles.pairMsg, styles.pairMsgMine]}>

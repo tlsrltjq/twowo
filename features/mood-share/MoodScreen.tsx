@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { subscribeCouple } from '../../core/couple';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { addDays, getTodayKST, toLocalYMD } from '../../core/utils/date';
+import { addDaysYMD } from '../../core/utils/date';
+import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Spinner } from '../../design-system/Spinner';
@@ -131,6 +132,7 @@ export default function MoodScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId } = useAuthStore();
+  const today = useTodayKST();
   const [myMood, setMyMood]                   = useState<MoodCheck | null>(null);
   const [partnerMood, setPartnerMood]         = useState<MoodCheck | null>(null);
   const [history, setHistory]                 = useState<MoodCheck[]>([]);
@@ -154,14 +156,17 @@ export default function MoodScreen() {
   useEffect(() => {
     if (!user || !coupleId) return;
 
+    let cancelled = false;
     (async () => {
       try {
         const [todayMy, hist] = await Promise.all([
           getTodayMood(coupleId, user.uid),
           getRecent7Days(coupleId, user.uid),
         ]);
+        if (cancelled) return;
         setMyMood(todayMy);
         setHistory(hist);
+        setEditing(false);
         if (todayMy) {
           setEnergy(todayMy.energy as 1|2|3|4|5);
           setMood(todayMy.mood);
@@ -169,7 +174,7 @@ export default function MoodScreen() {
           setMemo(todayMy.memo ?? '');
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
 
@@ -182,14 +187,14 @@ export default function MoodScreen() {
       }
     });
 
-    return () => { unsubCouple(); unsubPartnerRef.current?.(); };
-  }, [user, coupleId]);
+    return () => { cancelled = true; unsubCouple(); unsubPartnerRef.current?.(); };
+  }, [user, coupleId, today]);
 
   // 파트너 7일 히스토리
   useEffect(() => {
     if (!partnerUid || !coupleId) return;
     getRecent7Days(coupleId, partnerUid).then(setPartnerHistory).catch(console.error);
-  }, [partnerUid, coupleId]);
+  }, [partnerUid, coupleId, today]);
 
   const handleSave = useCallback(async () => {
     if (!user || !coupleId || saving) return;
@@ -210,14 +215,13 @@ export default function MoodScreen() {
   }, [user, coupleId, energy, mood, canMeet, memo, saving]);
 
   const last7Days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => toLocalYMD(addDays(new Date(), -(6 - i)))),
-    [],
+    () => Array.from({ length: 7 }, (_, i) => addDaysYMD(today, -(6 - i))),
+    [today],
   );
 
   const myHistMap      = useMemo(() => Object.fromEntries(history.map(h => [h.date, h])), [history]);
   const partnerHistMap = useMemo(() => Object.fromEntries(partnerHistory.map(h => [h.date, h])), [partnerHistory]);
 
-  const todayKST = getTodayKST();
   const showForm = !myMood || editing;
 
   if (!coupleId) return <Spinner />;
@@ -230,7 +234,7 @@ export default function MoodScreen() {
       {/* 헤더 */}
       <View style={styles.pageHeader}>
         <Text style={styles.screenTitle}>오늘의 컨디션</Text>
-        {myMood && !editing && myMood.date === todayKST && (
+        {myMood && !editing && myMood.date === today && (
           <TouchableOpacity onPress={() => setEditing(true)}>
             <Text style={styles.editLink}>수정</Text>
           </TouchableOpacity>
@@ -341,7 +345,7 @@ export default function MoodScreen() {
                 date={date}
                 {...(myHistMap[date] !== undefined ? { myCheck: myHistMap[date] } : {})}
                 {...(partnerHistMap[date] !== undefined ? { partnerCheck: partnerHistMap[date] } : {})}
-                isToday={date === todayKST}
+                isToday={date === today}
                 styles={styles}
               />
             ))}

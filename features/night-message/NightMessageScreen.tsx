@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePartnerProfile } from '../../core/couple';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { useTodayKST } from '../../core/utils/useToday';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
@@ -59,6 +60,7 @@ export default function NightMessageScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId } = useAuthStore();
+  const today = useTodayKST();
   const { partnerUid, partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
   const [activeType, setActiveType] = useState<MessageType>('night');
   const [mine, setMine]       = useState<NightMessage | null | 'loading'>('loading');
@@ -80,7 +82,7 @@ export default function NightMessageScreen() {
       setMine(m);
       setPartner(p);
     });
-  }, [coupleId, user?.uid, partnerUid, activeType]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [coupleId, user?.uid, partnerUid, activeType, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadHistory = useCallback(async () => {
     if (!coupleId || !user || !partnerUid) return;

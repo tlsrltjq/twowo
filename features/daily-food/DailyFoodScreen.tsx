@@ -18,6 +18,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePartnerProfile } from '../../core/couple';
 import { PhotoImage } from '../../core/photos/PhotoImage';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { formatYMD } from '../../core/utils/date';
+import { useTodayKST } from '../../core/utils/useToday';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
@@ -37,15 +39,6 @@ import {
 
 const SCREEN_W  = Dimensions.get('window').width;
 const SLOT_SIZE = (SCREEN_W - space[4] * 2 - space[3]) / 2;
-
-function formatDate(d: Date): string {
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
-}
-
-function formatHistoryDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return `${y}년 ${m}월 ${d}일`;
-}
 
 function groupByDate(logs: FoodLog[]): { date: string; logs: FoodLog[] }[] {
   const map = new Map<string, FoodLog[]>();
@@ -68,6 +61,7 @@ export default function DailyFoodScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const { user, coupleId }          = useAuthStore();
+  const today = useTodayKST();
   const { partnerUid, partnerName } = usePartnerProfile(coupleId, user?.uid ?? null);
 
   const [logs, setLogs]           = useState<FoodLog[] | null>(null);
@@ -79,7 +73,7 @@ export default function DailyFoodScreen() {
   useEffect(() => {
     if (!coupleId) return;
     return subscribeTodayFood(coupleId, setLogs);
-  }, [coupleId]);
+  }, [coupleId, today]);
 
   const loadHistory = useCallback(async () => {
     if (!coupleId) return;
@@ -235,7 +229,7 @@ export default function DailyFoodScreen() {
         testID={logs !== null ? 'daily-food-ready' : undefined}
         style={styles.dateLabel}
       >
-        {formatDate(new Date())}
+        {formatYMD(today)}
       </Text>
 
       <ScrollView contentContainerStyle={styles.body}>
@@ -386,7 +380,7 @@ function HistoryDayCard({
 
   return (
     <View style={styles.historyCard}>
-      <Text style={styles.historyDate}>{formatHistoryDate(date)}</Text>
+      <Text style={styles.historyDate}>{formatYMD(date)}</Text>
       {([
         { label: partnerName, list: partnerLogs },
         { label: '나',        list: myLogs },

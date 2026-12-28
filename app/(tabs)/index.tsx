@@ -10,7 +10,8 @@ import { Couple,subscribeCouple } from '../../core/couple';
 import { scheduleMoodReminderIfNeeded } from '../../core/notifications';
 import { useSidebar } from '../../core/sidebar.context';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { getDaysSince, getTodayKST } from '../../core/utils/date';
+import { getDaysSince, getTodayKST, toKSTYMD } from '../../core/utils/date';
+import { useTodayKST } from '../../core/utils/useToday';
 import { EmptyState } from '../../design-system/EmptyState';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -34,17 +35,9 @@ function toKST(date: Date): Date {
   return new Date(date.getTime() + 9 * 60 * 60 * 1000);
 }
 
-function toKSTDateStr(date: Date): string {
-  const kst = toKST(date);
-  const y = kst.getUTCFullYear();
-  const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(kst.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 function daysFromToday(date: Date): number {
   return Math.round(
-    (new Date(toKSTDateStr(date)).getTime() - new Date(getTodayKST()).getTime()) / 86400000,
+    (new Date(toKSTYMD(date)).getTime() - new Date(getTodayKST()).getTime()) / 86400000,
   );
 }
 
@@ -131,6 +124,7 @@ export default function HomeScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, coupleId } = useAuthStore();
   const { open: openSidebar } = useSidebar();
+  const today = useTodayKST();
   const [couple, setCouple]           = useState<Couple | null>(null);
   const [myMood, setMyMood]           = useState<MoodCheck | null | 'loading'>('loading');
   const [partnerMood, setPartnerMood] = useState<MoodCheck | null>(null);
@@ -143,16 +137,7 @@ export default function HomeScreen() {
     if (!couple) return null;
     const base = couple.anniversaryDate ?? couple.createdAt;
     if (!base) return null;
-    const baseStr = (() => {
-      const d = base instanceof Date ? base : new Date((base as { seconds: number }).seconds * 1000);
-      const kstMs = d.getTime() + 9 * 60 * 60 * 1000;
-      const kst   = new Date(kstMs);
-      const y = kst.getUTCFullYear();
-      const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
-      const dy = String(kst.getUTCDate()).padStart(2, '0');
-      return `${y}-${m}-${dy}`;
-    })();
-    return getDaysSince(baseStr) + 1;
+    return getDaysSince(toKSTYMD(toDate(base))) + 1;
   })();
 
   useEffect(() => {
@@ -165,25 +150,25 @@ export default function HomeScreen() {
     return subscribeMyMoodToday(coupleId, user.uid, (m) => {
       setMyMood(m);
     });
-  }, [coupleId, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [coupleId, user?.uid, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (myMood === 'loading') return;
     scheduleMoodReminderIfNeeded(myMood !== null).catch(() => {});
-  }, [myMood]);
+  }, [myMood, today]);
 
   useEffect(() => {
     if (!coupleId || !partnerUid) return;
     return subscribePartnerMoodToday(coupleId, partnerUid, setPartnerMood);
-  }, [coupleId, partnerUid]);
+  }, [coupleId, partnerUid, today]);
 
   useEffect(() => {
     if (!coupleId) return;
-    const { from, to } = getUpcomingRange(new Date());
+    const { from, to } = getUpcomingRange(today);
     return subscribeEvents(coupleId, { from, to }, (evs) => {
       setEvents(sliceUpcoming(evs));
     });
-  }, [coupleId]);
+  }, [coupleId, today]);
 
   const onRefresh = async () => {
     setRefreshing(true);
