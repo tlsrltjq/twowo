@@ -10,7 +10,7 @@ import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
 import { MoodCheck } from '../../features/mood-share';
 import { MoodSheet } from '../../features/mood-share/MoodSheet';
 import NightMessageScreen from '../../features/night-message/NightMessageScreen';
-import { answerAlert, comeBack, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, answerWrites, comeBack, failNextWrite, failPages, failReads, holdWrites, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
@@ -60,6 +60,45 @@ describe('자기 전 한 마디', () => {
     expect(stored(`nightMessages/c1_u1_${DAY}_night`)!.text).toBe('좋은 꿈 꿔');
   });
 
+  it('[regression] 답을 기다리는 동안과 끊겼을 때는 보낸 것처럼 보이지 않고, 쓴 말이 입력에 남는다', async () => {
+    await renderApp(<NightMessageScreen />);
+    const unsent = () => {
+      expect(screen.getByTestId('my-message')).toHaveTextContent('아직 안 남겼어요', { exact: false });
+      expect(screen.getByTestId('message-input').props.value).toBe('좋은 꿈 꿔');
+    };
+    await fireEvent.changeText(screen.getByTestId('message-input'), '좋은 꿈 꿔');
+    holdWrites();
+    await tap('message-send');
+    unsent();
+    await tap('tab-morning'); // 보내는 동안에는 다른 인사로 넘어가지 않는다
+    unsent();
+    await setOnline(false);
+    unsent();
+    expect(screen.getByText('보내지 못했어요. 다시 눌러 주세요')).toBeTruthy();
+
+    await setOnline(true);
+    await tap('message-send');
+    await answerWrites(true);
+    expect(screen.queryByTestId('message-input')).toBeNull();
+    expect(screen.getByTestId('my-message')).toHaveTextContent('좋은 꿈 꿔', { exact: false });
+  });
+
+  it('[regression] 고친 말을 보내지 못하면 고치기 전의 말이 그대로 있고, 그만두면 입력이 닫힌다', async () => {
+    greeting('u1', DAY, 'night', '잘 자');
+    await renderApp(<NightMessageScreen />);
+    await tap('btn-message-edit');
+    await fireEvent.changeText(screen.getByTestId('message-input'), '좋은 꿈 꿔');
+    holdWrites();
+    await tap('message-send');
+    await setOnline(false);
+    expect(screen.getByText('보내지 못했어요. 다시 눌러 주세요')).toBeTruthy();
+    expect(screen.getByTestId('my-message')).toHaveTextContent('잘 자', { exact: false });
+    await answerWrites(false);
+    await tap('message-cancel');
+    expect(screen.queryByTestId('message-input')).toBeNull();
+    expect(screen.getByTestId('my-message')).toHaveTextContent('잘 자', { exact: false });
+  });
+
   it('[BR-NM4] 새벽 1시에 보낸 잘자는 어젯밤 것으로 이어지고, 5시가 지나면 새로 쓴다', async () => {
     greeting('u2', DAY, 'night', '먼저 잘게');
     setClock('2026-12-29 01:00');
@@ -103,6 +142,34 @@ describe('자기 전 한 마디', () => {
     expect(screen.getByTestId('history-failed')).toBeTruthy();
     await setOnline(true);
     await waitFor(() => expect(screen.getByText('어제의 잘자')).toBeTruthy());
+  });
+
+  it('[regression] [BR-NM6] 새벽에는 어제의 아침 인사가 지난 한 마디에 나오고, 위에 나온 어젯밤 잘자는 겹쳐 나오지 않는다', async () => {
+    greeting('u2', DAY, 'morning', '어제의 아침 인사'); greeting('u2', DAY, 'night', '어젯밤 인사');
+    setClock('2026-12-29 00:30');
+    await renderApp(<NightMessageScreen />);
+    const yesterday = () => screen.getByTestId(`day-${DAY}`);
+    expect(yesterday()).toHaveTextContent('어제의 아침 인사', { exact: false });
+    expect(screen.getAllByText('어젯밤 인사')).toHaveLength(1); // 위에만
+    // 좋은 아침으로 바꾸면 위에서 사라지므로 지난 한 마디에 나온다
+    await tap('tab-morning');
+    expect(yesterday()).toHaveTextContent('어젯밤 인사', { exact: false });
+    await tap('tab-night');
+
+    // 켜 둔 채 5시가 지나면 그사이 온 말까지 모두 내려간다
+    greeting('u1', DAY, 'night', '나도 잘게');
+    setClock('2026-12-29 05:30');
+    await comeBack();
+    for (const text of ['어제의 아침 인사', '어젯밤 인사', '나도 잘게']) expect(yesterday()).toHaveTextContent(text, { exact: false });
+  });
+
+  it('[regression] [BR-NM6] 새벽에 어젯밤 잘자뿐이면 지난 한 마디에 빈 날을 두지 않는다', async () => {
+    greeting('u2', DAY, 'night', '어젯밤 인사');
+    setClock('2026-12-29 00:30');
+    await renderApp(<NightMessageScreen />);
+    expect(screen.getByText('어젯밤 인사')).toBeTruthy();
+    expect(screen.queryByTestId(`day-${DAY}`)).toBeNull();
+    expect(screen.queryByText('지난 한 마디')).toBeNull();
   });
 
   it('오늘 탭에서 고른 인사로 연다', async () => {

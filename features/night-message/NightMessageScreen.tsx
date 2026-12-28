@@ -43,20 +43,25 @@ export default function NightMessageScreen() {
   const [picked, setPicked] = useState<MessageType | null>(params.type === 'morning' || params.type === 'night' ? params.type : null);
   const type = picked ?? greetingTypeAt();
   const date = useMemo(() => greetingDate(type), [type, today, hour]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** 오늘 화면에 이미 나온 날은 지난 목록에서 뺀다. 자정~5시에는 어제 날짜의 잘자가 아직 오늘 것이다. */
-  const historyBefore = greetingDate('night') < today ? greetingDate('night') : today;
 
   const live = useLive<Record<string, NightMessage>>(coupleId && `greetings:${coupleId}:${type}:${date}`, (next, fail) => subscribeGreetings(coupleId!, type, date, next, fail));
-  const history = usePages<GreetingDay, string>(coupleId && `greeting-history:${coupleId}:${historyBefore}`, async cursor => {
-    const page = await getGreetingHistory(coupleId!, cursor ?? historyBefore);
+  // 새벽 5시에 잘자의 날이 바뀌면 다시 읽는다. 그사이 온 말이 지난 것이 된다.
+  const history = usePages<GreetingDay, string>(coupleId && `greeting-history:${coupleId}:${today}:${greetingDate('night')}`, async cursor => {
+    const page = await getGreetingHistory(coupleId!, cursor ?? today);
     return { items: page.days, next: page.next };
   });
+  /** 위에 이미 나온 인사는 지난 목록에서 뺀다. 자정~5시에는 어제 날짜의 잘자가 아직 오늘 것이다. */
+  const days = history.items
+    .map(day => (day.date === date ? { ...day, messages: day.messages.filter(m => m.type !== type) } : day))
+    .filter(day => day.messages.length > 0);
 
-  const mine = live.data?.[me.uid] ?? null;
   const theirs = live.data?.[partner.uid] ?? null;
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const { busy: sending, failed, submit, clear } = useSubmit('night-message');
+  /** 보내기 전의 내 말. 보낸 말은 서버의 답보다 먼저 이 휴대폰의 구독에 들어오므로, 닿을 때까지는 이것을 보여 준다. */
+  const [before, setBefore] = useState<NightMessage | null>(null);
+  const mine = sending || failed ? before : live.data?.[me.uid] ?? null;
   const stopEditing = () => { setEditing(false); setDraft(''); clear(); };
   const change = (next: MessageType) => { if (next !== type) { setPicked(next); stopEditing(); } };
 
@@ -64,7 +69,9 @@ export default function NightMessageScreen() {
   const write = (text: string) => { setPicked(type); setDraft(text); };
 
   const send = () => {
-    if (coupleId && draft.trim()) void submit(() => sendNightMessage(coupleId, me.uid, type, draft), stopEditing);
+    if (!coupleId || !draft.trim()) return;
+    setBefore(mine);
+    void submit(() => sendNightMessage(coupleId, me.uid, type, draft), stopEditing);
   };
 
   return (
@@ -72,7 +79,7 @@ export default function NightMessageScreen() {
       <ScreenHeader title="자기 전 한 마디" onBack={() => router.back()} />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
-          data={history.items}
+          data={days}
           keyExtractor={d => d.date}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
@@ -80,7 +87,7 @@ export default function NightMessageScreen() {
           ListHeaderComponent={
             <View style={styles.today}>
               <View style={styles.tabs}>
-                {TABS.map(t => <Chip key={t.id} testID={`tab-${t.id}`} label={t.label} selected={t.id === type} onPress={() => change(t.id)} />)}
+                {TABS.map(t => <Chip key={t.id} testID={`tab-${t.id}`} label={t.label} selected={t.id === type} onPress={() => change(t.id)} disabled={sending} />)}
               </View>
               {live.failed ? <LoadFailed onRetry={live.retry} /> : live.data === undefined ? (
                 <View style={styles.hero}><Skeleton width={size.avatar.md} height={size.avatar.md} /><SkeletonBlock lines={2} /></View>
@@ -107,7 +114,7 @@ export default function NightMessageScreen() {
                   </View>
                 </>
               )}
-              {(history.items.length > 0 || history.failed) && <SectionHeader title="지난 한 마디" />}
+              {(days.length > 0 || history.failed) && <SectionHeader title="지난 한 마디" />}
             </View>
           }
           renderItem={({ item }) => <Day day={item} me={me} partner={partner} today={today} styles={styles} />}
