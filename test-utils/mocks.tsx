@@ -12,6 +12,8 @@ export const mockNet = { online: true, listeners: new Set<(s: unknown) => void>(
 export const mockLeave = { blocked: false, tell: (_event: { data: { action: unknown } }) => {}, dispatch: jest.fn() };
 /** 날짜·시간 선택기가 떠 있을 때 고르는 것. 선택기는 기기 시간대의 Date 를 돌려준다. */
 export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => void }>();
+/** 화면이 다시 보일 때 부르는 것(useFocusEffect). 테스트에서는 refocus() 가 부른다. */
+export const mockFocus = new Set<() => void>();
 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
@@ -41,7 +43,10 @@ jest.mock('expo-router', () => {
     router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(() => true) },
     useNavigation: () => ({ dispatch: mockLeave.dispatch }),
     useNavigationContainerRef: () => null,
-    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+    useFocusEffect: (effect: () => void) => {
+      useEffect(effect, [effect]);
+      useEffect(() => { mockFocus.add(effect); return () => { mockFocus.delete(effect); }; }, [effect]);
+    },
     useIsFocused: () => true,
     useLocalSearchParams: jest.fn(() => ({})),
     usePathname: jest.fn(() => '/'),

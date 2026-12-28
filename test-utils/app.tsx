@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';
-import { mockLeave, mockNet, mockPickers } from './mocks';
+import { mockFocus, mockLeave, mockNet, mockPickers } from './mocks';
 
 const fake = require('../__mocks__/firebase');
 export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
@@ -73,6 +73,8 @@ export function setClock(kst: string) {
 export const settle = () => act(async () => { await new Promise(done => { setImmediate(done); }); });
 /** 앱을 다시 앞으로 가져온다 */
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
+/** 다른 화면에 갔다가 이 화면으로 돌아온다 */
+export const refocus = () => act(async () => { mockFocus.forEach(run => run()); });
 export const setOnline = (online: boolean) => act(async () => { fake.setMockOffline(!online); mockNet.online = online; mockNet.listeners.forEach(tell => tell({ isInternetReachable: online })); });
 /** 뒤의 저장을 서버가 답하지 않는 상태로 둔다. 이 기기에는 바로 보인다. */
 export const holdWrites = (on = true) => { fake.setMockHolding(on); };

@@ -1,12 +1,13 @@
 import '../../test-utils/mocks';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import CalendarScreen from '../../app/(tabs)/calendar';
 import { clearPhotoCache } from '../../core/photos';
 import { pickPhotos } from '../../core/photos/pick';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { comeBack, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, tap } from '../../test-utils/app';
+import { comeBack, failReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), pickPhotos: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -23,7 +24,7 @@ const event = (day: string, title: string, patch: Record<string, unknown> = {}) 
 };
 const rows = () => screen.queryAllByTestId(/^event-e\d+$/).map(n => n.props.accessibilityLabel as string);
 
-beforeEach(() => { made = 0; clearPhotoCache(); resetApp(); setClock('2026-12-28 14:00'); });
+beforeEach(async () => { made = 0; clearPhotoCache(); resetApp(); setClock('2026-12-28 14:00'); await AsyncStorage.clear(); });
 afterEach(restoreApp);
 
 describe('날짜', () => {
@@ -197,6 +198,17 @@ describe('[vote BR-14] 어디 갈까 한 줄', () => {
     expect(screen.queryByTestId('vote-line-dot')).toBeNull();
     await fireEvent.press(screen.getByTestId('vote-line'));
     expect(router.push).toHaveBeenCalledWith('/(features)/vote');
+  });
+
+  it('[vote BR-13] 내가 없는 사이 결과가 나왔으면 알리고, 보고 돌아오면 들어가는 줄로 바뀐다', async () => {
+    seed('voteSessions/v1', { coupleId: 'c1', status: 'revealed', choices: { u1: 'a', u2: 'a' }, titles: { a: '방탈출' }, startedAt: new Date('2026-12-28T04:00:00Z'), revealedAt: new Date('2026-12-28T04:30:00Z') });
+    await renderApp(<CalendarScreen />);
+    expect(await screen.findByLabelText('어디 갈까, 결과가 나왔어요')).toBeTruthy();
+    expect(screen.getByTestId('vote-line-dot')).toBeTruthy();
+    await AsyncStorage.setItem('vote-seen:u1', 'v1');
+    await refocus();
+    expect(screen.getByTestId('vote-line').props.accessibilityLabel).toBe('어디 갈까, 함께 고르기');
+    expect(screen.queryByTestId('vote-line-dot')).toBeNull();
   });
 
   it('기능을 끄면 나오지 않는다', async () => {
