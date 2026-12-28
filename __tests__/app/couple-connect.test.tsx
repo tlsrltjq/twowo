@@ -9,7 +9,7 @@ import CoupleConnectScreen from '../../app/(auth)/couple-connect';
 import { joinByCode } from '../../core/couple';
 import { readCode } from '../../core/couple/generateCode';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { comeBack, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, storedUnder, tap } from '../../test-utils/app';
+import { comeBack, pass, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('../../core/auth', () => ({ signOut: jest.fn(async () => {}) }));
@@ -207,6 +207,56 @@ describe('받은 코드 넣기', () => {
     expect(screen.getByLabelText('코드 만들기')).toBeTruthy();
     await tap('btn-make-code');
     expect(stored(`invitations/${screen.getByTestId('my-code').props.children}`)).toBeDefined();
+  });
+
+  describe('[regression] [BR-11] 내 코드가 있는 채로 상대의 코드를 넣다가 끊겼을 때', () => {
+    /** 앞의 passed 개까지는 되고, 그다음 트랜잭션에서 끊긴다. landed 면 서버에는 닿았고 답만 받지 못했다. */
+    const cutAt = async (passed: number, landed = false) => {
+      invitedBy('u1', 'ABC234'); invitedBy('u2', 'BCD345');
+      await renderApp(<CoupleConnectScreen />);
+      await tap('btn-back'); await tap('btn-have-code');
+      const transaction = runTransaction as jest.Mock;
+      const real = transaction.getMockImplementation()!;
+      for (let i = 0; i < passed; i++) transaction.mockImplementationOnce(real);
+      let drop = () => {};
+      transaction.mockImplementationOnce(async (...args: unknown[]) => {
+        if (landed) await real(...args);
+        await new Promise<void>(go => { drop = go; });
+        throw lost();
+      });
+      await type('BCD345');
+      await setOnline(false);
+      await act(async () => { drop(); });
+      await pass(3000);
+      expect(screen.getByTestId('save-failed')).toBeTruthy();
+    };
+
+    it('내 코드를 거뒀는지 모르는 동안에는 살아 있는 것처럼 보여 주지 않고, 이어지면 다시 본다', async () => {
+      await cutAt(1);
+      expect(stored('invitations/ABC234')).toBeUndefined();
+      await tap('btn-back');
+      expect(screen.queryByLabelText('내 코드 보기')).toBeNull();
+      expect(screen.getByTestId('load-failed')).toBeTruthy();
+      await setOnline(true);
+      await pass(3000);
+      expect(screen.getByLabelText('코드 만들기')).toBeTruthy();
+    });
+
+    it('상대와 이어졌는데 답만 받지 못했으면, 인터넷이 돌아온 순간 다음 걸음으로 간다', async () => {
+      await cutAt(1, true);
+      await setOnline(true);
+      await pass(3000);
+      expect(useAuthStore.getState()).toMatchObject({ coupleId: 'c-u2', setup: 'since' });
+    });
+
+    it('아무것도 바뀌지 않았으면 적던 코드와 화면이 그대로고, 내 코드도 살아 있다', async () => {
+      await cutAt(0);
+      await setOnline(true);
+      await pass(3000);
+      expect(screen.getByTestId('input-code').props.value).toBe('BCD345');
+      await tap('btn-back');
+      expect(screen.getByLabelText('내 코드 보기')).toBeTruthy();
+    });
   });
 
   it('[BR-6] 내가 만든 코드면 상대가 넣어야 한다고 알리고, 내 코드는 그대로 둔다', async () => {

@@ -119,7 +119,7 @@
   1. 연결 끊기, 프로필을 탈퇴 표식으로 바꾸기, 알림 토큰과 초대 지우기를 한 트랜잭션으로 한다. 연결이 없거나 이미 끊겼어도 된다.
   2. 지금 연결과 지난 연결에서 **내가 적거나 올린 것**을 지운다: 일정, 어디 갈까 후보, 상태 한 줄, 한 마디, 고마움, 보낸 칭찬, 노래, 예전 개인 빙고판, 일정 사진, 밥, 처음 한 것들, 위시, 채팅, 내가 건 커버, 사진 원본, 읽은 시각, 찜. 상대가 적은 처음 한 것들에 내가 붙인 사진은 자리만 비우고 글은 둔다.
   3. 로그인 계정을 지우고 이 휴대폰에 남은 두 사람의 이름·사진·마지막 연결도 지운다.
-- **BR-A3**: 연결을 한순간 놓친 것은 묻지 않고 이어서 지운다. 1이 끝난 뒤에 멈추면 "마저 지우기"로 알리고, 다시 하면 남은 것부터 이어서 지운다. 다시 로그인하거나 앱을 다시 켜도 그 화면으로 온다. 1이 끝났는데 답만 끊겼으면 다시 확인해 그 화면으로 보낸다. 이미 지운 것은 다시 만들어지지 않는다.
+- **BR-A3**: 연결을 한순간 놓친 것은 묻지 않고 이어서 지운다. 1이 끝난 뒤에 멈추면 "마저 지우기"로 알리고, 다시 하면 남은 것부터 이어서 지운다. 다시 로그인하거나 앱을 다시 켜도 그 화면으로 온다. 1이 끝났는데 답만 끊겼으면 다시 확인해 그 화면으로 보낸다. 끊겨 있어 확인하지 못하면 인터넷이 돌아왔을 때 확인한다. 이미 지운 것은 다시 만들어지지 않는다.
 - **BR-A4**: 탈퇴 표식은 `{id, coupleId: null, deletionRequestedAt}`뿐이다. 이메일·이름·토큰은 남기지 않는다. 표식이 찍히면 기존 토큰으로는 내 것을 찾아 지우는 일만 할 수 있고, 기록을 읽거나 프로필을 되살리거나 다시 연결할 수 없다.
 - **BR-A5**: 화면, 이용약관, 개인정보 안내가 같은 범위를 말한다. 지워지는 것과 남는 것을 나눠 적는다.
 
@@ -156,9 +156,9 @@
 | BR-D1 | 단위·화면 | core/couple/connection.test.ts, core/auth/session.test.ts, leaving.test.tsx | 끊은 사람과 때, 이름을 다 적어야 함, 실패와 인터넷 끊김, 둘이 함께 끊음 |
 | BR-D2 | 단위·화면 | core/auth/session.test.ts, leaving.test.tsx | 상대가 끊거나 되돌리면 화면이 따라감, 사람마다 다른 버튼 |
 | BR-D3 | 통합 | \_\_tests\_\_/integration/couple-privacy-flow.test.ts, two-account-lifecycle.test.ts, hostile-writes.test.ts | 끊긴 뒤 14가지 기록의 읽기·목록·고치기·지우기 거부, 새로 연결한 사람은 옛 연결 문서도 못 읽음 |
-| BR-D4 | 단위·화면·통합 | core/couple/connection.test.ts, core/couple/invite.test.ts, leaving.test.tsx, couple-connect.test.tsx, \_\_tests\_\_/integration/couple-restore.test.ts | 되돌리면 기록이 보임, 조건을 벗어난 되돌리기 거절, 틀린 코드로는 기회를 잃지 않음, 지난 연결을 놓은 뒤의 실패 |
+| BR-D4 | 단위·화면·통합 | core/couple/connection.test.ts, core/couple/invite.test.ts, core/auth/session.test.ts, leaving.test.tsx, couple-connect.test.tsx, \_\_tests\_\_/integration/couple-restore.test.ts | 되돌리면 기록이 보임, 조건을 벗어난 되돌리기 거절, 틀린 코드로는 기회를 잃지 않음, 지난 연결을 놓은 뒤의 실패, 되돌린 연결은 처음 이어진 것처럼 묻지 않음 |
 | BR-A1 | 단위·화면·통합 | core/auth/deleteAccount.test.ts, core/auth/session.test.ts, leaving.test.tsx, \_\_tests\_\_/integration/account-deletion.test.ts, account-deletion-auth.test.ts | 틀리면 아무것도 바뀌지 않음, 최근 확인이 없는 요청 거절, 확인하는 사이 상대가 끊음 |
 | BR-A2 | 통합 | \_\_tests\_\_/integration/account-deletion.test.ts, erase-mine.test.ts, account-deletion-auth.test.ts | 첫 단계의 범위, 내 것만 지움, 함께 쓰던 기록의 사진 자리, 많아도 끝까지, 지우는 동안에만 열리는 문 |
-| BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts, core/auth/session.test.ts, core/couple/ensureUserDoc.test.ts, leaving.test.tsx, account-deletion.test.ts | 멈춘 곳부터 이어서, 한순간 끊긴 것은 묻지 않음, 마저 지우는 화면과 로그아웃 창의 말, 답만 끊김, 이 휴대폰에 남은 것 |
+| BR-A3 | 단위·화면·통합 | core/auth/deleteAccount.test.ts, core/auth/session.test.ts, core/couple/ensureUserDoc.test.ts, leaving.test.tsx, account-deletion.test.ts | 멈춘 곳부터 이어서, 한순간 끊긴 것은 묻지 않음, 마저 지우는 화면과 로그아웃 창의 말, 답만 끊김, 인터넷이 돌아온 뒤의 확인, 이 휴대폰에 남은 것 |
 | BR-A4 | 통합 | \_\_tests\_\_/integration/account-deletion.test.ts, erase-mine.test.ts, storage-rules.test.ts | 기존 토큰의 접근·되살리기·다시 연결 차단 |
 | BR-A5 | 화면 | leaving.test.tsx | 지워지는 것과 남는 것, 약관·개인정보 안내의 같은 범위 |

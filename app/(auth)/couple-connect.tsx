@@ -53,7 +53,7 @@ export default function CoupleConnectScreen() {
       // 쓸 수 있는 코드가 없으면 상대가 그것으로 이미 들어온 것일 수 있다.
       if (!found && await recheckConnection(uid)) return;
       setInvite(found);
-      if (found) setView('mine');
+      if (found) setView(was => (was === 'choose' ? 'mine' : was)); // 상대의 코드를 넣는 중이면 그대로 둔다
     } catch (error) {
       console.error('[connect] 내 코드를 읽지 못했어요', error);
       setUnknown(true);
@@ -98,7 +98,8 @@ export default function CoupleConnectScreen() {
       } catch (error) {
         // 답만 끊겼으면 이미 이어져 있다. 아니면 지난 연결을 놓았는지, 내 코드를 거뒀는지 다시 본다.
         if (await recheckConnection(uid).catch(() => false)) return;
-        await myInvite(uid).then(setInvite, () => {});
+        // 그것도 읽지 못했으면 내 코드가 살아 있는지 모른다. 인터넷이 돌아오면 다시 본다.
+        await myInvite(uid).then(setInvite, () => { setInvite(undefined); setUnknown(true); });
         throw error;
       }
     });

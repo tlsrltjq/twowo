@@ -21,10 +21,23 @@ const isRefused = (error: unknown) =>
 /** 아무도 아닌 상태. 계정이 바뀌는 순간 앞 계정의 것을 모두 버린다. */
 const NOBODY = { coupleId: null, ended: null, needsName: false, setup: null, accountDeletionPending: false, waitingForNetwork: false };
 
-/** 방금 이어졌다. 사귄 날을 묻는 걸음부터 시작한다. */
+/** 끊겼던 인터넷이 돌아오면 한 번 부른다. 돌려받은 함수로 그만둔다. */
+function onceBackOnline(run: () => void): () => void {
+  let reachable: boolean | null | undefined; // 구독하자마자 오는 지금 상태는 기준으로만 쓴다
+  const stop = NetInfo.addEventListener(state => {
+    const cameBack = reachable !== undefined && !reachable && state.isInternetReachable === true;
+    reachable = state.isInternetReachable;
+    if (cameBack) { stop(); run(); }
+  });
+  return stop;
+}
+
+/** 방금 이어졌다. 사귄 날을 묻는 걸음부터 시작한다. 이미 들어와 있거나 그 사이 계정이 바뀌었으면 아무것도 하지 않는다. */
 export async function enterCouple(uid: string, coupleId: string): Promise<void> {
+  const isNew = () => { const now = useAuthStore.getState(); return now.user?.uid === uid && now.coupleId !== coupleId; };
+  if (!isNew()) return;
   await rememberSetup(uid, coupleId, 'since');
-  useAuthStore.setState({ coupleId, ended: null, setup: 'since' });
+  if (isNew()) useAuthStore.setState({ coupleId, ended: null, setup: 'since' });
 }
 
 /**
@@ -40,7 +53,8 @@ export async function recheckConnection(uid: string): Promise<boolean> {
   if (now.user?.uid !== uid) return false;
   if (deleting) useAuthStore.setState({ ...NOBODY, accountDeletionPending: true });
   else if (coupleId === null) useAuthStore.setState({ coupleId: null, ended });
-  else if (coupleId !== now.coupleId) await enterCouple(uid, coupleId);
+  else if (coupleId === now.ended?.coupleId) useAuthStore.setState({ coupleId, ended: null }); // 되돌린 연결이다. 처음 이어진 것이 아니다.
+  else await enterCouple(uid, coupleId);
   return coupleId !== null;
 }
 
@@ -75,7 +89,7 @@ export async function removeAccount(password: string): Promise<void> {
   } catch (error) {
     if (error instanceof AccountDeletionPendingError) useAuthStore.setState({ ...NOBODY, accountDeletionPending: true });
     // 지켜보기를 멈춘 사이 상대가 끊었을 수 있다. 실패를 알리는 일은 기다리지 않는다.
-    else if (uid) void recheckConnection(uid).catch(() => {});
+    else if (uid) void recheckConnection(uid).catch(() => { onceBackOnline(() => { void recheckConnection(uid).catch(() => {}); }); });
     throw error;
   } finally {
     removing = false;
@@ -143,12 +157,7 @@ export function watchAuthSession(): () => void {
   const retryLater = (user: User, current: () => boolean) => {
     const retry = () => { stopWaiting(); void check(user, current); };
     const timer = setTimeout(retry, RETRY_MS);
-    let reachable: boolean | null | undefined; // 구독하자마자 오는 지금 상태는 기준으로만 쓴다
-    const unsubscribe = NetInfo.addEventListener(state => {
-      const cameBack = reachable !== undefined && !reachable && state.isInternetReachable === true;
-      reachable = state.isInternetReachable;
-      if (cameBack) retry();
-    });
+    const unsubscribe = onceBackOnline(retry);
     stopWaiting = () => { clearTimeout(timer); unsubscribe(); stopWaiting = () => {}; };
   };
 

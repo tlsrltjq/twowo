@@ -65,7 +65,7 @@
 | 만료된 코드 | "만료된 코드예요. 새 코드를 부탁해 주세요" |
 | 내가 만든 코드 | "내가 만든 코드예요. 상대가 넣어야 해요" |
 | 이미 쓴 코드 | "코드를 다시 확인해 주세요". 이어지고 나면 코드를 곧바로 지우기 때문이다. 확인하는 바로 그 순간에 다른 사람이 먼저 이어졌을 때만 "이미 다른 사람과 연결된 코드예요" |
-| 인터넷 때문에 확인하지 못함 | 적은 코드를 그대로 두고 다시 확인하기 |
+| 인터넷 때문에 확인하지 못함 | 적은 코드를 그대로 두고 다시 확인하기. 내 코드가 있었다면 그사이 거뒀을 수 있으므로 "불러오지 못했어요"로 두고, 인터넷이 돌아오면 다시 본다 |
 | 연결됨 | 두 프로필이 나란히 나오고 4걸음으로 |
 | 끊긴 뒤 새로 연결할 때 | "새로 연결하기 시작하면 지난 연결은 되돌릴 수 없어요". 만들거나 넣기 전에는 뒤로 갈 수 있다 |
 
@@ -100,7 +100,7 @@
 
 | 상황 | 동작 |
 |------|------|
-| 확인하는 중에 인터넷이 끊김 | 일부만 적용되지 않는다. 적은 코드를 두고 다시 확인하게 한다. 이어진 뒤에 답만 끊겼으면 다음 걸음으로 간다 |
+| 확인하는 중에 인터넷이 끊김 | 일부만 적용되지 않는다. 적은 코드를 두고 다시 확인하게 한다. 이어진 뒤에 답만 끊겼으면 다음 걸음으로 간다. 그것을 확인하지도 못했으면 인터넷이 돌아온 순간 확인해 간다 |
 | 초대만 만들고 앱을 닫은 사이 상대가 들어옴 | 다시 열면 4걸음부터 |
 | 인터넷 없이 앱을 켬 | BR-12. 위쪽 띠로 끊김을 알린다 |
 | 다른 휴대폰에서 같은 계정으로 로그인 | 저마다 연결을 확인한다. 4·5걸음은 묻지 않는다 |
@@ -114,7 +114,7 @@ signUpWithEmail(email, password): Promise<User>
 signInWithEmail(email, password): Promise<User>
 sendPasswordReset(email): Promise<void>
 watchAuthSession(): () => void                       // 로그인·연결 상태를 따라 auth.store 를 바꾼다
-enterCouple(uid, coupleId): Promise<void>            // 방금 이어짐. 4걸음부터
+enterCouple(uid, coupleId): Promise<void>            // 방금 이어짐. 4걸음부터. 이미 들어와 있거나 계정이 바뀌었으면 아무것도 하지 않는다
 recheckConnection(uid): Promise<boolean>             // 서버에 남은 연결로 상태를 맞추고, 이어져 있는지 돌려준다
 passSetup(step): void                                // 4·5걸음을 마쳤거나 건너뜀. 지금 걸음이 아니면 아무것도 하지 않는다
 placeOf(state): Place | null                         // 지금 있어야 할 곳
@@ -139,7 +139,7 @@ subscribeCouple(coupleId, cb, onError?): () => void
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
-| BR-SU1 | 단위·화면 | core/auth/session.test.ts, \_\_tests\_\_/app/start-flow.test.tsx | 걸음을 차례로 묻고 이어 감, 상대가 정한 것 확인, 건너뛰기, 앞 연결의 걸음을 잇지 않음, 늦게 끝난 저장, 고르거나 올리는 사이 상대가 정함 |
+| BR-SU1 | 단위·화면 | core/auth/session.test.ts, \_\_tests\_\_/app/start-flow.test.tsx | 걸음을 차례로 묻고 이어 감, 상대가 정한 것 확인, 건너뛰기, 앞 연결의 걸음을 잇지 않음, 늦게 끝난 저장, 늦게 온 답이 지난 걸음으로 되돌리지 않음, 고르거나 올리는 사이 상대가 정함 |
 | BR-SU2 | 단위·화면 | core/auth/errors.test.ts, core/auth/deleteAccount.test.ts, start-flow.test.tsx | 동의해야 누름, 칸 아래 안내, 이미 가입한 이메일, 떠날 때 비밀번호를 비움, 어느 쪽이 틀렸는지 말하지 않음 |
 | BR-SU3 | 단위·화면 | core/couple/invite.test.ts, core/couple/timeLeft.test.ts, \_\_tests\_\_/app/couple-connect.test.tsx | '[regression] [BR-SU3] 결함 6…', 남은 시간, 바로 확인, 통째로 붙여 넣기, 거절한 까닭, 확인하는 동안 잠그지 않음, 답만 끊긴 만들기와 넣기, 코드를 읽지 못함, 열기 직전에 들어온 상대 |
 | BR-PW2 | 단위·화면 | core/auth/deleteAccount.test.ts, start-flow.test.tsx, settings.test.tsx | 가입하지 않은 이메일도 같은 말, 보내지 못함, 설정에서 보내기 |
@@ -154,5 +154,5 @@ subscribeCouple(coupleId, cb, onError?): () => void
 | BR-8 | 단위·통합 | joinByCode.test.ts, regression-invite-authorization.test.ts | 정원, 동시에 합류하면 한 사람만 |
 | BR-9 | 통합 | regression-invite-authorization.test.ts, storage-rules.test.ts | 막힌 계정, 보호된 필드 |
 | BR-10 | 단위·통합 | core/couple/connection.test.ts, couple-real-flow.test.ts | 혼자 기다리는 것은 연결이 아님 |
-| BR-11 | 단위·화면·통합 | core/couple/invite.test.ts, couple-connect.test.tsx, couple-real-flow.test.ts | 내 초대를 거두고 연결, 먼저 들어온 연결을 지킴, 서로의 코드를 함께 넣음 |
+| BR-11 | 단위·화면·통합 | core/couple/invite.test.ts, couple-connect.test.tsx, couple-real-flow.test.ts | 내 초대를 거두고 연결, 먼저 들어온 연결을 지킴, 서로의 코드를 함께 넣음, 넣다가 끊겨 내 코드가 살아 있는지 모름 |
 | BR-12 | 단위 | core/auth/session.test.ts | '[regression] [BR-12] 인터넷 없이 켜기' |

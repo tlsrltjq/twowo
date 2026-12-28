@@ -6,7 +6,7 @@ import { disconnectCouple, ensureUserDoc, readConnection, restoreCouple, subscri
 import { useAuthStore } from '../stores/auth.store';
 import { AccountDeletionPendingError, deleteAccount, subscribeAuthState } from './index';
 import { placeOf } from './place';
-import { enterCouple, leaveCouple, passSetup, removeAccount, returnToCouple, watchAuthSession } from './session';
+import { enterCouple, leaveCouple, passSetup, recheckConnection, removeAccount, returnToCouple, watchAuthSession } from './session';
 import { rememberSetup } from './setup';
 
 jest.mock('./index', () => ({ subscribeAuthState: jest.fn(), deleteAccount: jest.fn(), AccountDeletionPendingError: class extends Error {} }));
@@ -160,6 +160,21 @@ describe('[BR-SU1] 연결한 뒤의 걸음', () => {
     expect(place()).toBe('app');
   });
 
+  it('[regression] 이어진 뒤에 늦게 온 답이 이미 지난 걸음으로 되돌리지 않는다', async () => {
+    await notify(user('a'));
+    await enterCouple('a', 'pair');
+    passSetup('since'); passSetup('cover');
+    await enterCouple('a', 'pair');
+    expect(place()).toBe('app');
+  });
+
+  it('[regression] [BR-S2] 앞 계정의 연결이 늦게 끝나도 지금 계정에 쓰지 않는다', async () => {
+    await notify(user('a'));
+    await notify(user('b'));
+    await enterCouple('a', 'pair-of-a');
+    expect(useAuthStore.getState()).toMatchObject({ user: { uid: 'b' }, coupleId: 'pair-b', setup: null });
+  });
+
   it('초대를 만들고 앱을 닫은 사이 상대가 들어왔어도 사귄 날부터 묻는다', async () => {
     (ensureUserDoc as jest.Mock).mockResolvedValue(account());
     await rememberSetup('a', 'pair', 'since');
@@ -216,6 +231,28 @@ describe('이어진 커플을 지켜본다', () => {
     (disconnectCouple as jest.Mock).mockImplementationOnce(async () => { couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'b' }); });
     await leaveCouple();
     expect(useAuthStore.getState()).toMatchObject({ coupleId: null, ended: { coupleId: 'pair', by: 'b' } });
+  });
+
+  it('[regression] [BR-D4] 다시 확인해 보니 상대가 되돌려 두었으면, 처음 이어진 것처럼 사귄 날부터 묻지 않는다', async () => {
+    useAuthStore.setState({ coupleId: null, ended: { coupleId: 'pair', by: 'b' } });
+    expect(await recheckConnection('a')).toBe(true);
+    expect(useAuthStore.getState()).toMatchObject({ coupleId: 'pair', ended: null, setup: null });
+    expect(place()).toBe('app');
+  });
+
+  it('[regression] [BR-A3] 지우다 끊겨 무엇이 남았는지 보지 못했으면, 인터넷이 돌아왔을 때 다시 본다', async () => {
+    (deleteAccount as jest.Mock).mockImplementationOnce(async () => {
+      couples.get('pair')!({ status: 'disconnected', disconnectedBy: 'b' });
+      throw new Error('끊김');
+    });
+    (ensureUserDoc as jest.Mock).mockRejectedValueOnce(new Error('끊김'));
+    await expect(removeAccount('pw')).rejects.toThrow('끊김');
+    await flush();
+    expect(place()).toBe('app');
+    (readConnection as jest.Mock).mockResolvedValueOnce({ coupleId: null, ended: { coupleId: 'pair', by: 'b' } });
+    network({ isInternetReachable: true });
+    await flush();
+    expect(place()).toBe('ended');
   });
 
   it('[regression] [BR-A1] 비밀번호를 확인하는 사이 상대가 끊었으면, 틀린 뒤에 끊긴 화면으로 간다', async () => {
