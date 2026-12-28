@@ -70,6 +70,59 @@ describe('후보 모으기', () => {
     expect(screen.getByTestId('candidate-input').props.value).toBe('');
   });
 
+  describe('[regression] [BR-1] 저장하지 못했다고 한 곳이 뒤늦게 닿으면 저장한 것이 되고, 다음에 적는 곳이 그것을 덮지 않는다', () => {
+    const titles = () => storedUnder('dateCandidates/').map(([, d]) => d.title);
+    const cut = async () => {
+      two();
+      await open();
+      await fireEvent.changeText(screen.getByTestId('candidate-input'), '전시회');
+      holdWrites();
+      await tap('candidate-send');
+      await setOnline(false);
+      expect(screen.getByTestId('candidate-failed')).toBeTruthy();
+    };
+    const land = async () => { await setOnline(true); await answerWrites(true); holdWrites(false); };
+    const addNext = async () => {
+      expect(screen.queryByTestId('candidate-failed')).toBeNull();
+      await fireEvent.changeText(screen.getByTestId('candidate-input'), '빵집 투어');
+      await tap('candidate-send');
+      expect(titles()).toEqual(['방탈출', '영화관', '전시회', '빵집 투어']);
+    };
+
+    it('목록을 보고 있을 때', async () => {
+      await cut(); await land();
+      expect(screen.getByTestId('candidate-input').props.value).toBe('');
+      await addNext();
+    });
+
+    it('상대가 고르기를 시작해 목록이 없을 때', async () => {
+      await cut();
+      await act(async () => { round('v1', {}); });
+      await land();
+      await act(async () => { round('v1', { status: 'cancelled' }); });
+      expect(screen.getByTestId('candidate-input').props.value).toBe('');
+      await addNext();
+    });
+
+    it('그사이 고쳐 적었으면 그 글은 다음 후보가 된다', async () => {
+      await cut();
+      await fireEvent.changeText(screen.getByTestId('candidate-input'), '빵집');
+      await land();
+      expect(screen.getByTestId('candidate-input').props.value).toBe('빵집');
+      await addNext();
+    });
+
+    it('닿기 전에 고쳐 다시 보내면 틀린 글은 남지 않는다', async () => {
+      await cut();
+      await fireEvent.changeText(screen.getByTestId('candidate-input'), '사진전');
+      await setOnline(true);
+      await tap('candidate-send');
+      await answerWrites(true);
+      expect(titles()).toEqual(['방탈출', '영화관', '사진전']);
+      expect(screen.getByTestId('candidate-input').props.value).toBe('');
+    });
+  });
+
   it('[regression] 적던 글은 상대가 고르기를 시작했다 그만둬도 남는다', async () => {
     two();
     await open();

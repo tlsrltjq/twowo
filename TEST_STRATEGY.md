@@ -44,7 +44,7 @@
 - 매핑 안 된 BR = 미검증. 단계 완료 기준 = 그 단계의 모든 BR 이 매핑 표에 등록됨.
 
 ## 모킹 / 에뮬레이터 (요약)
-- 단위 = `__mocks__/firebase.ts` in-memory mock (자동 로딩). 트랜잭션 ACID 검증이 필요하면 통합으로.
+- 단위 = `__mocks__/firebase.ts` in-memory mock (자동 로딩). 실제 SDK처럼 끊긴 동안의 쓰기는 이어질 때까지 끝나지 않고, 트랜잭션은 끊기면 실패하며, 오류에는 `code`가 붙는다. 두 사람이 함께 쓸 때의 격리는 없으므로 통합으로 본다.
 - 화면 = `test-utils/`. 첫 줄에 `import '../../test-utils/mocks';`를 두고 `test-utils/app.tsx`의 `seed`·`renderApp`·`setClock`·`failReads`·`setOnline` 등으로 두 사람의 앱을 꾸민다. 테스트 파일은 `app/` 안에 두지 않는다(Expo Router가 화면으로 올린다).
 - 통합 = Firebase Local Emulator (`FIRESTORE_EMULATOR_HOST=localhost:8080`, `FIREBASE_STORAGE_EMULATOR_HOST=localhost:9199`). 각 테스트 후 컬렉션 비움. Security Rules 자동 적용.
   → 시드/연결 코드·명령어: **`testing.md` Firebase 모킹/에뮬레이터**

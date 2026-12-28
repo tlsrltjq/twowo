@@ -18,4 +18,6 @@ export interface BingoBoard {
   photos: Record<string, CellPhoto>;
   startedAt: Date | null;
   completedAt: Date | null;
+  /** 이 휴대폰에서 시작하거나 고쳤고 아직 서버에 닿지 않았다 */
+  pending: boolean;
 }

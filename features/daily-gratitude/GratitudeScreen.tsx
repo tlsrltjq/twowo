@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { Lock } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useSubmit } from '../../components/useSubmit';
+import { useDailyText } from '../../components/useDailyText';
 import { useLive, usePages } from '../../core/firestore-hooks';
 import { Member, useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -40,15 +40,9 @@ export default function GratitudeScreen() {
     return { items: page.days, next: page.next };
   });
 
-  const [draft, setDraft] = useState('');
-  const [editing, setEditing] = useState(false);
-  const { busy: saving, failed, submit, clear } = useSubmit('daily-gratitude');
-  const stopEditing = () => { setEditing(false); setDraft(''); clear(); };
-  const save = () => {
-    if (coupleId && draft.trim()) void submit(() => setTodayGratitude({ coupleId, userId: me.uid, message: draft }), stopEditing);
-  };
-
   const written = mine.data ?? null;
+  const { draft, setDraft, editing, busy: saving, failed, start, stop, send: save } =
+    useDailyText('daily-gratitude', written?.message ?? null, message => setTodayGratitude({ coupleId: coupleId!, userId: me.uid, message }));
   const partnerWrote = Boolean(theirs.data);
   const readFailed = membersFailed || mine.failed || theirs.failed;
 
@@ -81,9 +75,9 @@ export default function GratitudeScreen() {
                           testID="btn-gratitude-save" onPress={save} loading={saving} disabled={!draft.trim()}
                           label={editing ? '고치기' : partnerWrote ? `적고 ${partner.name} 글 보기` : '적기'}
                         />
-                        {editing && <Button testID="btn-gratitude-cancel" label="그만두기" variant="secondary" onPress={stopEditing} disabled={saving} />}
+                        {editing && <Button testID="btn-gratitude-cancel" label="그만두기" variant="secondary" onPress={stop} disabled={saving} />}
                       </View>
-                    ) : <Entry person={me} text={written.message} styles={styles} onEdit={() => { setDraft(written.message); setEditing(true); }} testID="gratitude-mine" />}
+                    ) : <Entry person={me} text={written.message} styles={styles} onEdit={() => start(written.message)} testID="gratitude-mine" />}
 
                     {written && theirs.data ? <Entry person={partner} text={theirs.data.message} styles={styles} testID="gratitude-partner" />
                       : written ? <Text style={styles.wait}>{iGa(partner.name)} 적으면 같이 보여요</Text>

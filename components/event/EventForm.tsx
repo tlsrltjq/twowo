@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { AlignLeft, CalendarDays, Clock, MapPin, X } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,6 +30,7 @@ import { DatePicker } from '../DatePicker';
 import { Line, LineInput } from '../form/Line';
 import { useTried } from '../form/useTried';
 import { TimePicker } from '../TimePicker';
+import { useClose } from '../useCloseWhenDone';
 import { useModalOffset } from '../useModalOffset';
 import { useSubmit } from '../useSubmit';
 import { EVENT_TYPES } from './types';
@@ -72,7 +73,7 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   const { title, type: chosen, day, time, reminders } = values;
 
   // 저장이 끝난 것을 화면이 안 다음에 닫는다. 그래야 "버릴까요?"가 묻지 않는다.
-  useEffect(() => { if (leaving === 1) router.back(); else if (leaving > 1) router.dismiss(leaving); }, [leaving]);
+  useClose(leaving);
   usePreventRemove(leaving === 0 && changedKeys(values, initial).length > 0, ({ data }) => {
     if (busy) return;
     Alert.alert('쓰던 내용을 버릴까요?', undefined, [

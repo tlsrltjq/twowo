@@ -23,7 +23,7 @@
 | 나만 적음 | 내 문장과 "지우가 적으면 같이 보여요" |
 | 둘 다 적음 | 두 문장 한 묶음, 내 문장 옆 "고치기" |
 | 상대 글을 읽지 못함 | "불러오지 못했어요"와 다시 시도. "아직이에요"라고 하지 않는다 |
-| 저장 실패 | 입력을 유지하고 "저장하지 못했어요. 다시 눌러 주세요" |
+| 저장 실패 | 입력을 유지하고 "저장하지 못했어요. 다시 눌러 주세요". 뒤늦게 닿으면 저장한 것이 되고, 그사이 고쳐 적은 글이 있으면 고치는 중으로 이어 간다 |
 
 가림은 화면에서만 한다. 데이터는 상대 기기에도 내려온다(ADR-034).
 
@@ -47,7 +47,7 @@
 
 | BR | 종류 | 위치 | 테스트 |
 |----|------|------|--------|
-| BR-1 | 단위·통합 | features/daily-gratitude/\_\_tests\_\_/gratitude.test.ts, \_\_tests\_\_/integration/hostile-writes.test.ts | 오늘 날짜의 문서 하나, 다시 쓰면 글만 바뀜, 남의 자리에 쓰지 못함 |
+| BR-1 | 단위·화면·통합 | features/daily-gratitude/\_\_tests\_\_/gratitude.test.ts, \_\_tests\_\_/app/daily.test.tsx, \_\_tests\_\_/integration/hostile-writes.test.ts | 오늘 날짜의 문서 하나, 다시 쓰면 글만 바뀜, 뒤늦게 닿은 저장, 남의 자리에 쓰지 못함 |
 | BR-2 | 단위·화면 | gratitude.test.ts, \_\_tests\_\_/app/daily.test.tsx | 자정이 지나면 새 날에 씀, '[regression] 자정이 지나면 새 날의 빈 칸…' |
 | BR-3 | 단위 | features/daily-gratitude/\_\_tests\_\_/schema.test.ts, gratitude.test.ts | 1~100자 |
 | BR-4 | 단위·화면 | gratitude.test.ts, daily.test.tsx | 실시간, 가렸다가 적으면 열림 |

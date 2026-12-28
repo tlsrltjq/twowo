@@ -28,7 +28,7 @@ function read(snap: QueryDocumentSnapshot<DocumentData>): BingoBoard {
       const { uid, at } = v as { uid: string; at?: { toDate(): Date } | null };
       return [k, { uid, at: at?.toDate() ?? null }];
     })),
-    startedAt: d.startedAt?.toDate() ?? null, completedAt: d.completedAt?.toDate() ?? null,
+    startedAt: d.startedAt?.toDate() ?? null, completedAt: d.completedAt?.toDate() ?? null, pending: snap.metadata.hasPendingWrites,
   };
 }
 

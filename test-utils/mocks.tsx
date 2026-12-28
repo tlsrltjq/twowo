@@ -14,6 +14,8 @@ export const mockLeave = { blocked: false, tell: (_event: { data: { action: unkn
 export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => void }>();
 /** 화면이 다시 보일 때 부르는 것(useFocusEffect). 테스트에서는 refocus() 가 부른다. */
 export const mockFocus = new Set<() => void>();
+/** 이 화면 위에 다른 화면이 떠 있는지. 가려진 동안에는 useFocusEffect 가 부르지 않는다. */
+export const mockCover = { on: false };
 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
@@ -46,7 +48,7 @@ jest.mock('expo-router', () => {
     useNavigation: () => ({ dispatch: mockLeave.dispatch }),
     useNavigationContainerRef: () => null,
     useFocusEffect: (effect: () => void) => {
-      useEffect(effect, [effect]);
+      useEffect(() => (mockCover.on ? undefined : effect()), [effect]);
       useEffect(() => { mockFocus.add(effect); return () => { mockFocus.delete(effect); }; }, [effect]);
     },
     useIsFocused: () => true,

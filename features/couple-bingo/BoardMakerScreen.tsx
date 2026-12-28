@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useClose } from '../../components/useCloseWhenDone';
 import { useModalOffset } from '../../components/useModalOffset';
 import { useSubmit } from '../../components/useSubmit';
 import { useLive } from '../../core/firestore-hooks';
@@ -45,13 +46,16 @@ export default function BoardMakerScreen() {
   const [selected, setSelected] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
   const { submit, busy, failed } = useSubmit('bingo-start');
+  // 시작하지 못했다고 한 판이 뒤늦게 닿았으면 시작한 것이다. 다시 누르게 두면 그사이 상대가 채운 칸이 지워진다.
+  const landed = !busy && boards.data?.current?.id === id && !boards.data.current.pending;
+  const over = started || landed;
   const scroll = useRef<ScrollView>(null);
   const heights = useRef({ view: 0, board: 0 });
   const cells = useMemo(() => items.map(text => ({ text, done: false, photo: null, saving: false })), [items]);
   const blanks = items.filter(text => text.trim() === '').length;
 
-  useEffect(() => { if (started) router.back(); }, [started]);
-  usePreventRemove(!started && items.some((text, i) => text !== DEFAULT_BINGO_ITEMS[i]), ({ data }) => {
+  useClose(over ? 1 : 0);
+  usePreventRemove(!over && items.some((text, i) => text !== DEFAULT_BINGO_ITEMS[i]), ({ data }) => {
     if (busy) return;
     Alert.alert('만들던 판을 버릴까요?', undefined, [
       { text: '계속 만들기', style: 'cancel' },

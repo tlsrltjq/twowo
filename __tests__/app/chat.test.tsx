@@ -9,7 +9,7 @@ import { FlatList, StyleSheet } from 'react-native';
 import ChatTab from '../../app/(tabs)/chat';
 import { choosePhotos } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { answerWrites, erase, failNextWrite, failPages, failReads, holdWrites, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, startOffline, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerWrites, erase, failNextWrite, failPages, failReads, holdWrites, pass, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, startOffline, stored, storedUnder, tap } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhotos: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -500,7 +500,7 @@ describe('[BR-13] 고정', () => {
     long(); resetPin('3');
     await show();
     await setOnline(false);
-    await tap('pinned'); await settle();
+    await tap('pinned'); await pass(2000);
     expect(screen.getByTestId('chat-note')).toHaveTextContent('그 말까지 불러오지 못했어요');
   });
 });

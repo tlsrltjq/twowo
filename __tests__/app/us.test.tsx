@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import UsScreen from '../../app/(tabs)/us';
 import AlbumScreen from '../../app/album/[period]';
 import { yearBefore } from '../../components/today/useLastYear';
-import { answerAlert, failPages, failReads, holdReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, failPages, failReads, holdReads, pass, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
 
 const photo = (id: string, date: string, more: object = {}) => seed(`couples/c1/album/${id}`, {
   date, source: 'food', sourceId: `food-${id}`, ref: `fsphoto:c1/${id}`, thumb: 'data:image/jpeg;base64,QUJD', by: 'u1', createdAt: new Date(`${date}T03:00:00Z`), ...more,
@@ -77,7 +77,7 @@ describe('쌓는 기록', () => {
       return real(q);
     });
     await renderApp(<UsScreen />);
-    await act(async () => { await jest.advanceTimersByTimeAsync(1600); });
+    await pass(1600);
     count().mockImplementation(real);
     expect(screen.getByTestId('record-our-playlist')).toHaveTextContent('시작하기', { exact: false });
     expect(screen.getByTestId('record-gift-wishlist')).toHaveTextContent('불러오지 못했어요', { exact: false });

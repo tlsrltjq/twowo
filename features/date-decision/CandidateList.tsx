@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
@@ -46,6 +46,13 @@ export function CandidateList({ candidates, draft, onDraft, last, onOpenLast }: 
   const title = draft.text.trim();
   // 방금 보낸 것은 답이 오기 전에도 목록에 있다. 그것과 겹친다고 하지 않는다.
   const already = candidates.some(c => c.title === title && c.id !== draft.id);
+  // 저장하지 못했다고 한 후보가 뒤늦게 닿았으면 끝난 것이다. 그사이 고쳐 적은 글은 다음 후보가 된다.
+  const landed = add.busy ? undefined : candidates.find(c => c.id === draft.id && !c.pending);
+  useEffect(() => {
+    if (!landed) return;
+    add.clear();
+    onDraft({ id: newCandidateId(), text: landed.title === title ? '' : draft.text });
+  }, [landed?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- 닿은 순간에 한 번만 본다
   const enough = candidates.length > 1;
   const send = () => {
     if (title && !already) void add.submit(() => addCandidate(coupleId, me.uid, title, draft.id), () => onDraft({ id: newCandidateId(), text: '' }));

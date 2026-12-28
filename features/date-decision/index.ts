@@ -2,11 +2,19 @@ import { collection, deleteDoc, doc, DocumentData, getDocsFromServer, limit, ord
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
+import { steadily } from '../../core/utils/firestore';
 import { transact } from '../../core/utils/transact';
 
 export const TITLE_MAX = 60;
 
-export interface DateCandidate { id: string; title: string; createdBy: string; createdAt: Date }
+export interface DateCandidate {
+  id: string;
+  title: string;
+  createdBy: string;
+  createdAt: Date;
+  /** 이 휴대폰에서 적었고 아직 서버에 닿지 않았다 */
+  pending: boolean;
+}
 
 export interface VoteSession {
   id: string;
@@ -28,7 +36,7 @@ const candidates = () => collection(db, 'dateCandidates');
 
 const toCandidate = (d: QueryDocumentSnapshot): DateCandidate => {
   const data = d.data({ serverTimestamps: 'estimate' });
-  return { id: d.id, title: data['title'], createdBy: data['createdBy'], createdAt: data['createdAt']?.toDate() ?? new Date() };
+  return { id: d.id, title: data['title'], createdBy: data['createdBy'], createdAt: data['createdAt']?.toDate() ?? new Date(), pending: d.metadata.hasPendingWrites };
 };
 
 const toSession = (d: QueryDocumentSnapshot): VoteSession => {
@@ -86,10 +94,12 @@ export async function startNewRound(coupleId: string, uid: string, pool?: string
   if (already) return already.id;
   const ref = doc(sessions());
   await setDoc(ref, { coupleId, status: 'in_progress', choices: {}, ...(pool ? { pool } : {}), startedAt: serverTimestamp() });
-  // 둘이 함께 눌러 두 개가 생겼으면 나중 것만 남긴다. 먼저 것이 남으면 이번 고르기가 끝난 뒤에 다시 떠오른다.
+  // 둘이 함께 눌러 두 개가 생겼으면 하나만 남긴다. 나머지가 남으면 이번 고르기가 끝난 뒤에 다시 떠오른다.
+  // 이미 고른 사람이 있는 것을 남기고, 없으면 나중 것을 남긴다.
   // 겹쳤는지 보지 못했거나, 상대도 같은 것을 거두는 중이라 거절돼도 시작은 된 것이다.
-  const [kept, ...extra] = await open(5).catch(() => []);
-  await Promise.all(extra.map(round => cancelRound(round.id, uid).catch(() => {})));
+  const rounds = await steadily(() => open(5)).catch(() => []);
+  const kept = rounds.find(round => Object.keys(round.data()['choices'] ?? {}).length > 0) ?? rounds[0];
+  await Promise.all(rounds.filter(round => round !== kept).map(round => cancelRound(round.id, uid).catch(() => {})));
   return kept?.id ?? ref.id;
 }
 

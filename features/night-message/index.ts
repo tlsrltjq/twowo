@@ -15,6 +15,8 @@ export interface NightMessage {
   type: MessageType;
   text: string;
   sentAt: Date;
+  /** 이 휴대폰에서 보냈고 아직 서버에 닿지 않았다 */
+  pending: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -32,7 +34,7 @@ export function greetingTypeAt(now: Date = new Date()): MessageType {
 
 function read(snap: QueryDocumentSnapshot<DocumentData>): NightMessage {
   const d = snap.data();
-  return { id: snap.id, userId: d.userId, date: d.date, type: d.type, text: d.text, sentAt: tsToDate(d.sentAt) };
+  return { id: snap.id, userId: d.userId, date: d.date, type: d.type, text: d.text, sentAt: tsToDate(d.sentAt), pending: snap.metadata.hasPendingWrites };
 }
 
 // BR-NM1: 하루에 종류마다 하나. 다시 보내면 고친다. BR-NM2: 1~100자

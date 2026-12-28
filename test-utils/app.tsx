@@ -7,7 +7,7 @@ import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';
 import { MealUploadsProvider } from '../features/daily-food/useMealUploads';
-import { mockFocus, mockLeave, mockNet, mockPickers } from './mocks';
+import { mockCover, mockFocus, mockLeave, mockNet, mockPickers } from './mocks';
 
 const fake = require('../__mocks__/firebase');
 export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
@@ -83,10 +83,14 @@ export function setClock(kst: string) {
  * waitFor 에 async 함수를 주지 않는다. 시계를 세운 테스트에서는 act 가 겹쳐, 다음 테스트의 화면이 그려지지 않는다.
  */
 export const settle = () => act(async () => { await new Promise(done => { setImmediate(done); }); });
+/** 시계를 ms 만큼 돌린다. 끊겨서 다시 읽기(steadily, 모두 2초)가 끝나기를 기다릴 때 쓴다. */
+export const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 /** 앱을 다시 앞으로 가져온다 */
 export const comeBack = () => act(async () => { appState.forEach(tell => tell('active')); });
+/** 이 화면 위에 다른 화면이 열린다. refocus() 로 돌아온다. */
+export const cover = () => { mockCover.on = true; };
 /** 다른 화면에 갔다가 이 화면으로 돌아온다 */
-export const refocus = () => act(async () => { mockFocus.forEach(run => run()); });
+export const refocus = () => act(async () => { mockCover.on = false; mockFocus.forEach(run => run()); });
 export const setOnline = (online: boolean) => act(async () => {
   fake.setMockOffline(!online); mockNet.online = online;
   if (online) fake.setMockCold(null);
@@ -123,7 +127,7 @@ export function resetApp(couple: Record<string, unknown> = {}) {
   fake.resetMockDb();
   onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); updateDoc.mockImplementation(normal.updateDoc); getDocsFromServer.mockImplementation(normal.getDocsFromServer);
   fake.setMockOffline(false); mockNet.online = true; mockNet.listeners.clear();
-  setParams({}); setPath('/'); setSegments(['(tabs)']); mockLeave.blocked = false; mockPickers.clear();
+  setParams({}); setPath('/'); setSegments(['(tabs)']); mockLeave.blocked = false; mockCover.on = false; mockPickers.clear();
   appState = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, tell: (s: string) => void) => {
     appState.push(tell);

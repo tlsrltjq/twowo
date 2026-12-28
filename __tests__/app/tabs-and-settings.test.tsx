@@ -7,7 +7,7 @@ import TabsLayout from '../../app/(tabs)/_layout';
 import FeaturesScreen from '../../app/settings/features';
 import SinceScreen from '../../app/settings/since';
 import { setSince } from '../../core/couple/since';
-import { answerWrites, failNextWrite, holdWrites, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
+import { answerWrites, cover, failNextWrite, holdWrites, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); });
 afterEach(restoreApp);
@@ -91,6 +91,18 @@ describe('사귄 날', () => {
     await view.unmount();
     await answerWrites(true);
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('[regression] 저장하는 사이 알림을 눌러 다른 화면이 위에 열렸으면, 그 화면을 닫지 않고 돌아왔을 때 이 화면을 닫는다', async () => {
+    await renderApp(<SinceScreen />);
+    await pickOn('picker-since', 2026, 12, 28, 12);
+    holdWrites();
+    await tap('btn-since-save');
+    cover();
+    await answerWrites(true);
+    expect(router.back).not.toHaveBeenCalled();
+    await refocus();
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 
   it('[BR-AN1] 아직 오지 않은 날은 정할 수 없다', async () => {

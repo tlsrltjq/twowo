@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useSubmit } from '../../components/useSubmit';
+import { useDailyText } from '../../components/useDailyText';
 import { useLive, usePages } from '../../core/firestore-hooks';
 import { Member, useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { formatClock, formatDayLong, toKSTTime } from '../../core/utils/date';
 import { eunNeun } from '../../core/utils/josa';
+import { useOffline } from '../../core/utils/useOffline';
 import { useHourKST, useTodayKST } from '../../core/utils/useToday';
 import { Avatar } from '../../design-system/Avatar';
 import { Chip } from '../../design-system/Chip';
@@ -56,23 +57,19 @@ export default function NightMessageScreen() {
     .filter(day => day.messages.length > 0);
 
   const theirs = live.data?.[partner.uid] ?? null;
-  const [draft, setDraft] = useState('');
-  const [editing, setEditing] = useState(false);
-  const { busy: sending, failed, submit, clear } = useSubmit('night-message');
-  /** 보내기 전의 내 말. 보낸 말은 서버의 답보다 먼저 이 휴대폰의 구독에 들어오므로, 닿을 때까지는 이것을 보여 준다. */
-  const [before, setBefore] = useState<NightMessage | null>(null);
-  const mine = sending || failed ? before : live.data?.[me.uid] ?? null;
-  const stopEditing = () => { setEditing(false); setDraft(''); clear(); };
-  const change = (next: MessageType) => { if (next !== type) { setPicked(next); stopEditing(); } };
+  const own = live.data?.[me.uid] ?? null;
+  const { draft, setDraft, editing, busy: sending, failed, start, stop, send } =
+    useDailyText('night-message', own && !own.pending ? own.text : null, text => sendNightMessage(coupleId!, me.uid, type, text));
+  /** 서버에 닿은 내 말. 보낸 말은 서버의 답보다 먼저 이 휴대폰의 구독에 들어온다. */
+  const arrived = useRef(new Map<string, NightMessage>()).current;
+  if (own && !own.pending) arrived.set(own.id, own);
+  const offline = useOffline();
+  // 닿을지 모르는 말을 보낸 것처럼 보여 주지 않는다. 그 전에 닿은 말을 보여 준다.
+  const mine = own?.pending && (sending || failed || offline) ? arrived.get(own.id) ?? null : own;
+  const change = (next: MessageType) => { if (next !== type) { setPicked(next); stop(); } };
 
   /** 쓰는 도중에 시간대가 바뀌어도 쓰던 인사의 종류를 지킨다 */
   const write = (text: string) => { setPicked(type); setDraft(text); };
-
-  const send = () => {
-    if (!coupleId || !draft.trim()) return;
-    setBefore(mine);
-    void submit(() => sendNightMessage(coupleId, me.uid, type, draft), stopEditing);
-  };
 
   return (
     <SafeAreaView testID="screen-night-message" style={styles.screen} edges={['top']}>
@@ -107,7 +104,7 @@ export default function NightMessageScreen() {
                       {mine && <Text style={styles.time}>{clock(mine.sentAt)}</Text>}
                     </View>
                     {mine && !editing && (
-                      <Pressable testID="btn-message-edit" accessibilityRole="button" style={styles.edit} onPress={() => { setDraft(mine.text); setEditing(true); }}>
+                      <Pressable testID="btn-message-edit" accessibilityRole="button" style={styles.edit} onPress={() => start(mine.text)}>
                         <Text style={styles.editText}>고치기</Text>
                       </Pressable>
                     )}
@@ -128,7 +125,7 @@ export default function NightMessageScreen() {
             testID="message"
             value={draft} onChange={write} onSubmit={send} busy={sending} maxLength={TEXT_MAX} autoFocus={editing}
             placeholder={type === 'morning' ? `${partner.name}에게 아침 인사` : `${partner.name}에게 잘자 한 마디`} submitLabel="보내기"
-            failed={failed ? '보내지 못했어요. 다시 눌러 주세요' : null} onCancel={editing ? stopEditing : undefined}
+            failed={failed ? '보내지 못했어요. 다시 눌러 주세요' : null} onCancel={editing ? stop : undefined}
             above={
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.quick}>
                 {QUICK[type].map(q => <Chip key={q} label={q} onPress={() => write(q)} disabled={sending} />)}

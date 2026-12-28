@@ -10,7 +10,7 @@ import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
 import { MoodCheck } from '../../features/mood-share';
 import { MoodSheet } from '../../features/mood-share/MoodSheet';
 import NightMessageScreen from '../../features/night-message/NightMessageScreen';
-import { answerAlert, answerWrites, comeBack, failNextWrite, failPages, failReads, holdWrites, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, answerWrites, comeBack, failNextWrite, failPages, failReads, holdWrites, pass, renderApp, resetApp, restoreApp, seed, setClock, setOnline, setParams, settle, stored, storedUnder, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
@@ -93,10 +93,51 @@ describe('자기 전 한 마디', () => {
     await setOnline(false);
     expect(screen.getByText('보내지 못했어요. 다시 눌러 주세요')).toBeTruthy();
     expect(screen.getByTestId('my-message')).toHaveTextContent('잘 자', { exact: false });
-    await answerWrites(false);
     await tap('message-cancel');
     expect(screen.queryByTestId('message-input')).toBeNull();
     expect(screen.getByTestId('my-message')).toHaveTextContent('잘 자', { exact: false });
+    await answerWrites(false);
+    expect(screen.getByTestId('my-message')).toHaveTextContent('잘 자', { exact: false });
+  });
+
+  it('[regression] 끊겨서 닿지 못한 말은 다른 인사를 보고 오거나 화면을 다시 열어도 보낸 것처럼 보이지 않고, 닿으면 보낸 것이 된다', async () => {
+    const view = await renderApp(<NightMessageScreen />);
+    await fireEvent.changeText(screen.getByTestId('message-input'), '좋은 꿈 꿔');
+    holdWrites();
+    await tap('message-send');
+    await setOnline(false);
+    await tap('tab-morning');
+    await tap('tab-night');
+    expect(screen.getByTestId('my-message')).toHaveTextContent('아직 안 남겼어요', { exact: false });
+    await act(async () => { view.unmount(); });
+    await renderApp(<NightMessageScreen />);
+    expect(screen.getByTestId('my-message')).toHaveTextContent('아직 안 남겼어요', { exact: false });
+    expect(screen.getByTestId('message-input')).toBeTruthy();
+
+    await setOnline(true);
+    await answerWrites(true);
+    expect(screen.getByTestId('my-message')).toHaveTextContent('좋은 꿈 꿔', { exact: false });
+    expect(screen.queryByTestId('message-input')).toBeNull();
+  });
+
+  it.each([
+    ['그대로 두었으면 입력이 닫힌다', null],
+    ['그사이 고쳐 적은 글은 이어서 고친다', '내일 봐'],
+  ])('[regression] 보내지 못했다고 한 말이 뒤늦게 닿으면 보낸 것이 된다. %s', async (_name, rewritten) => {
+    await renderApp(<NightMessageScreen />);
+    await fireEvent.changeText(screen.getByTestId('message-input'), '좋은 꿈 꿔');
+    holdWrites();
+    await tap('message-send');
+    await setOnline(false);
+    expect(screen.getByText('보내지 못했어요. 다시 눌러 주세요')).toBeTruthy();
+    if (rewritten) await fireEvent.changeText(screen.getByTestId('message-input'), rewritten);
+    await setOnline(true);
+    await answerWrites(true);
+    expect(screen.queryByText('보내지 못했어요. 다시 눌러 주세요')).toBeNull();
+    expect(screen.getByTestId('my-message')).toHaveTextContent('좋은 꿈 꿔', { exact: false });
+    if (!rewritten) { expect(screen.queryByTestId('message-input')).toBeNull(); return; }
+    expect(screen.getByTestId('message-input').props.value).toBe(rewritten);
+    expect(screen.getByTestId('message-cancel')).toBeTruthy();
   });
 
   it('[BR-NM4] 새벽 1시에 보낸 잘자는 어젯밤 것으로 이어지고, 5시가 지나면 새로 쓴다', async () => {
@@ -139,6 +180,7 @@ describe('자기 전 한 마디', () => {
     seed('nightMessages/c1_u2_2026-12-27_night', { coupleId: 'c1', userId: 'u2', date: '2026-12-27', type: 'night', text: '어제의 잘자', sentAt: new Date() });
     await setOnline(false);
     await renderApp(<NightMessageScreen />);
+    await pass(2000);
     expect(screen.getByTestId('history-failed')).toBeTruthy();
     await setOnline(true);
     await waitFor(() => expect(screen.getByText('어제의 잘자')).toBeTruthy());
@@ -203,6 +245,26 @@ describe('오늘의 고마움', () => {
     await tap('btn-gratitude-save');
     expect(screen.getByTestId('save-failed')).toBeTruthy();
     expect(screen.getByTestId('input-gratitude').props.value).toBe('고마워');
+  });
+
+  it('[regression] 저장하지 못했다고 한 글이 뒤늦게 닿으면 저장한 것이 되고, 그 뒤에 고칠 때 앞의 실패가 남아 있지 않다', async () => {
+    await renderApp(<GratitudeScreen />);
+    const cutThenLand = async (text: string) => {
+      await fireEvent.changeText(screen.getByTestId('input-gratitude'), text);
+      holdWrites();
+      await tap('btn-gratitude-save');
+      await setOnline(false);
+      expect(screen.getByTestId('save-failed')).toBeTruthy();
+      await setOnline(true);
+      await answerWrites(true);
+      holdWrites(false);
+      expect(screen.queryByTestId('input-gratitude')).toBeNull();
+      expect(screen.getByTestId('gratitude-mine')).toHaveTextContent(text, { exact: false });
+    };
+    await cutThenLand('데리러 와 줘서');
+    await tap('btn-gratitude-edit');
+    expect(screen.queryByTestId('save-failed')).toBeNull();
+    await cutThenLand('데리러 와 줘서 고마워');
   });
 
   it('[regression] 자정이 지나면 새 날의 빈 칸이 되고, 어제 글은 지난 고마움으로 내려간다', async () => {

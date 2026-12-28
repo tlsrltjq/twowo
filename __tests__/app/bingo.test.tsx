@@ -9,7 +9,7 @@ import BingoHistoryScreen from '../../features/couple-bingo/BingoHistoryScreen';
 import BingoScreen from '../../features/couple-bingo/BingoScreen';
 import BoardMakerScreen from '../../features/couple-bingo/BoardMakerScreen';
 import { DEFAULT_BINGO_ITEMS } from '../../features/couple-bingo/defaultItems';
-import { answerAlert, failNextWrite, failPages, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, stored, storedUnder, tap, tapOutside, tryToLeave } from '../../test-utils/app';
+import { answerAlert, answerWrites, cover, failNextWrite, failPages, failReads, holdWrites, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tapOutside, tryToLeave } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhoto: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -179,6 +179,32 @@ describe('판 만들기', () => {
     expect(items[3]).toBe('별 보기');
     expect(items.filter(item => DEFAULT_BINGO_ITEMS.includes(item))).toHaveLength(24);
     expect(new Set(items).size).toBe(25);
+  });
+
+  it('[regression] [BR-9] 시작하지 못했다고 한 판이 뒤늦게 닿으면 시작한 것이 된다. 다시 누르게 두면 그사이 상대가 채운 칸이 지워진다', async () => {
+    await open();
+    await tap('cell-0'); await fireEvent.changeText(input(), '별 보기'); await tap('btn-cell-done');
+    holdWrites();
+    await tap('btn-start');
+    await setOnline(false);
+    expect(screen.getByTestId('save-failed')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    await setOnline(true);
+    await answerWrites(true);
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(await tryToLeave()).toBe(true); // 만들던 판을 버릴지 묻지 않는다
+    expect(storedUnder('bingoBoards/')).toEqual([[expect.any(String), expect.objectContaining({ status: 'active', items: expect.arrayContaining(['별 보기']) })]]);
+  });
+
+  it('[regression] 시작하는 사이 알림을 눌러 다른 화면이 위에 열렸으면, 그 화면을 닫지 않고 돌아왔을 때 이 화면을 닫는다', async () => {
+    await open();
+    holdWrites();
+    await tap('btn-start');
+    cover();
+    await answerWrites(true);
+    expect(router.back).not.toHaveBeenCalled();
+    await refocus();
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 
   it('만드는 사이 상대가 새 판을 시작했으면 먼저 묻는다', async () => {

@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import EditEventScreen from '../../app/event/edit/[id]';
 import NewEventScreen from '../../app/event/new';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { answerAlert, answerWrites, erase, failNextWrite, holdWrites, left, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
+import { answerAlert, answerWrites, cover, erase, failNextWrite, holdWrites, left, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
 
 let alert: jest.SpyInstance;
 beforeEach(() => { resetApp(); setClock('2026-12-28 14:00'); alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}); });
@@ -56,6 +56,26 @@ describe('새 일정', () => {
     expect(events()).toHaveLength(1);
   });
 
+  it('[BR-12][regression] 저장됐는데 답만 받지 못해 다시 눌러도, 그사이 상대가 붙인 사진을 떼지 않는다', async () => {
+    await renderApp(<NewEventScreen />);
+    await type('input-event-title', '저녁');
+    await type('input-event-memo', '예약 확인');
+    holdWrites();
+    await tap('btn-event-save');
+    await setOnline(false);
+    expect(screen.getByTestId('save-failed')).toBeTruthy();
+    await setOnline(true);
+    await answerWrites(true);
+    holdWrites(false);
+    const [[path, made]] = storedUnder('calendarEvents/') as [[string, Record<string, unknown>]];
+    await act(async () => { seed(path, { ...made, photoIds: ['p1'], coverPhotoId: 'p1' }); });
+    await type('input-event-memo', '');
+    await tap('btn-event-save');
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(events()).toEqual([expect.objectContaining({ title: '저녁', photoIds: ['p1'], coverPhotoId: 'p1', createdBy: 'u1' })]);
+    expect(stored(path)!.memo).not.toBe('예약 확인');
+  });
+
   it('[regression] 인터넷이 끊겨 있으면 저장이 멈춰 있지 않고 바로 알린다', async () => {
     await renderApp(<NewEventScreen />);
     await type('input-event-title', '저녁');
@@ -64,6 +84,18 @@ describe('새 일정', () => {
     expect(await screen.findByTestId('save-failed')).toBeTruthy();
     expect(screen.getByTestId('btn-event-save').props.accessibilityState.busy).toBe(false);
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('[regression] 저장하는 사이 알림을 눌러 다른 화면이 위에 열렸으면, 그 화면을 닫지 않고 돌아왔을 때 이 화면을 닫는다', async () => {
+    await renderApp(<NewEventScreen />);
+    await type('input-event-title', '저녁');
+    holdWrites();
+    await tap('btn-event-save');
+    cover();
+    await answerWrites(true);
+    expect(router.back).not.toHaveBeenCalled();
+    await refocus();
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 
   it('제목이 비면 저장할 수 없다', async () => {

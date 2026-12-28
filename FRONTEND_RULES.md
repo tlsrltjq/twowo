@@ -24,7 +24,7 @@
 - 여러 상태에서 열리는 화면(약관, 계정 삭제)의 뒤로 가기는 `components/goBack.ts`를 쓴다.
 - 이벤트 생성 = modal, 상세 = push. 꺼 둔 기능은 오늘·우리 탭에서 빠지고 탭은 그대로 둔다.
 - 에러 바운더리 2단: `app/_layout.tsx`(치명) + `(tabs)/_layout.tsx`(탭 격리). 둘 다 `components/Crashed`를 `ErrorBoundary`로 내보낸다.
-- 저장이 끝나고 닫는 화면은 `router.back()`을 바로 부르지 않고 `components/useCloseWhenDone`을 쓴다. 저장하는 사이 밀어서 나간 사람에게서 그 앞의 화면까지 닫지 않게 한다.
+- 저장이 끝나고 닫는 화면은 `router.back()`을 바로 부르지 않고 `components/useCloseWhenDone`을 쓴다. 저장하는 사이 밀어서 나갔거나 알림을 눌러 다른 화면이 위에 열렸을 때, 엉뚱한 화면을 닫지 않게 한다. 닫을 화면이 둘이면 같은 파일의 `useClose`를 쓴다.
   → 전체 라우트 트리·진입 분기 코드: **`docs/_archive/frontend.md` 네비게이션 구조**
 
 ## 폼
@@ -34,6 +34,7 @@
 - 쌓는 기록처럼 목록에서 시트로 보고 고치는 화면은 `components/records`의 부품을 쓴다.
 - 저장·보내기 버튼은 `components/useSubmit.ts`로 만든다. 두 번 눌러도 한 번만 저장하고, 실패하면 입력을 지우지 않고 알리며, 햅틱을 함께 낸다.
 - "저장하지 못했어요"라고 한 저장도 나중에 서버에 닿을 수 있다. 그래서 켜고 끄는 버튼은 실패한 뒤 다시 누르면 지금 값을 뒤집지 않고 하려던 값을 다시 보낸다. 고치는 폼은 `components/form/useTried.ts`로 앞에서 저장하려 했던 칸도 함께 적는다.
+- 뒤늦게 닿은 것이 구독으로 보이면 저장한 것으로 치고 실패 표시를 거둔다(`components/useDailyText.ts`, 어디 갈까의 후보, 빙고의 판 만들기). 이 휴대폰에서 쓴 것은 서버에 닿기 전에도 구독에 보이므로 `metadata.hasPendingWrites`로 가린다. 새로 만드는 저장을 다시 누르면 그사이 상대가 더한 것(사진, 채운 칸)을 덮지 않는다.
   → 코드 예시: **`docs/_archive/frontend.md` 폼 처리**
 
 ## 데이터 페칭 / 상태

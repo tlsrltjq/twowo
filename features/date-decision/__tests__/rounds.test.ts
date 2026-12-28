@@ -48,10 +48,10 @@ describe('고르기 시작', () => {
   });
 
   /** 없는 것을 확인하고 새로 만드는 그 사이에 상대의 라운드가 먼저 생겼다 */
-  const partnerPresses = (startedAt: Date) => {
+  const partnerPresses = (startedAt: Date, choices: Record<string, string> = {}) => {
     const real = setDoc.getMockImplementation()!;
     setDoc.mockImplementationOnce(async (...args: Parameters<typeof setDoc>) => {
-      seedMockDb('voteSessions/theirs', { coupleId: 'c1', status: 'in_progress', choices: {}, startedAt });
+      seedMockDb('voteSessions/theirs', { coupleId: 'c1', status: 'in_progress', choices, startedAt });
       return real(...args);
     });
   };
@@ -67,6 +67,21 @@ describe('고르기 시작', () => {
   it('[regression] [BR-3] 내 것이 먼저였으면 내 것을 거두고 상대의 라운드에 함께한다', async () => {
     partnerPresses(new Date(Date.now() + 500));
     expect(await startNewRound('c1', 'u1')).toBe('theirs');
+    expect(under('voteSessions/').map(([, r]) => r['status']).sort()).toEqual(['cancelled', 'in_progress']);
+  });
+
+  it('[regression] [BR-3] 내 것이 늦게 닿는 사이 상대가 이미 골랐으면, 고른 것을 버리지 않고 상대의 라운드에 함께한다', async () => {
+    partnerPresses(new Date(Date.now() - 5000), { u2: 'escape' });
+    expect(await startNewRound('c1', 'u1')).toBe('theirs');
+    expect(get('voteSessions/theirs')).toMatchObject({ status: 'in_progress', choices: { u2: 'escape' } });
+    expect(under('voteSessions/').map(([, r]) => r['status']).sort()).toEqual(['cancelled', 'in_progress']);
+  });
+
+  it('[regression] [BR-3] 겹쳤는지 볼 때 잠깐 끊겨도 다시 보고 하나만 남긴다', async () => {
+    partnerPresses(new Date(Date.now() - 500));
+    const real = getDocsFromServer.getMockImplementation()!;
+    getDocsFromServer.mockImplementationOnce(real).mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+    await startNewRound('c1', 'u1');
     expect(under('voteSessions/').map(([, r]) => r['status']).sort()).toEqual(['cancelled', 'in_progress']);
   });
 
@@ -143,7 +158,7 @@ describe('[BR-12] 하나 뽑기', () => {
 
 describe('결과 읽기', () => {
   const round = (patch: Partial<VoteSession>): VoteSession => ({ id: 'v', status: 'revealed', choices: {}, titles: {}, pool: null, drawnId: null, startedAt: null, revealedAt: null, ...patch });
-  const LIST: DateCandidate[] = [{ id: 'movie', title: '영화관', createdBy: 'u1', createdAt: new Date(0) }];
+  const LIST: DateCandidate[] = [{ id: 'movie', title: '영화관', createdBy: 'u1', createdAt: new Date(0), pending: false }];
 
   it('같이 고른 곳이나 뽑힌 곳이 정해진 곳이고, 다르면 정해지지 않았다', () => {
     expect(decidedId(round({ choices: { u1: 'escape', u2: 'escape' } }))).toBe('escape');

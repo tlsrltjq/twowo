@@ -55,30 +55,38 @@ const emitDoc = (path: string) => {
   queryListeners.forEach(tell => tell());
 };
 
+const failure = (code: string) => Object.assign(new Error(code), { code });
+
 /**
  * 서버의 답을 기다리는 쓰기. 실제 SDK 처럼 이 기기에는 바로 보이고, 답이 올 때까지 끝나지 않으며, 서버가 넣는 시각은 비어 있다.
  * setMockHolding(true) 뒤의 setDoc·updateDoc·deleteDoc 이 여기에 걸리고 answerMockWrites 로 한꺼번에 받아들이거나 거절한다.
+ * 트랜잭션은 받아들여진 뒤에야 보인다.
  */
 const held = new Map<string, { ok: () => void; no: (e: Error) => void; was: Record<string, any> | undefined }>();
+const heldCommits = new Set<{ ok: () => void; no: (e: Error) => void }>();
 let mockHolding = false;
 export const setMockHolding = (on: boolean) => { mockHolding = on; };
 export const answerMockWrites = (accepted: boolean) => {
-  const all = [...held];
-  held.clear();
+  const all = [...held], commits = [...heldCommits];
+  held.clear(); heldCommits.clear();
   for (const [path, { ok, no, was }] of all) {
-    if (accepted) { ok(); emitDoc(path); continue; }
-    no(new Error('permission-denied'));
+    if (accepted) { if (store.has(path)) store.set(path, atCommit(store.get(path)!)); ok(); emitDoc(path); continue; }
+    no(failure('permission-denied'));
     setImmediate(() => { if (was) store.set(path, was); else store.delete(path); emitDoc(path); }); // 거절을 먼저 알리고, 그다음에 쓰기 전으로 돌아간다
   }
+  for (const { ok, no } of commits) if (accepted) ok(); else no(failure('permission-denied'));
 };
-/** 붙잡아 두는 중이면 답이 올 때까지 끝나지 않는 약속 */
+/** 붙잡아 두는 중이거나 끊겨 있으면 답이 올 때까지 끝나지 않는 약속. 끊겨서 기다리던 것은 이어지면 닿는다. */
 const waitForServer = (path: string, was: Record<string, any> | undefined) =>
-  mockHolding ? new Promise<void>((ok, no) => { held.set(path, { ok, no, was: held.has(path) ? held.get(path)!.was : was }); }) : undefined;
+  mockHolding || mockOffline ? new Promise<void>((ok, no) => { held.set(path, { ok, no, was: held.has(path) ? held.get(path)!.was : was }); }) : undefined;
 const stamped = new WeakSet<object>();
-const unstamped = (data: Record<string, any>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v && typeof v === 'object' && stamped.has(v) ? null : v]));
+const mapStamps = (data: Record<string, any>, to: () => Date | null) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v && typeof v === 'object' && stamped.has(v) ? to() : v]));
+const unstamped = (data: Record<string, any>) => mapStamps(data, () => null);
+/** 서버가 넣는 시각은 보낸 때가 아니라 받아들인 때다 */
+const atCommit = (data: Record<string, any>) => mapStamps(data, serverTimestamp);
 
 export const resetMockDb = () => {
-  store.clear(); listeners.clear(); queryListeners.clear(); held.clear(); unconfirmed.clear(); mockHolding = false; mockCached = null; _autoId = 1;
+  store.clear(); listeners.clear(); queryListeners.clear(); held.clear(); heldCommits.clear(); unconfirmed.clear(); mockHolding = false; mockCached = null; _autoId = 1;
 };
 export const seedMockDb  = (path: string, data: Record<string, any>) => { store.set(path, data); emitDoc(path); };
 export const getMockDb   = () => new Map(store);
@@ -153,15 +161,38 @@ export const deleteDoc = jest.fn(async (ref: DocRef) => {
   await answer;
 });
 
+/**
+ * 실제 SDK 처럼, 적은 것은 서버가 받아들인 뒤에 한꺼번에 보이고, 끊겨 있으면 실패하며, 적은 뒤에는 읽을 수 없다.
+ * 두 사람이 함께 쓸 때의 격리는 없다. 그것이 중요하면 통합 테스트에서 본다.
+ */
 export const runTransaction = jest.fn(async (_db: any, updateFn: (tx: any) => Promise<any>) => {
-  // 매우 단순화된 트랜잭션 — 실제 격리 X. BR-5 같이 트랜잭션 자체의 ACID 가 중요한 경우는 통합 테스트에서.
+  const writes: { path: string; run: () => Promise<void> }[] = [];
+  const add = (path: string, run: () => Promise<void>) => { writes.push({ path, run }); return tx; };
   const tx = {
-    get: async (ref: DocRef) => getDoc(ref),
-    set: async (ref: DocRef, data: any, opts?: any) => setDoc(ref, data, opts),
-    update: async (ref: DocRef, patch: any) => updateDoc(ref, patch),
-    delete: async (ref: DocRef) => deleteDoc(ref),
+    get: async (ref: DocRef) => {
+      if (writes.length > 0) throw new Error('Firestore transactions require all reads to be executed before all writes.');
+      if (mockOffline) throw failure('unavailable');
+      return getDoc(ref);
+    },
+    set: (ref: DocRef, data: any, opts?: any) => add(ref.path, () => setDoc(ref, atCommit(data), opts)),
+    update: (ref: DocRef, patch: any) => add(ref.path, () => updateDoc(ref, atCommit(patch))),
+    delete: (ref: DocRef) => add(ref.path, () => deleteDoc(ref)),
   };
-  return updateFn(tx);
+  const result = await updateFn(tx);
+  if (mockOffline) throw failure('unavailable');
+  if (mockHolding) await new Promise<void>((ok, no) => { heldCommits.add({ ok, no }); });
+  const was = new Map(writes.map(({ path }) => [path, store.get(path)]));
+  const holding = mockHolding;
+  mockHolding = false; // 이미 받아들여졌다
+  try {
+    for (const { run } of writes) await run();
+  } catch (error) {
+    was.forEach((data, path) => { if (data) store.set(path, data); else store.delete(path); emitDoc(path); });
+    throw error;
+  } finally {
+    mockHolding = holding;
+  }
+  return result;
 });
 
 const compare = (op: string, a: any, b: any) => {
@@ -266,8 +297,11 @@ export const writeBatch = jest.fn((_db: any) => {
 
 /** 실제 SDK 처럼, 끊기면 getDocs 는 빈 결과를 돌려주고 서버에 확인하는 읽기는 실패한다. */
 let mockOffline = false;
-export const setMockOffline = (offline: boolean) => { mockOffline = offline; };
-const fromServer = <T>(read: () => T): T => { if (mockOffline) throw new Error('unavailable: the client is offline'); return read(); };
+export const setMockOffline = (offline: boolean) => {
+  mockOffline = offline;
+  if (!offline && !mockHolding) answerMockWrites(true);
+};
+const fromServer = <T>(read: () => T): T => { if (mockOffline) throw failure('unavailable'); return read(); };
 export const getDocs = jest.fn(async (q: QueryRef) => runQuery(mockOffline ? { ...q, __collection: '__offline' } : q));
 export const getDocsFromServer = jest.fn(async (q: QueryRef) => fromServer(() => runQuery(q)));
 export const getCountFromServer = jest.fn(async (q: QueryRef) => fromServer(() => ({ data: () => ({ count: runQuery(q).size }) })));

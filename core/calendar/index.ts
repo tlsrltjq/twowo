@@ -6,7 +6,6 @@ import {
   limit,
   orderBy,
   query,
-  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -60,8 +59,15 @@ function fromFirestore(id: string, data: Record<string, unknown>): CalendarEvent
 export const newEventId = (): string => doc(collection(db, 'calendarEvents')).id;
 
 export async function createEvent(input: CalendarEventInput, id: string = newEventId()): Promise<string> {
+  const ref = doc(db, 'calendarEvents', id);
   const now = Timestamp.now();
-  await setDoc(doc(db, 'calendarEvents', id), { ...toFirestore(input), createdAt: now, updatedAt: now });
+  const made = await transact(async tx => {
+    if ((await tx.get(ref)).exists()) return true;
+    await tx.set(ref, { ...toFirestore(input), createdAt: now, updatedAt: now });
+    return false;
+  });
+  // 저장됐는데 답을 받지 못해 다시 누른 것이다. 그사이 상대가 붙인 사진은 두고 적은 것만 고친다.
+  if (made) await updateEvent(id, input);
   return id;
 }
 
