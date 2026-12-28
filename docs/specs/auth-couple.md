@@ -67,6 +67,7 @@
 
 - **BR-10**: 로그인·재실행에서 활성 멤버가 2명인 커플만 메인으로 이동한다. 단독 초대 대기는 연결 화면에 머무른다.
 - **BR-11**: 두 사람이 모두 초대를 만든 경우 단독 발급자는 내 초대를 취소한 뒤 상대방 코드로 연결할 수 있다. 취소는 초대 삭제·대기 커플 해제·사용자 참조 정리를 원자적으로 처리하며 이미 두 명이 된 커플은 취소로 해제하지 않는다.
+- **BR-12**: 서버에 묻지 못하면(인터넷 없음, 3초 넘게 응답 없음) 이 기기가 마지막으로 확인한 연결로 들어가고, 인터넷이 돌아오면 다시 확인해 바로잡는다. 기억한 연결이 없으면 연결 화면으로 보내지 않고 "인터넷에 연결되면 바로 열게요"로 기다린다. 서버가 거절한 계정에는 쓰지 않는다. 기억은 계정별로 기기에만 두며 연결이 끊기면 지운다.
 
 ## Edge case
 | 상황 | 동작 |
@@ -77,6 +78,7 @@
 | Firebase Auth 로그아웃 후 재로그인 | `users/{uid}.coupleId` 가 있으면 자동 메인 진입 |
 | 구글 로그인 취소 | (2차, ADR-018 미구현) |
 | 동일 이메일로 다른 기기에서 동시 로그인 | Auth 가 처리, 우리는 추가 처리 없음 |
+| 인터넷 없이 앱을 켬 | BR-12. 마지막으로 확인한 연결로 메인 진입, 위쪽 띠로 오프라인 표시 |
 | 앱 강제 종료 후 재실행 | `auth.onAuthStateChanged` + `users/{uid}` 한 번에 조회 후 분기 |
 
 ## API 시그니처 (TypeScript)
@@ -135,3 +137,4 @@ export function subscribeCouple(coupleId: string, cb: (couple: Couple) => void):
 | BR-3~8 서버 검증 | 통합 | __tests__/integration/regression-invite-authorization.test.ts | 초대 없는 합류, 만료·사용·재발급·발급자·대상 위조, 부분 쓰기, 동시 합류, 정상 연결 검증 |
 | BR-9 | 통합 | __tests__/integration/regression-invite-authorization.test.ts / storage-rules.test.ts | 기존 인증 상태에서 접근 차단·보호 필드 변경 거부·정상 상대방 접근 유지 |
 | BR-10/11 | 단위·통합 | core/couple/pendingInvite.test.ts / __tests__/integration/couple-real-flow.test.ts | 대기 상태 재진입·두 사람 모두 초대 후 취소/합류·완료된 커플 취소 거부 |
+| BR-12 | 단위 | core/auth/session.test.ts | '[regression] [BR-12] 인터넷 없이 켜기' |

@@ -7,6 +7,8 @@ interface AuthState {
   loading: boolean;
   deletingAccount: boolean;
   accountDeletionPending: boolean;
+  /** 연결을 확인하지 못했고 기억한 연결도 없어 인터넷을 기다리는 중 */
+  waitingForNetwork: boolean;
   setUser: (user: User | null) => void;
   setCoupleId: (coupleId: string | null) => void;
   setLoading: (loading: boolean) => void;
@@ -20,6 +22,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
   loading:   true,
   deletingAccount: false,
   accountDeletionPending: false,
+  waitingForNetwork: false,
   setUser:      (user)     => set({ user }),
   setCoupleId:  (coupleId) => set({ coupleId }),
   setLoading:   (loading)  => set({ loading }),
