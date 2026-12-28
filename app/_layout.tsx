@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { EventReminders } from '../components/EventReminders';
 import { watchAuthSession } from '../core/auth/session';
 import { subscribeCouple } from '../core/couple';
 import { MembersProvider } from '../core/members';
@@ -90,10 +91,11 @@ function RootLayout() {
           <Stack.Screen name="(features)" />
           <Stack.Screen name="event/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="event/[id]" />
-          <Stack.Screen name="event/edit/[id]" />
+          <Stack.Screen name="event/edit/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="legal/[slug]" />
           <Stack.Screen name="danger-zone" />
         </Stack>
+        <EventReminders />
         </MembersProvider>
       </GestureHandlerRootView>
     </ThemeProvider>

@@ -117,7 +117,7 @@ describe('getAnniversaryMarkers', () => {
   });
 
   it('만난날과 주년을 돌려준다', () => {
-    expect(getAnniversaryMarkers('2025-12-05', '2025-12-01', '2025-12-31').map(m => m.label)).toEqual(['만난날']);
+    expect(getAnniversaryMarkers('2025-12-05', '2025-12-01', '2025-12-31').map(m => m.label)).toEqual(['만난 날']);
     expect(getAnniversaryMarkers('2025-12-05', '2026-12-01', '2026-12-31').map(m => m.label)).toEqual(['1주년']);
   });
 

@@ -119,10 +119,6 @@ Zod
 License: MIT
 https://github.com/colinhacks/zod
 
-react-native-calendars
-License: MIT
-https://github.com/wix/react-native-calendars
-
 Sentry React Native
 License: MIT
 https://github.com/getsentry/sentry-react-native

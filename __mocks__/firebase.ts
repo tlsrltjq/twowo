@@ -134,7 +134,14 @@ const runQuery = (ref: QueryRef) => {
 export const onSnapshot = jest.fn((ref: DocRef | QueryRef, ...args: any[]) => {
   const cb = args.find(a => typeof a === 'function') as (snap: any) => void;
   if ('__collection' in ref) {
-    const tell = () => cb(runQuery(ref));
+    // 실제 SDK 처럼, 결과에서 빠진 문서도 바뀐 것으로 알린다.
+    let before: any[] = [];
+    const tell = () => {
+      const snap = runQuery(ref);
+      const gone = before.filter(b => !snap.docs.some(d => d.id === b.id));
+      before = snap.docs;
+      cb({ ...snap, docChanges: () => [...snap.docs, ...gone] });
+    };
     queryListeners.add(tell);
     tell();
     return () => { queryListeners.delete(tell); };

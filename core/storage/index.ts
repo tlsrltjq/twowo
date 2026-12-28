@@ -1,2 +1,2 @@
 export { deletePhoto } from './delete';
-export { guardPhotoLimit, uploadPhoto } from './upload';
+export { guardPhotoLimit, MAX_PHOTOS, newPhotoId, uploadPhoto } from './upload';

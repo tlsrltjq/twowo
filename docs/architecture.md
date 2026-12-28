@@ -82,8 +82,11 @@ type: 'date' | 'exercise' | 'general'  // 이벤트 타입
 
 // 공통 필드
 title: string
-date: Timestamp
-endDate?: Timestamp       // 종일 or 시간대 이벤트
+date: Timestamp           // 고른 날의 UTC 00:00. 하루의 기준은 KST (calendar BR-11)
+time?: string | null      // KST 'HH:mm'. 없으면 하루 종일 (ADR-038)
+reminders?: ('dayBefore' | 'hourBefore')[]  // 전날 저녁 9시, 1시간 전. 예약은 휴대폰마다 한다
+coverPhotoId?: string | null  // 대표 사진. 없거나 지워졌으면 마지막에 올린 사진
+endDate?: Timestamp       // 여러 날 일정. 지금 화면에서는 만들지 않는다
 placeName?: string
 placeAddress?: string     // 나중에 지도 연동 대비
 memo?: string
@@ -199,19 +202,18 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 - users/userTokens/invitations/Auth는 제외. 외부 사진 파일·참조 없는 고아 원본은 제외한다. 현재 파일은 암호화·자동 복원·동일 시점 스냅샷을 제공하지 않는다.
 
 
-## 캘린더 뷰 구조
-캘린더 탭은 동일한 calendarEvents 데이터를 **뷰만 전환**해서 보여줌.
-데이터를 모드별로 분리하지 않음 (한 이벤트가 여러 뷰에 동시에 표시 가능).
+## 캘린더가 읽는 것
+달력 하나를 월·주로 바꿔 보고, 유형은 칩으로 거른다. 한 이벤트가 여러 보기에 함께 나온다.
 
-| 뷰 | 설명 | 필터 조건 | 구독 함수 |
-|----|------|----------|----------|
-| 📅 캘린더 뷰 | 월간 달력, 날짜에 이벤트 점 표시 | 전체 type, 월 범위 | `subscribeEvents(range)` |
-| 🖼️ 사진 뷰 | 사진 그리드 (인스타그램 형식) | photoIds 있는 이벤트만, 최근 2년 | `subscribeEventsSince(since)` |
-| 🏃 운동 뷰 | 운동 기록 리스트 + 간단 통계 | type === 'exercise', 최근 100개 | `subscribeEventsByType('exercise')` |
-| 💑 데이트 뷰 | 데이트 타임라인 | type === 'date', 최근 100개 | `subscribeEventsByType('date')` |
+| 쓰는 곳 | 범위 | 구독 함수 |
+|----|------|----------|
+| 월·주 보기 | 보이는 첫날부터 마지막 날까지, 모든 유형 | `subscribeEvents(coupleId, { first, last })` |
+| 연속 기록 | 고른 유형의 최근 100개. 유형을 골랐을 때만 | `subscribeEventsByType(coupleId, type)` |
+| 오늘 탭의 다음 일정, 알림 예약 | 지난 한 주부터 30개 | `subscribeUpcoming(coupleId, today)` |
+| 일정 상세 | 일정 하나와 그 사진 | `subscribeEvent(id)`, `subscribeEventPhotos(coupleId, id)` |
+| 작년 오늘 | 하루치, 한 번 읽기 | `getEventsOn(coupleId, day)` |
 
-> **Lazy 구독**: 각 뷰는 활성화된 탭에서만 coupleId를 전달해 구독한다 (`null` 전달 시 즉시 해제).
-> 비활성 탭은 Firestore 연결을 유지하지 않으므로 불필요한 read 비용이 발생하지 않는다.
+> 사진을 모아 보는 것은 우리 탭의 `album`이 맡는다 (ADR-036).
 
 > **향후 확장**: 구글 캘린더 / 노션 연동은 externalId, externalSource 필드로 대비.
 > 연동 기능 자체는 Feature Registry에 experimental로 추가 예정.
@@ -223,7 +225,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 기능(한글) | `features/` 폴더 = featureId | 탭/진입점 | Firestore 컬렉션 | status 초기값 |
 |------------|------------------------------|-----------|------------------|:-------------:|
 | 채팅               | `chat`             | `(tabs)/chat.tsx`              | couples/{id}/messages, couples/{id}/readStates | active       |
-| 둘다좋아           | `date-decision`    | 오늘 탭(내 차례일 때) → `(features)/vote` | dateCandidates, voteSessions          | experimental |
+| 어디 갈까          | `date-decision`    | 캘린더 탭의 한 줄, 오늘 탭(내 차례일 때) → `(features)/vote` | dateCandidates, voteSessions          | experimental |
 | 상태 한 줄         | `mood-share`       | 오늘 탭의 시트                 | moodChecks                            | experimental |
 | 데이트 빙고        | `couple-bingo`     | 우리 탭 → `(features)/bingo`   | bingoBoards                           | experimental |
 | 자기 전 한 마디    | `night-message`    | 오늘·우리 탭 → `(features)/night-message` | nightMessages                  | experimental |
@@ -242,8 +244,8 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 ## 기능별 서브컬렉션 (features가 직접 관리)
 | 기능 | 컬렉션 | 주요 필드 |
 |------|--------|----------|
-| 둘다좋아 | dateCandidates | coupleId, title, category, votedBy[] |
-| 둘다좋아 | voteSessions | coupleId, status, choices, startedAt, revealedAt? |
+| 어디 갈까 | dateCandidates | coupleId, title, createdBy, createdAt (예전 문서에는 category, placeName도 있다) |
+| 어디 갈까 | voteSessions | coupleId, status('in_progress'/'revealed'/'cancelled'), choices{uid: 후보 ID}, titles{후보 ID: 제목}, pool?[], drawnId?, startedAt, revealedAt?, cancelledBy?, cancelledAt? |
 | 상태 한 줄 | moodChecks | coupleId, userId, date, mood, canMeet, memo (예전 문서에는 energy 도 있다) |
 | 데이트 빙고 | bingoBoards | coupleId, boardType('couple'/'personal'), ownerUid(personal만), status, items[], checkedItems{}, checkedBy{}, completedLines[], startedAt, completedAt? |
 | 자기 전 한 마디 | nightMessages | coupleId, userId, type(night/morning), text, date |
@@ -259,7 +261,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 |----|------|----------|
 | 오늘 | 커버와 하루 | 함께한 일수, 상대의 한 줄, 오늘 할 것, 다가오는 일정, 작년 오늘 |
 | 채팅 | 실시간 채팅 | 커플 메시지, 이미지 전송, 읽음 |
-| 캘린더 | 뷰 전환형 캘린더 | 달력/사진/운동/데이트 뷰, 이벤트·사진 CRUD |
+| 캘린더 | 월·주 달력 | 유형 칩, 날짜 칸의 사진, 어디 갈까 한 줄, 일정·사진 만들고 고치기 |
 | 우리 | 모아 보기 | 사진 묶음, 쌓는 기록, 매일 남기는 것, 설정 톱니 |
 
 > 그 밖의 화면: `app/album/[period]`(사진 묶음), `app/settings/*`(설정·프로필·사귄 날·커버·쓰는 기능). 규칙은 `docs/specs/redesign.md`의 탭 절.
@@ -285,11 +287,11 @@ coupleId 있음? → 메인 화면
 
 | 인덱스 (필드 순서) | 쓰는 쿼리 | 범위 |
 |--------------------|-----------|:----:|
-| `calendarEvents` (coupleId ASC, date ASC) | 월간 뷰 날짜 범위(`date >= from && date <= to`) + 홈 다가오는 일정(`date >= 오늘`, asc, limit 3) | 1차 |
-| `calendarEvents` (coupleId ASC, date DESC) | 사진 뷰 정렬(`subscribeEventsSince` — `event.date` desc, calendar BR-10) | 1차 |
+| `calendarEvents` (coupleId ASC, date ASC) | 월·주 보기의 날짜 범위(`subscribeEvents`) + 다음 일정과 알림(`subscribeUpcoming`) + 작년 오늘(`getEventsOn`) | 1차 |
+| `calendarEvents` (coupleId ASC, date DESC) | 지금은 쓰지 않는다(예전 사진 보기). 휴대폰에 깔린 이전 앱이 쓰므로 남겨 둔다 | 1차 |
 | `moodChecks` (coupleId ASC, userId ASC, date DESC) | 지난 7일의 기분(`getRecentMoods`, mood BR-7) | 1차 |
-| `calendarEvents` (coupleId ASC, type ASC, date DESC) | 운동 뷰(`type=='exercise'`) / 데이트 뷰(`type=='date'`) | 2차 |
-| `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 활성 세션 조회(`status=='in_progress'`, 최신) | 2차 |
+| `calendarEvents` (coupleId ASC, type ASC, date DESC) | 유형별 연속 기록(`subscribeEventsByType`, calendar BR-17) | 2차 |
+| `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 고르는 중인 라운드, 가장 최근 결과, 지난 결과(`status` 별 최신순) | 2차 |
 | `bingoBoards` (coupleId ASC, status ASC) | 활성 보드 조회(`status=='active'`) | 2차 |
 | `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
 | `foodLogs` (coupleId ASC, date ASC, loggedAt ASC) | 하루치 밥 기록(`subscribeFoodDay`) | 2차 |

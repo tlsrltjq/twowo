@@ -361,13 +361,24 @@ service cloud.firestore {
                     && request.resource.data.title is string
                     && request.resource.data.title.size() >= 1
                     && request.resource.data.title.size() <= 100
-                    && request.resource.data.type in ['date', 'exercise', 'general'];
+                    && request.resource.data.type in ['date', 'exercise', 'general']
+                    && validEventExtras();
       allow update: if isMyCouple(resource.data.coupleId)
                     && request.resource.data.coupleId == resource.data.coupleId
                     && request.resource.data.title is string
                     && request.resource.data.title.size() >= 1
-                    && request.resource.data.title.size() <= 100;
+                    && request.resource.data.title.size() <= 100
+                    && validEventExtras();
       allow delete: if isMyCouple(resource.data.coupleId);
+
+      // 시각(한국 시각 'HH:mm')·알림·대표 사진. 예전 앱은 이 칸들을 쓰지 않으므로 없어도 된다.
+      function validEventExtras() {
+        let event = request.resource.data;
+        return (event.get('time', null) == null || (event.time is string && event.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+               && event.get('reminders', []) is list
+               && event.get('reminders', []).toSet().hasOnly(['dayBefore', 'hourBefore'])
+               && (event.get('coverPhotoId', null) == null || event.coverPhotoId is string);
+      }
     }
 
     // ---------- photos (메타데이터) ----------
@@ -393,7 +404,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- dateCandidates (3a 둘다좋아) ----------
+    // ---------- dateCandidates (3a 어디 갈까) ----------
     match /dateCandidates/{docId} {
       allow get:  if canReadCoupleDoc();
       allow list: if isMyCouple(resource.data.coupleId);
@@ -448,14 +459,19 @@ service cloud.firestore {
                         || resource.data.ownerUid == request.auth.uid);
     }
 
-    // ---------- voteSessions (3a 둘다좋아) ----------
+    // ---------- voteSessions (3a 어디 갈까) ----------
     match /voteSessions/{sessionId} {
       allow get:  if canReadCoupleDoc();
       allow list: if isMyCouple(resource.data.coupleId);
+      // pool 은 "이 둘로 다시"처럼 고를 수 있는 후보를 좁힐 때만 있다.
       allow create: if isMyCouple(request.resource.data.coupleId)
+                    && request.resource.data.keys().hasOnly(['coupleId', 'status', 'choices', 'pool', 'startedAt'])
                     && request.resource.data.choices is map
                     && request.resource.data.choices.size() == 0
-                    && request.resource.data.status == 'in_progress';
+                    && request.resource.data.status == 'in_progress'
+                    && (!('pool' in request.resource.data)
+                        || (request.resource.data.pool is list && request.resource.data.pool.size() >= 2 && request.resource.data.pool.size() <= 30));
+
       // 본인 선택만 변경. 실제 두 멤버가 제출했을 때만 공개하고 공개 후에는 고정한다.
       function validVoteUpdate() {
         let members = get(/databases/$(database)/documents/couples/$(resource.data.coupleId)).data.memberIds;
@@ -467,16 +483,41 @@ service cloud.firestore {
                && choices[request.auth.uid] is string
                && choices[request.auth.uid].size() > 0
                && choices[request.auth.uid].size() <= 1500
+               && (!('pool' in resource.data) || choices[request.auth.uid] in resource.data.pool)
+               && validTitles(choices[request.auth.uid])
                && (choices.keys().hasAll(members)
                    ? (request.resource.data.status == 'revealed' && request.resource.data.revealedAt == request.time)
                    : (request.resource.data.status == 'in_progress' && !('revealedAt' in request.resource.data)));
+      }
+      // 내가 고른 후보의 제목만 함께 적는다. 예전 앱은 제목을 적지 않는다.
+      function validTitles(candidateId) {
+        let before = resource.data.get('titles', {});
+        let after = request.resource.data.get('titles', {});
+        return after is map
+               && after.diff(before).affectedKeys().hasOnly([candidateId])
+               && (!(candidateId in after) || (after[candidateId] is string && after[candidateId].size() <= 60));
+      }
+      // 공개 전에만 그만둘 수 있다. 문서는 지우지 않는다.
+      function validCancel() {
+        return request.resource.data.status == 'cancelled'
+               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledAt'])
+               && request.resource.data.cancelledBy == request.auth.uid
+               && request.resource.data.cancelledAt == request.time;
+      }
+      // 서로 달랐을 때 둘 중 하나를 한 번만 뽑는다.
+      function validDraw() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['drawnId'])
+               && resource.data.get('drawnId', null) == null
+               && request.resource.data.drawnId in resource.data.choices.values();
       }
       allow update: if isMyCouple(resource.data.coupleId)
                     && resource.data.status == 'in_progress'
                     && request.resource.data.coupleId == resource.data.coupleId
                     && request.resource.data.startedAt == resource.data.startedAt
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['choices', 'status', 'revealedAt'])
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['choices', 'titles', 'status', 'revealedAt'])
                     && validVoteUpdate();
+      allow update: if isMyCouple(resource.data.coupleId) && resource.data.status == 'in_progress' && validCancel();
+      allow update: if isMyCouple(resource.data.coupleId) && resource.data.status == 'revealed' && validDraw();
       allow delete: if false;
     }
 

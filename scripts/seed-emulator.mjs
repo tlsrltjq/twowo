@@ -121,14 +121,16 @@ function seedEvents() {
   const today = new Date(`${kstDate()}T00:00:00Z`);
   const untilSaturday = (6 - today.getUTCDay() + 7) % 7;
   const monthEnd = Math.round((Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0) - today.getTime()) / DAY);
+  // [며칠 뒤, 유형, 제목, 장소, 사진 수, 시각]. 시각이 없는 것은 하루 종일이거나 예전 앱이 만든 일정이다.
   const events = [
-    [0, 'date', '저녁에 칼국수 먹기', '망원동', 0], [untilSaturday || 7, 'date', '토요일 전시 보기', '국립현대미술관', 0],
-    [monthEnd, 'general', '월말 정산하기', undefined, 0], [12, 'date', '부산 여행', '부산역', 0], [20, 'general', '엄마 생신', undefined, 0],
-    [-3, 'date', '비 오는 날 서점', '연남동', 3], [-9, 'exercise', '한강 달리기', '뚝섬', 1], [-16, 'date', '새로 생긴 빵집', '성수동', 4],
+    [0, 'date', '저녁에 칼국수 먹기', '망원동', 0, '19:00'], [untilSaturday || 7, 'date', '토요일 전시 보기', '국립현대미술관', 0, '14:00'],
+    [monthEnd, 'general', '월말 정산하기', undefined, 0], [12, 'date', '부산 여행', '부산역', 0, '08:30'], [20, 'general', '엄마 생신', undefined, 0],
+    [-3, 'date', '비 오는 날 서점', '연남동', 3, '16:00'], [-9, 'exercise', '한강 달리기', '뚝섬', 1, '07:30'], [-16, 'date', '새로 생긴 빵집', '성수동', 4],
     [-31, 'date', '강릉 당일치기', '안목해변', 6], [-45, 'date', '영화 보고 산책', undefined, 2], [-64, 'exercise', '배드민턴', '올림픽공원', 0],
     [-98, 'date', '수목원 소풍', '포천', 5], [-190, 'date', '첫 캠핑', '가평', 4], [lastYear, 'date', '눈 오는 날 온천', '수안보', 3],
+    [-1, 'exercise', '저녁 러닝', '한강공원', 0, '20:30'], [-2, 'exercise', '저녁 러닝', '한강공원', 1, '20:30'], [-20, 'date', '동네 만화방', undefined, 2, '13:00'],
   ];
-  events.forEach(([offset, type, title, placeName, count], i) => {
+  events.forEach(([offset, type, title, placeName, count, time = null], i) => {
     const id = `seed-event-${i}`;
     const createdBy = i % 2 ? B.uid : A.uid;
     const createdAt = at(Math.min(offset, 0) - 1, '21:10');
@@ -147,7 +149,8 @@ function seedEvents() {
     }
     put(`calendarEvents/${id}`, {
       coupleId: COUPLE, createdBy, type, title, date: allDay(offset), endDate: offset === 12 ? allDay(13) : null, photoIds,
-      createdAt, updatedAt: createdAt,
+      createdAt, updatedAt: createdAt, time, reminders: offset > 1 && time ? ['dayBefore', 'hourBefore'] : [],
+      ...(offset === -16 ? { coverPhotoId: photoIds[1] } : {}), // 고른 대표 사진. 나머지는 마지막 사진이 대표다.
       ...(placeName ? { placeName } : {}),
       ...(i % 3 === 0 ? { memo: '늦지 않게 만나기. 우산 챙기기.' } : {}),
     });
@@ -246,12 +249,17 @@ function seedBingoAndVote() {
   put('bingoBoards/seed-bingo-shared', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'active', ...board([0, 1, 2, 3, 4, 6, 12, 19], alternate), completedLines: [0], startedAt: at(-60, '20:00') });
   put('bingoBoards/seed-bingo-mine', { coupleId: COUPLE, boardType: 'personal', ownerUid: A.uid, status: 'active', ...board([5, 7, 13], () => A.uid), completedLines: [], startedAt: at(-20, '20:00') });
   put('bingoBoards/seed-bingo-done', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'completed', ...board([...Array(25).keys()], alternate), completedLines: [...Array(12).keys()], startedAt: at(-200, '20:00'), completedAt: at(-90, '21:00') });
-  [['을지로 골목 식당', 'food'], ['쌀국수', 'food'], ['클라이밍', 'activity'], ['전주', 'travel'], ['만화 카페', 'etc'], ['수제버거', 'food']]
-    .forEach(([title, category], i) => put(`dateCandidates/seed-candidate-${i}`, {
-      coupleId: COUPLE, title, category, createdBy: alternate(i), createdAt: at(-10 + i, '20:00'),
-    }));
-  // 바다가 먼저 고른 라운드. 하늘에게는 내 차례로 보인다.
-  put('voteSessions/seed-round', { coupleId: COUPLE, status: 'in_progress', choices: { [B.uid]: 'seed-candidate-3' }, startedAt: at(-1, '21:00') });
+  ['을지로 골목 식당', '쌀국수', '클라이밍', '전주', '만화 카페', '수제버거']
+    .forEach((title, i) => put(`dateCandidates/seed-candidate-${i}`, { coupleId: COUPLE, title, createdBy: alternate(i), createdAt: at(-10 + i, '20:00') }));
+  // 바다가 먼저 고른 라운드. 하늘에게는 내 차례로 보인다. 지난 결과는 같은 것·뽑은 것·정하지 못한 것 하나씩.
+  const round = (id, days, mine, theirs, patch) => put(`voteSessions/${id}`, {
+    coupleId: COUPLE, status: 'revealed', choices: { [A.uid]: mine, [B.uid]: theirs }, titles: { gone: '새벽 수산시장', 'seed-candidate-1': '쌀국수', 'seed-candidate-3': '전주' },
+    startedAt: at(days, '20:00'), revealedAt: at(days, '20:20'), ...patch,
+  });
+  round('seed-result-same', -12, 'gone', 'gone');
+  round('seed-result-drawn', -26, 'seed-candidate-1', 'seed-candidate-3', { drawnId: 'seed-candidate-1' });
+  round('seed-result-split', -50, 'seed-candidate-1', 'gone');
+  put('voteSessions/seed-round', { coupleId: COUPLE, status: 'in_progress', choices: { [B.uid]: 'seed-candidate-3' }, titles: { 'seed-candidate-3': '전주' }, startedAt: at(-1, '21:00') });
 }
 
 async function createAccounts() {

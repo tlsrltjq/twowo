@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { Download, Star, Trash2, X } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -61,11 +61,20 @@ export function PhotoViewer(props: PhotoViewerProps) {
   );
 }
 
-function Pages({ photos, startId, onClose, onDelete, coverId, onMakeCover, actions, total = 0, onNearEnd }: PhotoViewerProps & { startId: string }) {
+/** 열었을 때의 순서를 지킨다. 대표 사진을 바꿔 목록의 순서가 달라져도 보던 사진이 옆으로 밀리지 않는다. */
+function useSteadyOrder(photos: ViewerPhoto[]): ViewerPhoto[] {
+  const [places] = useState(() => new Map(photos.map((p, i) => [p.id, i])));
+  return useMemo(() => {
+    const place = (p: ViewerPhoto) => places.get(p.id) ?? places.size;
+    return [...photos].sort((a, b) => place(a) - place(b));
+  }, [photos, places]);
+}
+
+function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover, actions, total = 0, onNearEnd }: PhotoViewerProps & { startId: string }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { me, partner } = useMembers();
-  const list = useRef<FlatList<ViewerPhoto>>(null);
+  const photos = useSteadyOrder(given);
   const start = useMemo(() => Math.max(0, photos.findIndex(p => p.id === startId)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [index, setIndex] = useState(start);
   const [chrome, setChrome] = useState(true);
@@ -85,10 +94,10 @@ function Pages({ photos, startId, onClose, onDelete, coverId, onMakeCover, actio
   }, [note]);
 
   const { uri } = usePhoto(photo?.source);
-  const run = async (key: string, work: () => Promise<string | null>, failedText: string) => {
+  const run = async (key: string, work: () => Promise<string | null>, failedText: string, done: () => void = haptic.success) => {
     if (busy) return;
     setBusy(key);
-    try { setNote(await work()); haptic.success(); }
+    try { setNote(await work()); done(); }
     catch (error) { console.error(`[viewer] ${key}`, error); haptic.warning(); setNote(failedText); }
     finally { setBusy(null); }
   };
@@ -100,7 +109,7 @@ function Pages({ photos, startId, onClose, onDelete, coverId, onMakeCover, actio
 
   const confirmDelete = (target: ViewerPhoto) => Alert.alert('이 사진을 지울까요?', '두 사람 모두에게서 지워져요', [
     { text: '그만두기', style: 'cancel' },
-    { text: '지우기', style: 'destructive', onPress: () => { void run('delete', async () => { await onDelete!(target); return null; }, '지우지 못했어요'); } },
+    { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void run('delete', async () => { await onDelete!(target); return null; }, '지우지 못했어요', () => {}); } },
   ]);
 
   const toggleChrome = useCallback(() => setChrome(on => !on), []);
@@ -116,7 +125,6 @@ function Pages({ photos, startId, onClose, onDelete, coverId, onMakeCover, actio
     <View style={styles.fill} testID="photo-viewer" accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
       <FlatList
-        ref={list}
         testID="viewer-pages"
         data={photos}
         keyExtractor={p => p.id}

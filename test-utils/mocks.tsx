@@ -8,6 +8,10 @@ import 'react-native-gesture-handler/jestSetup';
 import type { ReactNode } from 'react';
 
 export const mockNet = { online: true, listeners: new Set<(s: unknown) => void>() };
+/** 화면을 떠나려 할 때 막는 것: 막고 있는지와, 막혔을 때 부르는 것 */
+export const mockLeave = { blocked: false, tell: (_event: { data: { action: unknown } }) => {}, dispatch: jest.fn() };
+/** 날짜·시간 선택기가 떠 있을 때 고르는 것. 선택기는 기기 시간대의 Date 를 돌려준다. */
+export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => void }>();
 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
@@ -28,11 +32,33 @@ jest.mock('expo-router', () => {
   };
   return {
     Tabs,
-    router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn() },
+    router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn(), dismiss: jest.fn() },
+    useNavigation: () => ({ dispatch: mockLeave.dispatch }),
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
     useIsFocused: () => true,
     useLocalSearchParams: jest.fn(() => ({})),
     usePathname: jest.fn(() => '/'),
+    useSegments: jest.fn(() => ['(tabs)']),
     Redirect: ({ href }: { href: string }) => <Text>{`이동 ${href}`}</Text>,
   };
+});
+jest.mock('expo-router/react-navigation', () => ({
+  usePreventRemove: (blocked: boolean, tell: typeof mockLeave.tell) => { mockLeave.blocked = blocked; mockLeave.tell = tell; },
+}));
+jest.mock('@react-native-community/datetimepicker', () => {
+  const { useEffect } = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: function Picker({ testID, value, onValueChange }: { testID: string; value: Date; onValueChange: (e: object, date: Date) => void }) {
+      mockPickers.set(testID, { value, pick: date => onValueChange({}, date) });
+      useEffect(() => () => { mockPickers.delete(testID); }, [testID]);
+      return <View testID={testID} />;
+    },
+  };
+});
+// 밀어서 나오는 버튼을 늘 펼쳐 둔다
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
+  const { View } = require('react-native');
+  return { __esModule: true, default: ({ children, renderRightActions }: { children: ReactNode; renderRightActions?: () => ReactNode }) => <View>{children}{renderRightActions?.()}</View> };
 });

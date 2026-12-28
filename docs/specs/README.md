@@ -16,7 +16,7 @@
 |------|-----------|------------|
 | 1단계 | [`auth-couple.md`](./auth-couple.md) | users / couples / invitations |
 | 2단계 | [`calendar.md`](./calendar.md) | calendarEvents / photos |
-| 3a 둘다좋아 | [`vote.md`](./vote.md) | dateCandidates / voteSessions |
+| 3a 어디 갈까 | [`vote.md`](./vote.md) | dateCandidates / voteSessions |
 | 3b 상태 한 줄 | [`mood.md`](./mood.md) | moodChecks |
 | 3c 빙고 | [`bingo.md`](./bingo.md) | bingoBoards |
 | 4단계 알림 | [`home.md`](./home.md) | userTokens / 로컬 알림 |

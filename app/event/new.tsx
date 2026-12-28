@@ -1,275 +1,34 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { router } from 'expo-router';
-import { Calendar as CalendarIcon, ChevronUp } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { z } from 'zod';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 
-import { createEvent } from '../../core/calendar';
-import { EventType } from '../../core/calendar/schema';
+import { EventForm } from '../../components/event/EventForm';
+import { createEvent, newEventId } from '../../core/calendar';
+import { eventTypeSchema } from '../../core/calendar/schema';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { eventDateFromYMD, getTodayKST, toLocalYMD } from '../../core/utils/date';
-import { Button } from '../../design-system/Button';
-import { TextField } from '../../design-system/TextField';
-import { useColors } from '../../design-system/ThemeContext';
-import { Colors } from '../../design-system/themes';
-import { Toast } from '../../design-system/Toast';
-import { radius, space, typography } from '../../design-system/tokens';
+import { eventDateFromYMD, getTodayKST } from '../../core/utils/date';
 
-const formSchema = z.object({
-  title:     z.string().min(1, '제목을 입력해주세요').max(100),
-  date:      z.string().min(1, '날짜를 선택해주세요'),
-  type:      z.enum(['date', 'exercise', 'general']),
-  placeName: z.string().max(100).optional(),
-  memo:      z.string().max(500).optional(),
-});
-
-type FormValues = z.infer<typeof formSchema>;
-
-const TYPE_LABELS: Record<EventType, string> = {
-  general:  '일정',
-  date:     '데이트',
-  exercise: '운동',
-};
-
+/** 새 일정. 캘린더에서 고른 날(day)과 유형(type), 투표 결과의 제목(title)을 받아 채워 둔다. */
 export default function NewEventScreen() {
-  const colors = useColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, coupleId } = useAuthStore();
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error'; visible: boolean }>(
-    { message: '', type: 'success', visible: false },
-  );
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  // 저장을 시작하면 화면이 닫힐 때까지 다시 누를 수 없다. 실패했을 때만 풀린다.
-  const savingRef = useRef(false);
-  const [saved, setSaved] = useState(false);
-
-  const { control, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: { type: 'general', date: getTodayKST() },
-  });
-
-  const selectedType = watch('type');
-
-  const onSubmit = async (values: FormValues) => {
-    if (!user || !coupleId || savingRef.current) return;
-    savingRef.current = true;
-    try {
-      await createEvent({
-        coupleId,
-        createdBy: user.uid,
-        type:      values.type,
-        title:     values.title,
-        date:      eventDateFromYMD(values.date),
-        placeName: values.placeName || undefined,
-        memo:      values.memo || undefined,
-      });
-      setSaved(true);
-      setToast({ message: '일정을 추가했어요', type: 'success', visible: true });
-      setTimeout(() => router.back(), 1200);
-    } catch {
-      savingRef.current = false;
-      setToast({ message: '저장에 실패했어요. 다시 시도해주세요', type: 'error', visible: true });
-    }
-  };
+  const { day, type, title } = useLocalSearchParams<{ day?: string; type?: string; title?: string }>();
+  const uid = useAuthStore(s => s.user?.uid);
+  const coupleId = useAuthStore(s => s.coupleId);
+  // 저장을 다시 눌러도 일정이 둘 생기지 않게 ID를 먼저 정해 둔다.
+  const [id] = useState(newEventId);
+  const [initial] = useState(() => ({
+    title: (title ?? '').slice(0, 100), type: eventTypeSchema.catch('date').parse(type), day: /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? day! : getTodayKST(),
+    time: null, placeName: '', memo: '', reminders: [],
+  }));
 
   return (
-    <SafeAreaView style={styles.flex} edges={['top']}>
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.cancelBtn}>
-          <Text style={styles.cancelText}>취소</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>새 일정</Text>
-        <Pressable
-          testID="btn-event-save"
-          onPress={handleSubmit(onSubmit)}
-          disabled={isSubmitting || saved}
-          style={styles.cancelBtn}
-        >
-          <Text style={[styles.cancelText, styles.saveText, (isSubmitting || saved) && styles.disabledText]}>
-            {isSubmitting ? '저장 중' : '저장'}
-          </Text>
-        </Pressable>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.typeRow}>
-          {(['general', 'date', 'exercise'] as EventType[]).map(t => (
-            <Controller
-              key={t}
-              control={control}
-              name="type"
-              render={({ field: { onChange, value } }) => (
-                <TouchableOpacity
-                  style={[styles.typeChip, value === t && styles.typeChipActive]}
-                  onPress={() => onChange(t)}
-                >
-                  <Text style={[styles.typeChipText, value === t && styles.typeChipTextActive]}>
-                    {TYPE_LABELS[t]}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            />
-          ))}
-        </View>
-
-        <Controller
-          control={control}
-          name="title"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <TextField
-              testID="input-event-title"
-              label="제목"
-              placeholder="일정 이름"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.title?.message}
-            />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="date"
-          render={({ field: { onChange, value } }) => {
-            const parsed = value?.match(/^\d{4}-\d{2}-\d{2}$/)
-              ? new Date(value + 'T00:00:00')
-              : new Date();
-            const displayText = value?.match(/^\d{4}-\d{2}-\d{2}$/)
-              ? `${parsed.getFullYear()}년 ${parsed.getMonth() + 1}월 ${parsed.getDate()}일`
-              : '날짜를 선택해주세요';
-            return (
-              <View>
-                <Pressable
-                  testID="input-event-date"
-                  style={[styles.dateField, showDatePicker && styles.dateFieldOpen]}
-                  onPress={() => setShowDatePicker(v => !v)}
-                >
-                  <View>
-                    <Text style={styles.dateFieldLabel}>날짜</Text>
-                    <Text style={[styles.dateFieldValue, !value && styles.dateFieldPlaceholder]}>
-                      {displayText}
-                    </Text>
-                  </View>
-                  {showDatePicker
-                    ? <ChevronUp size={18} color={colors.text.muted} strokeWidth={1.6} />
-                    : <CalendarIcon size={18} color={colors.text.muted} strokeWidth={1.6} />}
-                </Pressable>
-                {errors.date && <Text style={styles.dateError}>{errors.date.message}</Text>}
-                {showDatePicker && (
-                  <DateTimePicker
-                    mode="date"
-                    value={parsed}
-                    display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                    locale="ko-KR"
-                    maximumDate={new Date(new Date().getFullYear() + 1, 11, 31)}
-                    onChange={(_, selected) => {
-                      if (Platform.OS === 'android') setShowDatePicker(false);
-                      if (selected) {
-                        onChange(toLocalYMD(selected)); // 선택기는 기기 시간대의 날짜를 돌려준다
-                        setShowDatePicker(false);
-                      }
-                    }}
-                    style={styles.datePicker}
-                  />
-                )}
-              </View>
-            );
-          }}
-        />
-
-        <Controller
-          control={control}
-          name="placeName"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <TextField
-              label="장소"
-              placeholder="장소 (선택)"
-              value={value ?? ''}
-              onChangeText={onChange}
-              onBlur={onBlur}
-            />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="memo"
-          render={({ field: { onChange, onBlur, value } }) => (
-            <TextField
-              label="메모"
-              placeholder="남겨 둘 말 (선택)"
-              value={value ?? ''}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              multiline
-            />
-          )}
-        />
-
-        {selectedType === 'exercise' && (
-          <View style={styles.infoBox}>
-            <Text style={styles.infoText}>운동 세부 정보는 상세 화면에서 적을 수 있어요</Text>
-          </View>
-        )}
-
-        <View style={styles.submitBtn}>
-          <Button
-            testID="btn-event-save-bottom"
-            label={isSubmitting ? '저장 중...' : '저장'}
-            onPress={handleSubmit(onSubmit)}
-            disabled={isSubmitting || saved}
-          />
-        </View>
-      </ScrollView>
-
-      <Toast
-        message={toast.message}
-        type={toast.type}
-        visible={toast.visible}
-        onHide={() => setToast(t => ({ ...t, visible: false }))}
-      />
-    </KeyboardAvoidingView>
-    </SafeAreaView>
+    <EventForm
+      heading="새 일정" initial={initial}
+      onSave={async v => {
+        if (!uid || !coupleId) throw new Error('연결이 끊겼습니다');
+        await createEvent({
+          coupleId, createdBy: uid, type: v.type, title: v.title, date: eventDateFromYMD(v.day), time: v.time, reminders: v.reminders,
+          placeName: v.placeName || undefined, memo: v.memo || undefined,
+        }, id);
+      }}
+    />
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  flex:               { flex: 1, backgroundColor: colors.bg.base },
-  header:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space[4], borderBottomWidth: 1, borderBottomColor: colors.border.subtle, backgroundColor: colors.bg.surface },
-  headerTitle:        { ...typography.title2, color: colors.text.primary },
-  cancelBtn:          { width: 60 },
-  cancelText:         { ...typography.body, color: colors.text.secondary },
-  saveText:           { textAlign: 'right', fontFamily: 'Pretendard-SemiBold', color: colors.accent.ink },
-  disabledText:       { opacity: 0.4 },
-  body:               { padding: space[5], gap: space[4] },
-  typeRow:            { flexDirection: 'row', gap: space[2] },
-  typeChip:           { flex: 1, paddingVertical: space[2], borderRadius: radius.md, borderWidth: 1, borderColor: colors.border.subtle, alignItems: 'center' },
-  typeChipActive:     { backgroundColor: colors.text.primary, borderColor: colors.text.primary },
-  typeChipText:       { ...typography.caption, color: colors.text.secondary },
-  typeChipTextActive: { ...typography.caption, color: colors.text.inverse, fontFamily: 'Pretendard-SemiBold' },
-  infoBox:            { backgroundColor: colors.bg.subtle, borderRadius: radius.md, padding: space[3] },
-  infoText:           { ...typography.caption, color: colors.text.secondary },
-  submitBtn:          { marginTop: space[4] },
-  dateField:          { backgroundColor: colors.bg.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border.subtle, padding: space[4], flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dateFieldOpen:      { borderColor: colors.accent.primary },
-  dateFieldLabel:     { ...typography.tiny, color: colors.text.muted, marginBottom: 2 },
-  dateFieldValue:     { ...typography.body, color: colors.text.primary },
-  dateFieldPlaceholder: { color: colors.text.muted },
-  dateError:          { ...typography.tiny, color: colors.status.danger, marginTop: 4, marginLeft: space[1] },
-  datePicker:         { width: '100%' as const, backgroundColor: colors.bg.surface },
-});

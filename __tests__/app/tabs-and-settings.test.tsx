@@ -8,9 +8,7 @@ import FeaturesScreen from '../../app/settings/features';
 import SinceScreen from '../../app/settings/since';
 import { setSince } from '../../core/couple/since';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { failNextWrite, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
-
-jest.mock('@react-native-community/datetimepicker', () => ({ __esModule: true, default: 'RNDateTimePicker' }));
+import { failNextWrite, pickOn, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); });
 afterEach(restoreApp);
@@ -82,17 +80,12 @@ it('[regression] 끊김 띠는 머리말 아래에 자리를 차지해 뒤로 �
 });
 
 describe('사귄 날', () => {
-  const pick = (ymd: string) => act(async () => {
-    const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
-    screen.getByTestId('picker-since').props.onValueChange({}, new Date(y, m - 1, d, 12));
-  });
-
   it('[BR-AN1] 고르면 며칠째인지 바로 보여 주고, 저장하면 돌아간다', async () => {
     await renderApp(<SinceScreen />);
     expect(screen.getByTestId('since-days')).toHaveTextContent('348일째');
     await tap('btn-since-save');
     expect(router.back).not.toHaveBeenCalled();
-    await pick('2026-12-28');
+    await pickOn('picker-since', 2026, 12, 28, 12);
     expect(screen.getByTestId('since-days')).toHaveTextContent('1일째');
     await tap('btn-since-save', 2);
     expect(router.back).toHaveBeenCalledTimes(1);

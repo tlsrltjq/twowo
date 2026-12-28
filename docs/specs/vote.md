@@ -1,175 +1,90 @@
-# 스펙: 둘다좋아 (3a 단계)
+# 스펙: 어디 갈까 (date-decision)
 
-> 짝 문서: `tasks/stage-3a.md`, `architecture.md` (dateCandidates),
-> `firestore.rules`, `decisions.md` ADR-003 (Feature Sandbox).
+> 짝 문서: `docs/architecture.md`(dateCandidates, voteSessions), `firestore.rules`.
+> 2026-12-28에 화면별로 확정하고 같은 날 다시 만들었다. 공통 원칙과 크기는 [화면 개편](./redesign.md)에 있다.
+> 화면은 `features/date-decision/`, 캘린더의 한 줄은 `components/calendar/VoteLine.tsx`에 있다. 예전 이름은 "둘다좋아"였고, 앱 가칭과 같아 바꿨다. 그 말은 같은 곳을 골랐을 때의 문구로 남겼다.
 
-## 개요
-각자 몰래 데이트 후보를 1개씩 고른 뒤, 양쪽 다 투표를 끝낸 순간 동시에 공개한다.
-**핵심 가치**: "오늘 뭐 할까?" 의사 결정을 게임처럼 만든다.
+## 하는 일
 
-## 사용자 스토리
-- **US-1**: 후보 목록을 함께 만들고 양쪽이 동시에 본다.
-- **US-2**: 각자 1개를 선택해도 상대방은 "투표 완료" 표시만 본다 (어떤 후보인지는 비밀).
-- **US-3**: 양쪽 다 투표 완료 → 즉시 결과 공개. 같으면 매칭 성공, 다르면 둘 다 표시.
-- **US-4**: 결과 화면에서 "다시 투표" 또는 "결과 보관(이벤트화)" 선택.
+가고 싶은 곳을 함께 적어 두고, 각자 하나씩 고른다. 둘 다 고르는 순간 함께 공개된다. 정해진 곳은 바로 일정이 된다.
 
-## 화면 흐름
-```
-[둘다좋아 탭]
-  ├── 후보 목록 (제목/카테고리/장소) + [후보 추가] + [후보 삭제(스와이프)]
-  ├── 내 선택 카드: 후보 탭 → 확정 → "투표 완료(?)"
-  │     ↳ 상대 선택 카드는 "투표 완료" or "아직 투표 전" 만 표시
-  └── 양쪽 투표 완료 감지 → 결과 화면 자동 전환
-        ├── 매칭 성공  → 축하 + [캘린더에 추가] [다시 투표]
-        └── 매칭 실패  → 양쪽 선택 공개 + [다시 투표]
-```
+## 화면
 
-## 와이어프레임 (화면별 레이아웃)
-### 둘다좋아 메인 (`(tabs)/vote.tsx`)
-```text
-┌─ 둘다좋아 ───────────────────┐
-│ [후보 목록]   (Card 리스트)   │
-│  · 제목 / 카테고리 / 장소      │
-│  · 스와이프 → 삭제 (BR-8)     │
-│ [+ 후보 추가]  (Button pri)  │
-│ ─────────────────────────────│
-│ 내 선택 카드  | 상대 선택 카드 │
-│ (후보 탭→확정)| 입력전:"아직"  │
-│  "투표 완료?" | 입력후:"완료"  │
-│ 빈:EmptyState(후보 0개) 로딩:Skeleton │
-└──────────────────────────────┘
-```
-### 결과 (양쪽 완료 시 자동 전환)
-```text
-┌─ 결과 ───────────────────────┐
-│ 성공: Lottie confetti + 후보  │
-│   [캘린더에 추가][다시 투표]   │
-│ 실패: 양쪽 선택 공개          │
-│   [다시 투표] (Button pri)    │
-└──────────────────────────────┘
-```
-- `voteSession.status='revealed'` 구독으로 결과 진입. 매칭 성공 시 햅틱 success.
+캘린더 탭의 "어디 갈까" 한 줄에서 들어온다. 내 차례면 오늘 탭의 "오늘 할 것" 맨 앞에도 나온다. 들어오면 언제나 지금 상태가 나온다: 아직 못 본 결과 → 고르는 중 → 후보 목록.
 
-## 비즈니스 룰
-- **BR-1**: 후보는 커플 공유. 한 사람이 추가/삭제하면 상대방 화면에도 즉시 반영.
-- **BR-2**: 각 후보 문서에 `votedBy: { [uid]: candidateId }` 가 아니라, **`candidateId` 별로 votedBy[] 배열**. 즉 "이 후보에 투표한 사람들" 목록.
-- **BR-3**: 투표 상태는 `voteSession` 문서로 관리 — 한 라운드마다 1개. `voteSession.choices = { [uid]: candidateId }`.
-- **BR-4**: 상대방의 `choices[uid]` 값은 클라이언트로 내려가되, **양쪽 다 입력 완료 전까지 UI 가 표시 안 함**. 보안 규칙으로는 막을 수 없는 영역 — 정직한 클라이언트 가정. (둘이 쓰는 앱이라 OK)
-- **BR-5**: 한 라운드 완료(양쪽 투표 끝)되면 `voteSession.status = 'revealed'` 로 변경. 결과 공개.
-- **BR-6**: "다시 투표" 누르면 새 `voteSession` 문서 생성, 후보 목록은 그대로 유지.
-- **BR-7**: 매칭 성공 시 "캘린더에 추가" 누르면 그 후보의 `title/placeName` 으로 `general` 이벤트 자동 생성 (날짜는 사용자가 선택).
-- **BR-8**: 후보 삭제 시 진행 중인 voteSession 에서 그 후보 선택은 무효화 (사용자에게 토스트).
-- **BR-9**: 한 사람이 같은 후보에 두 번 투표하면 마지막 것이 유효.
-
-## Edge case
-| 상황 | 동작 |
-|------|------|
-| A가 투표한 직후 B가 후보 삭제 | 결과 공개 시 "선택했던 후보가 사라졌습니다" 안내 + 재투표 |
-| 양쪽 동시에 같은 후보 삭제 | Firestore last-write-wins. 한 번만 삭제됨 |
-| 네트워크 단절 중 투표 | 오프라인 캐시에 저장, 복귀 시 동기화 + 상대방 화면 갱신 |
-| 후보 0개 상태에서 투표 시도 | UI 차단 (후보 추가 안내) |
-| 한 사람이 라운드 진행 중 앱 종료 | 다시 들어와도 `voteSession` 상태 유지 |
-| 매칭 성공 후 "캘린더 추가" 도중 실패 | 결과 화면은 유지. 다시 시도 버튼 |
-
-## API 시그니처 (TypeScript)
-```ts
-// features/date-decision/
-interface DateCandidate {
-  id: string;
-  coupleId: string;
-  title: string;
-  category?: 'food' | 'activity' | 'travel' | 'etc';
-  placeName?: string;
-  createdBy: string;
-  createdAt: Date;
-}
-
-interface VoteSession {
-  id: string;
-  coupleId: string;
-  status: 'in_progress' | 'revealed';
-  choices: Record<string, string>;   // { [uid]: candidateId }
-  startedAt: Date;
-  revealedAt?: Date;
-}
-
-export async function addCandidate(input: Omit<DateCandidate, 'id'|'createdAt'>): Promise<string>
-export async function removeCandidate(id: string): Promise<void>
-export async function getOrCreateActiveSession(coupleId: string): Promise<VoteSession>
-export async function castVote(sessionId: string, uid: string, candidateId: string): Promise<void>
-//   - 양쪽 다 choices 채워지면 트랜잭션 내에서 status = 'revealed' 로 전이
-export async function startNewRound(coupleId: string): Promise<string>   // 새 sessionId
-export function subscribeSession(sessionId: string, cb: (s: VoteSession) => void): () => void
-export function subscribeCandidates(coupleId: string, cb: (list: DateCandidate[]) => void): () => void
-```
-
-## Firestore 쓰기 패턴
-```ts
-// 투표 (양쪽 다 채워지면 자동 reveal)
-await runTransaction(db, async (tx) => {
-  const sess = await tx.get(doc(voteSessions, sessionId));
-  const choices = { ...sess.data().choices, [uid]: candidateId };
-  const filledByBoth = Object.keys(choices).length === 2;
-  tx.update(sess.ref, {
-    choices,
-    ...(filledByBoth && { status: 'revealed', revealedAt: serverTimestamp() }),
-  });
-});
-```
-
-## 다른 기능과의 연계
-- **캘린더 (2단계)**: 매칭 성공 시 `createEvent({ type: 'general', title: candidate.title, ... })` 호출.
-- **홈 화면 (4단계)**: 진행 중 voteSession 이 있고 본인 미투표 시 "투표 대기 중" 배너 표시.
-- **실험실 (5단계)**: 기능 등록 시 `status: 'experimental'`. 토글 OFF 시 탭에서 사라짐.
-
-## 테스트 (Jest)
-- `castVote`: 한 명만 투표 → status 유지, 둘 다 투표 → revealed 전이 (트랜잭션).
-- `removeCandidate`: 진행 중 라운드의 choices 에 있던 후보 삭제 시 결과 처리.
-- `startNewRound`: 이전 라운드는 revealed 로 종료된 상태에서만 새 라운드 가능.
-
-## BR ↔ 테스트 매핑
-| BR | 종류 | 위치 | 테스트 이름 |
-|----|------|------|-------------|
-| BR-1 | 단위 | features/date-decision/__tests__/subscribeCandidates.test.ts | '[BR-1] 후보 추가 후 구독 콜백에서 즉시 반영된다', '[BR-1] 다른 커플 후보는 콜백에 포함되지 않는다' |
-| BR-2 | 단위 | features/date-decision/__tests__/schema.test.ts | '[BR-2] choices는 { [uid]: candidateId } 구조로 저장된다' |
-| BR-3 | 단위 | features/date-decision/__tests__/schema.test.ts | '[BR-3] startNewRound이 생성하는 세션의 초기 choices는 빈 객체이다' |
-| BR-4 | 단위 | features/date-decision/__tests__/castVote.test.ts | '[BR-4] 한 명만 투표한 상태에서 상대 choices는 노출되지 않는다 (in_progress 유지)' |
-| BR-5 | 단위 | features/date-decision/__tests__/castVote.test.ts | '양쪽 투표 완료 시 status가 revealed로 전이한다' |
-| BR-6 | 단위 | features/date-decision/__tests__/castVote.test.ts | '[BR-6] 새 라운드 시작 시 dateCandidates는 그대로 유지된다' |
-| BR-7 | — | (active 승격 시 추가 — 캘린더 연계는 UI 레벨, 통합 테스트 필요) | — |
-| BR-8 | 단위 | features/date-decision/__tests__/removeCandidate.test.ts | '[BR-8] 후보 삭제 시 dateCandidates에서 제거된다' |
-| BR-9 | 단위 | features/date-decision/__tests__/castVote.test.ts | '[BR-9] 같은 사람이 재투표 시 마지막 후보가 유효하다' |
-
-## 화면 설계 (2026-12-28 확정)
-
-> 2026-12-28에 화면별로 확정한 설계다. **상태: 미구현.** 구현하면서 위의 화면 흐름·와이어프레임·BR과 매핑 표를 이 설계에 맞추고 이 줄의 상태를 바꾼다. 위 내용과 다르면 이 절이 앞선다. 공통 원칙·크기·데이터 변경 모음은 [화면 개편](./redesign.md)에 있다.
-
-### 어디 갈까
-
-바꿀 점:
-
-- 화면 이름을 "어디 갈까"로 바꿉니다. 지금 이름 "둘다좋아"는 앱 가칭과 같습니다. 같은 것을 골랐을 때의 문구로 "둘 다 좋아"를 씁니다.
-- 들어오면 항상 지금 상태가 나옵니다. 고르는 중이면 고르는 화면, 아니면 후보 목록. 지난 결과는 목록 위에 한 줄로 둡니다.
-- 맨 위에 두 사람의 상태를 나란히 둡니다. "지우 · 골랐어요", "나 · 내 차례"(코랄).
-- 행을 눌러 고르고 아래 버튼 "방탈출로 고르기"로 확정합니다. 상대가 이미 골랐다면 누르는 즉시 공개되므로, 잘못 눌러 끝나는 일을 막습니다.
-- 후보마다 적은 사람의 프로필을 붙입니다.
-- 고르는 동안에는 후보를 지울 수 없습니다. 전체 삭제 휴지통은 없애고, 후보를 왼쪽으로 밀어 하나씩 지웁니다.
-- 같으면 "일정으로 만들기"가 주 버튼입니다. 새 일정 화면이 제목과 유형을 채운 채 열립니다.
-- 다르면 "이 둘로 다시"(두 후보만으로 새 라운드)와 "하나 뽑아 주기"(둘 중 하나를 무작위로)를 둡니다.
-- 내 차례가 되면 오늘 탭 "오늘 할 것"과 캘린더 탭 한 줄에 코랄로 나옵니다.
-- 카테고리는 화면에서 다루지 않습니다.
-
-상태별 모습:
+1. **후보 목록**: 맨 위 "지난 결과" 한 줄, 후보마다 적은 사람의 프로필, 아래 고정 입력과 "고르기 시작". 왼쪽으로 밀어 하나씩 지운다. 화면 읽기에서는 동작 메뉴의 "지우기"로 지운다.
+2. **고르는 중**: 맨 위에 두 사람의 상태를 나란히("지우 · 골랐어요", "나 · 내 차례"). 줄을 눌러 고르고 아래 버튼 "방탈출로 고르기"로 확정한다. 목록 끝에 "고르기 그만두기".
+3. **결과**: 같으면 "둘 다 좋아"와 곳의 이름. 다르면 두 선택을 나란히, "이 둘로 다시"와 "하나 뽑아 주기".
+4. **지난 결과**: 머리말의 시계 아이콘. 최근 30개.
 
 | 상태 | 모습 |
 | --- | --- |
 | 후보 없음 | "가고 싶은 곳을 적어 주세요"와 예시 칩 |
-| 후보 1개 | 고르기 시작이 흐림, "후보가 둘은 있어야 해요" |
-| 후보 모으는 중 | 목록, 아래 고정 입력, "고르기 시작" |
-| 내 차례(상대는 고름) | 상대 칸에 체크, 내 칸 코랄 |
-| 나만 고름 | "지우를 기다리는 중", 내 선택 표시, 바꾸기 가능 |
-| 둘 다 고름, 같음 | "둘 다 좋아"와 제목(22), 일정으로 만들기 |
-| 둘 다 고름, 다름 | 두 사람의 선택을 나란히, 버튼 둘 |
-| 뽑아 준 뒤 | 뽑힌 쪽을 "이번엔 여기"로 표시, 일정으로 만들기 |
+| 후보 1개 | "고르기 시작"이 흐림, "후보가 둘은 있어야 해요" |
+| 이미 적은 곳 | "이미 적어 둔 곳이에요". 보내지 않는다 |
+| 내 차례(상대는 고름) | 상대 칸에 체크, 내 칸 코랄. 무엇을 골랐는지는 보이지 않는다 |
+| 나만 고름 | "지우를 기다리는 중", "다른 곳을 누르면 바꿀 수 있어요" |
+| 둘 다 고름, 같음 | "일정으로 만들기" |
+| 둘 다 고름, 다름 | 버튼 둘. 둘 중 하나가 목록에서 지워졌으면 "하나 뽑아 주기"만 |
+| 뽑아 준 뒤 | 뽑힌 쪽에 "이번엔 여기", "일정으로 만들기" |
+| 결과를 보는 동안 상대가 새로 시작 | 결과는 그대로 두고 "지우가 고르기를 새로 시작했어요"와 "고르러 가기" |
+| 읽기 실패 | "불러오지 못했어요"와 다시 시도. 지난 결과만 읽지 못했으면 그 줄만 나오지 않는다 |
+| 저장 실패 | 적은 글과 고른 곳을 남기고 그 자리에서 알린다. 인터넷이 끊겨 있으면 바로 |
 
-데이터 영향: 무작위로 뽑은 결과는 두 기기에서 같아야 하므로 `voteSessions`에 뽑힌 후보 id를 저장합니다. "이 둘로 다시"는 라운드에 후보 범위를 저장합니다. 상대의 선택은 지금도 공개 전에 데이터가 내려옵니다. 화면에서만 가립니다.
+카테고리와 장소는 다루지 않는다.
+
+## 비즈니스 룰
+
+- **BR-1**: 후보는 두 사람이 함께 쓴다. 누가 적거나 지워도 상대 화면에 바로 나온다.
+- **BR-2**: 고를 때 후보의 제목을 라운드에 함께 적는다(`titles`). 자기가 고른 후보의 제목만 쓸 수 있다.
+- **BR-3**: 한 라운드는 `voteSessions` 문서 하나다. `choices = { [uid]: candidateId }`. 고르는 중인 라운드가 있으면 새로 만들지 않고 거기에 함께한다.
+- **BR-4**: 둘 다 고르기 전에는 상대가 골랐다는 것만 보여 준다. 데이터는 내려오므로 화면에서만 가린다. 둘이 쓰는 앱이라 그대로 둔다.
+- **BR-5**: 두 사람이 모두 고르면 같은 쓰기에서 `status`가 `revealed`가 된다.
+- **BR-6**: 새로 시작해도 후보 목록은 그대로다.
+- **BR-7**: 정해진 곳은 "일정으로 만들기"로 이어진다. 새 일정 화면이 제목과 데이트 유형을 채운 채 열리고, 날짜는 사람이 고른다.
+- **BR-8**: 후보는 고르는 중이 아닐 때만 지운다. 지운 뒤에도 결과에는 적어 둔 제목이 남는다. 제목을 적지 않던 예전 결과는 남은 후보에서 찾고, 없으면 "지워진 후보"다.
+- **BR-9**: 공개되기 전에는 바꿀 수 있고 마지막에 고른 것이 남는다.
+- **BR-10**: 줄을 누르는 것만으로는 저장하지 않는다. 상대가 이미 골랐다면 확정하는 순간 공개되기 때문이다.
+- **BR-11**: 고르는 중에는 누구나 그만둘 수 있다. 확인을 거치고, 후보는 남는다(`status: cancelled`). 공개된 뒤에는 그만둘 수 없다.
+- **BR-12**: 서로 다르면 두 후보만으로 다시 고르거나(`pool`) 둘 중 하나를 뽑는다(`drawnId`). 뽑기는 한 번뿐이고 두 휴대폰의 결과가 같다.
+- **BR-13**: 내가 없는 사이 공개된 결과는 다음에 들어올 때 한 번 먼저 보여 준다. 본 것은 기기에 적어 둔다. 공개된 지 7일이 지난 결과는 새로 알리지 않는다.
+- **BR-14**: 캘린더 탭의 한 줄은 지금 상태를 적는다. 고르는 중이 아니면 "함께 고르기", 내 차례면 코랄로 "내 차례", 골랐으면 "지우를 기다리는 중". 기능을 끄면 나오지 않는다.
+
+## 데이터 모델
+
+```ts
+interface DateCandidate { id; title; createdBy; createdAt }
+interface VoteSession {
+  id: string;
+  status: 'in_progress' | 'revealed' | 'cancelled';
+  choices: Record<string, string>;  // { [uid]: 후보 ID }
+  titles: Record<string, string>;   // { [후보 ID]: 제목 }
+  pool: string[] | null;            // 고를 수 있는 후보. null이면 모두
+  drawnId: string | null;           // 뽑힌 후보
+  startedAt: Date | null;
+  revealedAt: Date | null;
+}
+```
+
+보안 규칙은 `choices`에서 자기 것만, `pool` 안에서만, 공개 전에만 바꾸게 한다. 그만두기와 뽑기는 따로 허용한다. 라운드는 지울 수 없다. 제목을 적지 않는 예전 앱도 고를 수 있다. 예전 앱은 `pool`과 `cancelled`를 모른다. `pool` 밖을 고르면 서버가 거부한다.
+
+## BR ↔ 테스트 매핑
+
+`rounds.test.ts`와 `subscribeCandidates.test.ts`는 `features/date-decision/__tests__/`, `vote.test.tsx`와 `calendar.test.tsx`는 `__tests__/app/`, `calendar-vote-rules.test.ts`와 `experimental-integrity.test.ts`는 `__tests__/integration/`에 있다.
+
+| BR | 종류 | 위치 | 테스트 |
+|----|------|------|--------|
+| BR-1 | 단위·통합 | subscribeCandidates.test.ts, rounds.test.ts, calendar-vote-rules.test.ts | 바로 반영, 다른 커플 제외, 함께 적고 지움 |
+| BR-2 | 단위·통합 | rounds.test.ts, calendar-vote-rules.test.ts | 이름과 함께 공개, 상대가 고른 후보의 이름은 못 바꿈 |
+| BR-3 | 단위·통합 | rounds.test.ts, calendar-vote-rules.test.ts | 빈 라운드, 고르는 중이면 함께함 |
+| BR-4 | 단위·화면 | rounds.test.ts, vote.test.tsx | 한 사람만 고르면 공개하지 않음, 골랐다는 것만 보임 |
+| BR-5 | 단위·화면·통합 | rounds.test.ts, vote.test.tsx, calendar-vote-rules.test.ts, experimental-integrity.test.ts | 둘 다 고르면 공개, 혼자 공개할 수 없음 |
+| BR-6 | 단위 | rounds.test.ts | 후보 목록은 그대로 |
+| BR-7 | 화면 | vote.test.tsx | 같으면 일정으로 이어짐 |
+| BR-8 | 단위·화면 | rounds.test.ts, vote.test.tsx | 하나씩 지움, 지운 뒤에도 이름이 남음 |
+| BR-9 | 단위·화면 | rounds.test.ts, vote.test.tsx | 마지막 것이 남음, 기다리는 동안 바꾸기 |
+| BR-10 | 화면 | vote.test.tsx | 줄을 누른 뒤 버튼으로 확정 |
+| BR-11 | 단위·화면·통합 | rounds.test.ts, vote.test.tsx, calendar-vote-rules.test.ts | 묻고 그만둠, 공개된 뒤에는 불가 |
+| BR-12 | 단위·화면·통합 | rounds.test.ts, vote.test.tsx, calendar-vote-rules.test.ts | 둘로 좁히기, 한 번만 뽑기 |
+| BR-13 | 화면 | vote.test.tsx | 한 번 먼저, 오래된 결과, 보는 동안 새로 시작 |
+| BR-14 | 화면 | calendar.test.tsx | 네 가지 문구와 코랄, 기능을 끔 |

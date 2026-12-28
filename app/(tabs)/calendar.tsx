@@ -1,315 +1,201 @@
 import { router } from 'expo-router';
-import { Plus } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { Calendar, DateData, LocaleConfig } from 'react-native-calendars';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { MonthDayComponent } from '../../components/calendar/_CalendarDayCell';
-import { DateView } from '../../components/calendar/_DateView';
-import { ExerciseView } from '../../components/calendar/_ExerciseView';
-import { PhotoView } from '../../components/calendar/_PhotoView';
-import { CalendarEventCard, useDotColor } from '../../components/calendar/_shared';
-import { WeekAgenda } from '../../components/calendar/_WeekAgenda';
-import { Couple, subscribeCouple } from '../../core/couple';
-import { usePartnerProfile } from '../../core/couple/usePartnerProfile';
-import { useCalendarEvents, useCalendarEventsByType, useEventThumbnails, usePhotoEvents } from '../../core/memory';
+import { AnniversaryRow } from '../../components/calendar/AnniversaryRow';
+import { EventRow, shortDay } from '../../components/calendar/EventRow';
+import { DayMark, MonthGrid } from '../../components/calendar/MonthGrid';
+import { VoteLine } from '../../components/calendar/VoteLine';
+import { WeekList } from '../../components/calendar/WeekList';
+import { typeLabel } from '../../components/event/types';
+import { CalendarEvent, eventDay, streakUntil, subscribeEvents, subscribeEventsByType } from '../../core/calendar';
+import { useFeatures } from '../../core/features/useFeatures';
+import { useLive } from '../../core/firestore-hooks';
+import { useMembers } from '../../core/members';
+import { useEventCovers } from '../../core/memory';
 import { useAuthStore } from '../../core/stores/auth.store';
-import {
-  addDaysYMD, getAnniversaryMarkers, getTodayKST, kstDayEnd, kstDayStart, monthRangeYMD, parseYMD, startOfWeekYMD, toKSTYMD,
-} from '../../core/utils/date';
-import { tsToDate } from '../../core/utils/firestore';
-import { EmptyState } from '../../design-system/EmptyState';
+import { addDaysYMD, formatDayLong, getAnniversaryMarkers, monthRangeYMD, relativeDay, startOfWeekYMD } from '../../core/utils/date';
+import { eunNeun } from '../../core/utils/josa';
+import { useTodayKST } from '../../core/utils/useToday';
+import { Chip } from '../../design-system/Chip';
+import { haptic } from '../../design-system/haptics';
+import { IconButton } from '../../design-system/IconButton';
+import { LoadFailed } from '../../design-system/LoadFailed';
+import { TabHeader } from '../../design-system/ScreenHeader';
+import { Segment } from '../../design-system/Segment';
 import { Skeleton } from '../../design-system/Skeleton';
-import { Spinner } from '../../design-system/Spinner';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { hairline, radius, shadow, space, typography } from '../../design-system/tokens';
+import { size, space, typography } from '../../design-system/tokens';
 
-type ViewTab = 'calendar' | 'exercise' | 'date' | 'photos';
-type CalendarMode = 'month' | 'week';
+type Mode = 'month' | 'week';
+type Kind = 'all' | 'date' | 'exercise';
 
-const DOTS_MAX = 5;
+const KINDS: { id: Kind; label: string }[] = [{ id: 'all', label: '전체' }, { id: 'date', label: typeLabel('date') }, { id: 'exercise', label: typeLabel('exercise') }];
+const NONE: CalendarEvent[] = [];
+/** 이만큼 옆으로 밀면 다음 달(주)로 넘어간다 */
+const SWIPE = 48;
 
-LocaleConfig.locales.ko = {
-  monthNames:      ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
-  monthNamesShort: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
-  dayNames:        ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'],
-  dayNamesShort:   ['일', '월', '화', '수', '목', '금', '토'],
-  today:           '오늘',
-};
-LocaleConfig.defaultLocale = 'ko';
-
-const VIEW_TABS: { key: ViewTab; label: string }[] = [
-  { key: 'calendar', label: '달력' },
-  { key: 'exercise', label: '운동' },
-  { key: 'date',     label: '데이트' },
-  { key: 'photos',   label: '사진' },
-];
+const monthOf = (ymd: string) => { const [y = 0, m = 1] = ymd.split('-').map(Number); return { year: y, month: m, ...monthRangeYMD(y, m) }; };
+const dotted = (ymd: string) => `${Number(ymd.slice(5, 7))}.${Number(ymd.slice(8))}`;
 
 export default function CalendarScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const dotColorMap = useDotColor();
+  const coupleId = useAuthStore(s => s.coupleId);
+  const today = useTodayKST();
+  const { since } = useMembers();
+  const { isOn } = useFeatures();
+  const [mode, setMode] = useState<Mode>('month');
+  const [kind, setKind] = useState<Kind>('all');
+  /** 보여 줄 달이나 주를 정하는 날 */
+  const [anchor, setAnchor] = useState(today);
+  /** 고른 날. 고르지 않았으면 그 달의 목록을 보여 준다. */
+  const [picked, setPicked] = useState<string | null>(today);
 
-  const { coupleId, user } = useAuthStore();
-  const myUid = user?.uid ?? '';
-  const { partnerName } = usePartnerProfile();
-  const [couple, setCouple] = useState<Couple | null>(null);
+  const show = useCallback((day: string, pick: string | null) => { setAnchor(day); setPicked(pick); }, []);
+  // 켜 둔 채 자정을 넘기면 고른 날도 새 오늘로 따라간다.
+  const lastToday = useRef(today);
   useEffect(() => {
-    if (!coupleId) return;
-    return subscribeCouple(coupleId, setCouple);
-  }, [coupleId]);
+    if (picked === lastToday.current && picked !== today) show(today, today);
+    lastToday.current = today;
+  }, [today, picked, show]);
 
-  const [activeView, setActiveView]     = useState<ViewTab>('calendar');
-  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayKST);
-  const [currentMonth, setCurrentMonth] = useState<string>(() => getTodayKST().slice(0, 7)); // 'YYYY-MM'
-  const [calendarKey, setCalendarKey]   = useState(0);
+  const month = monthOf(anchor);
+  const weekFirst = startOfWeekYMD(anchor);
+  const first = mode === 'week' ? weekFirst : month.first;
+  const last = mode === 'week' ? addDaysYMD(weekFirst, 6) : month.last;
+  const isNow = first <= today && today <= last;
 
-  // 조회 범위는 날짜 문자열로 정하고, 쿼리에 넘길 때만 그날의 처음과 끝(KST) 시각으로 바꾼다.
-  const month     = useMemo(() => {
-    const [y = 0, m = 1] = currentMonth.split('-').map(Number);
-    return monthRangeYMD(y, m);
-  }, [currentMonth]);
-  const weekStart = useMemo(() => startOfWeekYMD(selectedDate), [selectedDate]);
-  const weekDays  = useMemo(() => Array.from({ length: 7 }, (_, i) => parseYMD(addDaysYMD(weekStart, i))), [weekStart]);
+  const live = useLive<CalendarEvent[]>(coupleId && `events:${coupleId}:${first}:${last}`, (next, fail) => subscribeEvents(coupleId!, { first, last }, next, fail));
+  const all = live.data ?? NONE;
+  const events = useMemo(() => (kind === 'all' ? all : all.filter(e => e.type === kind)), [all, kind]);
+  const loading = live.data === undefined && !live.failed;
+  const covers = useEventCovers(events);
+  const byDay = useMemo(() => {
+    const days: Record<string, CalendarEvent[]> = {};
+    for (const event of events) (days[eventDay(event)] ??= []).push(event);
+    return days;
+  }, [events]);
+  const marks = useMemo(() => Object.fromEntries(Object.entries(byDay).map(([day, list]): [string, DayMark] => {
+    const photo = list.map(e => covers[e.id]).find(Boolean);
+    return [day, { events: list.length, ...(photo ? { photo } : {}) }];
+  })), [byDay, covers]);
+  const anniversaries = useMemo(() => (since ? Object.fromEntries(getAnniversaryMarkers(since, first, last).map(m => [m.dateString, m.label])) : {}), [since, first, last]);
 
-  const firstDay = calendarMode === 'week' ? weekStart                : month.first;
-  const lastDay  = calendarMode === 'week' ? addDaysYMD(weekStart, 6) : month.last;
+  // 연속 기록은 이달 밖으로 이어질 수 있어 그 유형만 따로 읽는다. 읽지 못하면 횟수만 보여 준다.
+  const typed = useLive<CalendarEvent[]>(coupleId && kind !== 'all' ? `typed:${coupleId}:${kind}` : null, (next, fail) => subscribeEventsByType(coupleId!, kind, next, fail));
+  const streak = useMemo(() => (typed.data ? streakUntil(new Set(typed.data.map(eventDay)), today) : 0), [typed.data, today]);
 
-  const { events, loading } = useCalendarEvents(coupleId, { from: kstDayStart(firstDay), to: kstDayEnd(lastDay) });
-  const { events: exerciseEvents, loading: exerciseLoading } = useCalendarEventsByType(
-    activeView === 'exercise' ? coupleId : null, 'exercise',
-  );
-  const { events: dateEvents, loading: dateLoading } = useCalendarEventsByType(
-    activeView === 'date' ? coupleId : null, 'date',
-  );
-  const { events: photoEvents, loading: photoLoading } = usePhotoEvents(
-    activeView === 'photos' ? coupleId : null,
-  );
+  const move = useCallback((by: 1 | -1) => {
+    const next = mode === 'week' ? addDaysYMD(startOfWeekYMD(anchor), 7 * by) : by === 1 ? addDaysYMD(monthOf(anchor).last, 1) : monthOf(addDaysYMD(monthOf(anchor).first, -1)).first;
+    const end = mode === 'week' ? addDaysYMD(next, 6) : monthOf(next).last;
+    if (next <= today && today <= end) show(today, today); else show(next, null);
+  }, [mode, anchor, today, show]);
+  const changeMode = (to: Mode) => {
+    if (to === 'week') setAnchor(picked ?? (isNow ? today : anchor));
+    else setPicked(anchor.slice(0, 7) === today.slice(0, 7) ? today : null);
+    setMode(to);
+  };
+  const changeKind = (to: Kind) => {
+    setKind(to);
+    // 유형을 고르면 그 달의 기록을 모아 보여 주고, 전체로 돌아오면 다시 오늘을 고른다.
+    setPicked(to === 'all' && isNow ? today : null);
+  };
+  const pick = useCallback((day: string) => { haptic.select(); setAnchor(day); setPicked(before => (before === day ? null : day)); }, []);
+  const plan = (day: string) => router.push({ pathname: '/event/new', params: { day, ...(kind === 'all' ? {} : { type: kind }) } });
 
-  const thumbnails = useEventThumbnails(events);
+  const swipe = useMemo(() => Gesture.Pan().activeOffsetX([-24, 24]).failOffsetY([-16, 16])
+    .onEnd(e => { if (Math.abs(e.translationX) > SWIPE) scheduleOnRN(move, e.translationX < 0 ? 1 : -1); }), [move]);
 
-  const anniversaryBase = useMemo(() => {
-    const raw = couple?.anniversaryDate ?? couple?.createdAt;
-    return raw ? toKSTYMD(tsToDate(raw)) : null;
-  }, [couple?.anniversaryDate, couple?.createdAt]);
-  const anniversaryMarkers = useMemo<Record<string, string>>(() => {
-    if (!anniversaryBase) return {};
-    const list = getAnniversaryMarkers(anniversaryBase, firstDay, lastDay);
-    return Object.fromEntries(list.map(m => [m.dateString, m.label]));
-  }, [anniversaryBase, firstDay, lastDay]);
-
-  const dotsByDate = useMemo(() => {
-    const marks: Record<string, { color: string }[]> = {};
-    events.forEach(ev => {
-      const key = toKSTYMD(ev.date);
-      if (!marks[key]) marks[key] = [];
-      if (marks[key]!.length < DOTS_MAX) {
-        marks[key]!.push({ color: dotColorMap[ev.type] ?? colors.text.muted });
-      }
-    });
-    return marks;
-  }, [events, dotColorMap, colors.text.muted]);
-
-  const markedDates = useMemo(() => {
-    const marks: Record<string, { dots: { color: string }[]; selected?: boolean; selectedColor?: string; hasThumbnail?: boolean }> = {};
-    Object.entries(dotsByDate).forEach(([key, dots]) => {
-      marks[key] = { dots, hasThumbnail: Boolean(thumbnails[key]) };
-    });
-    if (marks[selectedDate]) {
-      marks[selectedDate]!.selected = true;
-      marks[selectedDate]!.selectedColor = colors.accent.primary;
-    } else {
-      marks[selectedDate] = { dots: [], selected: true, selectedColor: colors.accent.primary };
-    }
-    return marks;
-  }, [dotsByDate, selectedDate, thumbnails, colors.accent.primary]);
-
-  const dayEvents = useMemo(
-    () => events.filter(ev => toKSTYMD(ev.date) === selectedDate),
-    [events, selectedDate],
-  );
-
-  const onDayPress    = useCallback((day: DateData) => setSelectedDate(day.dateString), []);
-  const onMonthChange = useCallback((shown: DateData) => setCurrentMonth(shown.dateString.slice(0, 7)), []);
-
-  const goToToday = useCallback(() => {
-    const today = getTodayKST();
-    setSelectedDate(today);
-    setCurrentMonth(today.slice(0, 7));
-    setCalendarKey(k => k + 1);
-  }, []);
-
-  const showMonthMode = useCallback(() => {
-    setCurrentMonth(selectedDate.slice(0, 7));
-    setCalendarKey(k => k + 1);
-    setCalendarMode('month');
-  }, [selectedDate]);
-
-  const showWeekMode = useCallback(() => setCalendarMode('week'), []);
-
-  const goPrevWeek = useCallback(() => {
-    setSelectedDate(prev => addDaysYMD(prev, -7));
-  }, []);
-
-  const goNextWeek = useCallback(() => {
-    setSelectedDate(prev => addDaysYMD(prev, 7));
-  }, []);
-
-  if (!coupleId) return <Spinner />;
+  const count = (id: Kind) => (id === 'all' ? all.length : all.filter(e => e.type === id).length);
+  const monthName = isNow ? '이달' : `${month.month}월`;
+  const title = mode === 'week' ? `${dotted(first)} – ${dotted(last)}` : `${month.year === Number(today.slice(0, 4)) ? '' : `${month.year}년 `}${month.month}월`;
 
   return (
-    <SafeAreaView testID="screen-calendar" style={styles.container} edges={['top']}>
-      <View style={styles.viewTabBar}>
-        {VIEW_TABS.map(v => (
-          <TouchableOpacity
-            key={v.key}
-            style={[styles.viewTab, activeView === v.key && styles.viewTabActive]}
-            onPress={() => setActiveView(v.key)}
-          >
-            <Text style={[styles.viewTabText, activeView === v.key && styles.viewTabTextActive]}>
-              {v.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {activeView === 'calendar' && (
-        <View style={styles.flex}>
-          <View style={styles.calendarToolbar}>
-            <View style={styles.viewModeToggle}>
-              <TouchableOpacity
-                onPress={showMonthMode}
-                style={[styles.viewModeBtn, calendarMode === 'month' && styles.viewModeBtnActive]}
-              >
-                <Text style={[styles.viewModeBtnText, calendarMode === 'month' && styles.viewModeBtnTextActive]}>월</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={showWeekMode}
-                style={[styles.viewModeBtn, calendarMode === 'week' && styles.viewModeBtnActive]}
-              >
-                <Text style={[styles.viewModeBtnText, calendarMode === 'week' && styles.viewModeBtnTextActive]}>주</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity onPress={goToToday} style={styles.todayBtn}>
-              <Text style={styles.todayBtnText}>오늘</Text>
-            </TouchableOpacity>
+    <SafeAreaView testID="screen-calendar" style={styles.screen} edges={['top']}>
+      <TabHeader
+        title={title}
+        right={
+          <>
+            {!isNow && <Pressable testID="btn-go-today" onPress={() => show(today, today)} accessibilityRole="button" accessibilityLabel="오늘로 가기" style={styles.textButton}><Text style={styles.textButtonText}>오늘</Text></Pressable>}
+            <Segment testID="mode" value={mode} onChange={changeMode} options={[{ id: 'month', label: '월', name: '월 보기' }, { id: 'week', label: '주', name: '주 보기' }]} />
+            <IconButton icon={Plus} label="새 일정" size="lg" testID="btn-new-event" onPress={() => plan(picked ?? (isNow ? today : first))} />
+          </>
+        }
+      />
+      <ScrollView contentContainerStyle={styles.body}>
+        <View style={styles.tools}>
+          <View style={styles.chips}>
+            {KINDS.map(({ id, label }) => {
+              const n = mode === 'month' ? count(id) : 0;
+              return <Chip key={id} testID={`chip-${id}`} label={n > 0 ? `${label} ${n}` : label} selected={kind === id} onPress={() => changeKind(id)} />;
+            })}
           </View>
-          {calendarMode === 'week' ? (
-            <WeekAgenda
-              weekDays={weekDays}
-              events={events}
-              loading={loading}
-              myUid={myUid}
-              partnerName={partnerName}
-              anniversaryMarkers={anniversaryMarkers}
-              onPrevWeek={goPrevWeek}
-              onNextWeek={goNextWeek}
-            />
-          ) : (
-            <>
-              <Calendar
-                key={`${calendarKey}-${colors.bg.base}`}
-                style={{ backgroundColor: colors.bg.base }}
-                current={`${currentMonth}-01`}
-                markingType="multi-dot"
-                monthFormat="yyyy년 M월"
-                markedDates={markedDates}
-                onDayPress={onDayPress}
-                onMonthChange={onMonthChange}
-                dayComponent={({ date, state, marking, onPress }) => (
-                  <MonthDayComponent
-                    date={date}
-                    state={marking?.selected ? 'selected' : state}
-                    dots={date ? dotsByDate[date.dateString] ?? [] : []}
-                    thumbnailUrl={date ? thumbnails[date.dateString] : undefined}
-                    {...(date && anniversaryMarkers[date.dateString] ? { anniversaryLabel: anniversaryMarkers[date.dateString] } : {})}
-                    onPress={() => onPress?.(date)}
-                  />
-                )}
-                theme={{
-                  backgroundColor:            colors.bg.base,
-                  calendarBackground:         colors.bg.base,
-                  selectedDayBackgroundColor: colors.accent.primary,
-                  selectedDayTextColor:       colors.text.inverse,
-                  todayTextColor:             colors.accent.primary,
-                  dayTextColor:               colors.text.primary,
-                  textDisabledColor:          colors.text.muted,
-                  monthTextColor:             colors.text.primary,
-                  textSectionTitleColor:      colors.text.secondary,
-                  arrowColor:                 colors.text.secondary,
-                  textDayFontFamily:          'Pretendard-Regular',
-                  textMonthFontFamily:        'Pretendard-SemiBold',
-                  textDayHeaderFontFamily:    'Pretendard-Regular',
-                }}
-              />
-              {loading ? (
-                <View style={styles.skeletonContainer}>
-                  {[0, 1, 2].map(i => <Skeleton key={i} style={styles.skeletonRow} />)}
-                </View>
-              ) : dayEvents.length === 0 ? (
-                <EmptyState title="이 날은 일정이 없어요" description="+ 버튼으로 추가할 수 있어요" />
-              ) : (
-                <FlatList
-                  data={dayEvents}
-                  keyExtractor={item => item.id}
-                  renderItem={({ item }) => <CalendarEventCard event={item} myUid={myUid} partnerName={partnerName} />}
-                  contentContainerStyle={styles.listContent}
-                />
-              )}
-            </>
-          )}
+          <IconButton icon={ChevronLeft} label={mode === 'week' ? '지난주' : '지난달'} onPress={() => move(-1)} testID="btn-prev" />
+          <IconButton icon={ChevronRight} label={mode === 'week' ? '다음 주' : '다음 달'} onPress={() => move(1)} testID="btn-next" />
         </View>
-      )}
 
-      {activeView === 'exercise' && <ExerciseView events={exerciseEvents} loading={exerciseLoading} myUid={myUid} partnerName={partnerName} />}
-      {activeView === 'date'     && <DateView     events={dateEvents}     loading={dateLoading}     myUid={myUid} partnerName={partnerName} />}
-      {activeView === 'photos'   && <PhotoView    events={photoEvents}    loading={photoLoading}    />}
+        <GestureDetector gesture={swipe}>
+          <View collapsable={false}>
+            {mode === 'month' && <MonthGrid first={first} last={last} today={today} picked={picked} marks={marks} loading={loading} onPick={pick} />}
+            {mode === 'week' && !live.failed && <View style={styles.list}><WeekList first={first} today={today} byDay={byDay} anniversaries={anniversaries} loading={loading} emptyText={kind === 'all' ? '비어 있어요' : `${eunNeun(typeLabel(kind))} 없어요`} onPlan={plan} /></View>}
+          </View>
+        </GestureDetector>
+        {mode === 'month' && kind !== 'all' && events.length > 0 && (
+          <Text style={styles.summary} testID="kind-summary">{[`${monthName} ${events.length}번`, isNow && streak > 1 && `연속 ${streak}일`].filter(Boolean).join(' · ')}</Text>
+        )}
 
-      <Pressable
-        testID="btn-new-event"
-        style={styles.fab}
-        onPress={() => router.push('/event/new')}
-        accessibilityLabel="새 일정 추가"
-      >
-        <Plus size={24} color={colors.text.inverse} strokeWidth={2} />
-      </Pressable>
+        <View style={styles.list}>
+          {isOn('date-decision') && <View style={styles.vote}><VoteLine /></View>}
+          {live.failed ? <LoadFailed onRetry={live.retry} />
+            : mode === 'week' ? null
+            : picked !== null ? (
+              <>
+                <Text style={styles.heading} accessibilityRole="header" testID="picked-day">{formatDayLong(picked, today)}<Text style={picked === today ? styles.today : styles.quiet}>{`  ${relativeDay(picked, today)}`}</Text></Text>
+                {anniversaries[picked] && <AnniversaryRow label={anniversaries[picked]!} />}
+                {loading ? <Waiting /> : byDay[picked]?.map(event => <EventRow key={event.id} event={event} today={today} />) ?? (
+                  <View style={styles.empty} testID="day-empty">
+                    <Text style={styles.quiet}>{kind === 'all' ? '이 날은 비어 있어요' : `이 날 ${eunNeun(typeLabel(kind))} 없어요`}</Text>
+                    <Pressable testID="btn-plan" onPress={() => plan(picked)} accessibilityRole="button" style={styles.textButton}><Text style={styles.link}>일정 잡기</Text></Pressable>
+                  </View>
+                )}
+              </>
+            ) : loading ? <Waiting /> : (
+              <>
+                {kind === 'all' && Object.entries(anniversaries).map(([day, label]) => <AnniversaryRow key={day} label={label} day={shortDay(day)} />)}
+                {events.map(event => <EventRow key={event.id} event={event} today={today} showDay />)}
+                {events.length === 0 && <View style={styles.empty}><Text style={styles.quiet} testID="month-empty">{isNow ? '이달에는 아직 없어요' : `${month.month}월에는 없어요`}</Text></View>}
+              </>
+            )}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+function Waiting() {
+  return <View style={waiting.box} testID="list-waiting">{[0, 1].map(i => <View key={i} style={waiting.row}><Skeleton width={i ? '45%' : '65%'} height={14} /></View>)}</View>;
+}
+const waiting = StyleSheet.create({ box: {}, row: { minHeight: size.row, justifyContent: 'center' } });
+
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  container:         { flex: 1, backgroundColor: colors.bg.base },
-  flex:              { flex: 1 },
-  viewTabBar:        { flexDirection: 'row', backgroundColor: colors.bg.base, borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  viewTab:           { flex: 1, paddingVertical: space[3], alignItems: 'center' },
-  viewTabActive:     { borderBottomWidth: 2, borderBottomColor: colors.text.primary },
-  viewTabText:       { ...typography.caption, color: colors.text.secondary },
-  viewTabTextActive: { ...typography.caption, color: colors.text.primary, fontFamily: typography.bodyBold.fontFamily },
-  skeletonContainer: { padding: space[4], gap: space[3] },
-  skeletonRow:       { height: 60, borderRadius: radius.md },
-  listContent:       { padding: space[4], gap: space[3], paddingBottom: 96 },
-  calendarToolbar:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space[5], paddingVertical: space[3], backgroundColor: colors.bg.base },
-  viewModeToggle:       { flexDirection: 'row', borderWidth: hairline * 2, borderColor: colors.border.strong, borderRadius: radius.md, overflow: 'hidden' },
-  viewModeBtn:          { paddingHorizontal: space[4], paddingVertical: space[1], backgroundColor: colors.bg.surface },
-  viewModeBtnActive:    { backgroundColor: colors.text.primary },
-  viewModeBtnText:      { ...typography.tiny, color: colors.text.secondary },
-  viewModeBtnTextActive: { color: colors.text.inverse, fontFamily: typography.bodyBold.fontFamily },
-  todayBtn:          { paddingHorizontal: space[3], paddingVertical: space[1], borderRadius: radius.md, borderWidth: hairline * 2, borderColor: colors.border.strong },
-  todayBtnText:      { ...typography.tiny, color: colors.text.primary },
-  eventCard:         { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bg.surface, borderRadius: radius.md, padding: space[4], gap: space[3] },
-  typeDot:           { width: 10, height: 10, borderRadius: 5 },
-  eventInfo:         { flex: 1 },
-  eventTitle:        { ...typography.bodyBold, color: colors.text.primary },
-  eventSub:          { ...typography.caption, color: colors.text.secondary, marginTop: 2 },
-  fab:               { position: 'absolute', right: space[5], bottom: space[6], width: space[12] + space[1], height: space[12] + space[1], borderRadius: radius.pill, backgroundColor: colors.text.primary, alignItems: 'center', justifyContent: 'center', ...shadow.md },
+  screen:         { flex: 1, backgroundColor: colors.bg.base },
+  body:           { paddingBottom: space[10] },
+  tools:          { flexDirection: 'row', alignItems: 'center', paddingLeft: space[5], paddingRight: space[2], paddingBottom: space[2] },
+  chips:          { flex: 1, flexDirection: 'row', gap: space[2] },
+  textButton:     { minHeight: size.touch, minWidth: size.touch, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[2] },
+  textButtonText: { ...typography.caption, color: colors.text.secondary },
+  summary:        { ...typography.caption, color: colors.text.secondary, paddingHorizontal: space[5], paddingTop: space[3] },
+  list:           { paddingHorizontal: space[5] },
+  vote:           { paddingTop: space[2] },
+  heading:        { ...typography.label, color: colors.text.secondary, paddingTop: space[4], paddingBottom: space[1] },
+  today:          { color: colors.accent.ink },
+  quiet:          { ...typography.caption, color: colors.text.muted },
+  empty:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: size.row },
+  link:           { ...typography.caption, color: colors.text.primary, textDecorationLine: 'underline' },
 });

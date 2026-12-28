@@ -21,15 +21,13 @@ import { getWishlistSummary } from '../../features/gift-wishlist';
 import { getRecentMoods, setTodayMood } from '../../features/mood-share';
 import { sendNightMessage, subscribeGreetings } from '../../features/night-message';
 import { getPlaylistSummary } from '../../features/our-playlist';
+import { clearAll, first } from './fixtures/live';
 
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
 const as = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore;
 const seed = (path: string, data: Record<string, unknown>) => env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), path), data));
 const today = getTodayKST();
-/** 구독의 첫 값. 규칙에 막히면 던진다. */
-const first = <T,>(subscribe: (next: (v: T) => void, fail: (e: Error) => void) => () => void) =>
-  new Promise<T>((resolve, reject) => { const stop = subscribe(v => { resolve(v); setTimeout(() => stop()); }, reject); });
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-coupleapp', firestore: {
@@ -37,7 +35,7 @@ beforeAll(async () => {
   } });
 });
 beforeEach(async () => {
-  await env.clearFirestore();
+  await clearAll(env);
   await seed('couples/pair', { memberIds: ['a', 'b'], status: 'active', createdAt: new Date() });
   for (const uid of ['a', 'b']) await seed(`users/${uid}`, { id: uid, coupleId: 'pair' });
   await seed('users/x', { id: 'x', coupleId: null });

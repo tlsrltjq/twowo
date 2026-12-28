@@ -1,182 +1,136 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocsFromServer,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  QueryDocumentSnapshot,
-  runTransaction,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+import { collection, deleteDoc, doc, DocumentData, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
-import type { DateCandidate, VoteCategory, VoteSession } from './types';
 
-export type { DateCandidate, VoteCategory,VoteSession };
-export { CATEGORY_LABELS } from './types';
+export const TITLE_MAX = 60;
 
-// ─── helpers ──────────────────────────────────────────────────────────────────
+export interface DateCandidate { id: string; title: string; createdBy: string; createdAt: Date }
 
-function mapCandidate(d: QueryDocumentSnapshot): DateCandidate {
-  const data = d.data();
+export interface VoteSession {
+  id: string;
+  status: 'in_progress' | 'revealed' | 'cancelled';
+  /** { [uid]: 고른 후보 ID } */
+  choices: Record<string, string>;
+  /** { [후보 ID]: 제목 }. 고를 때 함께 적어 두어 후보를 나중에 지워도 결과를 읽을 수 있다. */
+  titles: Record<string, string>;
+  /** 이 라운드에서 고를 수 있는 후보. null 이면 모두 */
+  pool: string[] | null;
+  /** 서로 달라서 하나를 뽑았을 때 뽑힌 후보 */
+  drawnId: string | null;
+  startedAt: Date | null;
+  revealedAt: Date | null;
+}
+
+const sessions = () => collection(db, 'voteSessions');
+const candidates = () => collection(db, 'dateCandidates');
+
+const toCandidate = (d: QueryDocumentSnapshot): DateCandidate => {
+  const data = d.data({ serverTimestamps: 'estimate' });
+  return { id: d.id, title: data['title'], createdBy: data['createdBy'], createdAt: data['createdAt']?.toDate() ?? new Date() };
+};
+
+const toSession = (d: QueryDocumentSnapshot): VoteSession => {
+  const data: DocumentData = d.data({ serverTimestamps: 'estimate' });
   return {
-    id: d.id,
-    coupleId: data['coupleId'],
-    title: data['title'],
-    category: data['category'] ?? 'etc',
-    createdBy: data['createdBy'],
-    createdAt: data['createdAt']?.toDate() ?? new Date(),
+    id: d.id, status: data['status'], choices: data['choices'] ?? {}, titles: data['titles'] ?? {}, pool: data['pool'] ?? null, drawnId: data['drawnId'] ?? null,
+    startedAt: data['startedAt']?.toDate() ?? null, revealedAt: data['revealedAt']?.toDate() ?? null,
   };
+};
+
+const latest = (coupleId: string, status: VoteSession['status'], count: number) =>
+  query(sessions(), where('coupleId', '==', coupleId), where('status', '==', status), orderBy('startedAt', 'desc'), limit(count));
+
+// ─── 후보 ─────────────────────────────────────────────────────────────────────
+
+/** 후보 목록. 먼저 적은 것부터 */
+export function subscribeCandidates(coupleId: string, next: (list: DateCandidate[]) => void, fail?: (e: Error) => void): () => void {
+  return listenQuery(query(candidates(), where('coupleId', '==', coupleId), orderBy('createdAt', 'asc')), toCandidate, next, fail);
 }
 
-function mapSession(d: QueryDocumentSnapshot): VoteSession {
-  const data = d.data();
-  return {
-    id: d.id,
-    coupleId: data['coupleId'],
-    status: data['status'],
-    choices: data['choices'] ?? {},
-    startedAt: data['startedAt']?.toDate() ?? null,
-    revealedAt: data['revealedAt']?.toDate() ?? null,
-  };
+export const newCandidateId = (): string => doc(candidates()).id;
+
+/** 같은 id 로 다시 불러도 후보가 둘 생기지 않는다 */
+export async function addCandidate(coupleId: string, uid: string, title: string, id = newCandidateId()): Promise<void> {
+  await setDoc(doc(db, 'dateCandidates', id), { coupleId, title: title.trim(), createdBy: uid, createdAt: serverTimestamp() });
 }
 
-// ─── candidates ───────────────────────────────────────────────────────────────
-
-export function subscribeCandidates(
-  coupleId: string,
-  cb: (list: DateCandidate[]) => void,
-): () => void {
-  const q = query(
-    collection(db, 'dateCandidates'),
-    where('coupleId', '==', coupleId),
-    orderBy('createdAt', 'asc'),
-  );
-  return onSnapshot(q, snap => cb(snap.docs.map(mapCandidate)));
+export async function removeCandidate(id: string): Promise<void> {
+  await deleteDoc(doc(db, 'dateCandidates', id));
 }
 
-export async function addCandidate(
-  coupleId: string,
-  uid: string,
-  title: string,
-  category: VoteCategory = 'etc',
-): Promise<void> {
-  await addDoc(collection(db, 'dateCandidates'), {
-    coupleId,
-    title: title.trim(),
-    category,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-  });
-}
-
-export async function removeCandidate(candidateId: string): Promise<void> {
-  await deleteDoc(doc(db, 'dateCandidates', candidateId));
-}
-
-export async function clearAllCandidates(coupleId: string): Promise<void> {
-  const q = query(collection(db, 'dateCandidates'), where('coupleId', '==', coupleId));
-  const snap = await getDocsFromServer(q);
-  if (snap.empty) return;
-  const batch = writeBatch(db);
-  snap.docs.forEach(d => batch.delete(d.ref));
-  await batch.commit();
-}
-
-// ─── sessions ─────────────────────────────────────────────────────────────────
-
-export function subscribeLatestSession(
-  coupleId: string,
-  cb: (inProgress: VoteSession | null, lastRevealed: VoteSession | null) => void,
-): () => void {
-  let inProg: VoteSession | null = null;
-  let lastRev: VoteSession | null = null;
-
-  const q1 = query(
-    collection(db, 'voteSessions'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'in_progress'),
-    orderBy('startedAt', 'desc'),
-    limit(1),
-  );
-  const q2 = query(
-    collection(db, 'voteSessions'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'revealed'),
-    orderBy('startedAt', 'desc'),
-    limit(1),
-  );
-
-  const u1 = onSnapshot(
-    q1,
-    snap => { inProg = snap.empty ? null : mapSession(snap.docs[0]!); cb(inProg, lastRev); },
-    () =>   { inProg = null; cb(inProg, lastRev); },
-  );
-  const u2 = onSnapshot(
-    q2,
-    snap => { lastRev = snap.empty ? null : mapSession(snap.docs[0]!); cb(inProg, lastRev); },
-    () =>   { lastRev = null; cb(inProg, lastRev); },
-  );
-
-  return () => { u1(); u2(); };
-}
+// ─── 고르기 ───────────────────────────────────────────────────────────────────
 
 /** 고르는 중인 라운드. 없으면 null */
 export function subscribeOpenRound(coupleId: string, next: (round: VoteSession | null) => void, fail?: (e: Error) => void): () => void {
-  const q = query(
-    collection(db, 'voteSessions'), where('coupleId', '==', coupleId), where('status', '==', 'in_progress'), orderBy('startedAt', 'desc'), limit(1),
-  );
-  return listenQuery(q, mapSession, rounds => next(rounds[0] ?? null), fail);
+  return listenQuery(latest(coupleId, 'in_progress', 1), toSession, rounds => next(rounds[0] ?? null), fail);
 }
 
-export async function getVoteHistory(
-  coupleId: string,
-  limitCount = 30,
-): Promise<VoteSession[]> {
-  const q = query(
-    collection(db, 'voteSessions'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'revealed'),
-    orderBy('startedAt', 'desc'),
-    limit(limitCount),
-  );
-  const snap = await getDocsFromServer(q);
-  return snap.docs.map(mapSession);
+/** 가장 최근에 공개된 결과. 없으면 null */
+export function subscribeLastResult(coupleId: string, next: (round: VoteSession | null) => void, fail?: (e: Error) => void): () => void {
+  return listenQuery(latest(coupleId, 'revealed', 1), toSession, rounds => next(rounds[0] ?? null), fail);
 }
 
-export async function startNewRound(coupleId: string): Promise<string> {
-  const ref = await addDoc(collection(db, 'voteSessions'), {
-    coupleId,
-    status: 'in_progress',
-    choices: {},
-    startedAt: serverTimestamp(),
-  });
+export async function getVoteHistory(coupleId: string, count = 30): Promise<VoteSession[]> {
+  return (await getDocsFromServer(latest(coupleId, 'revealed', count))).docs.map(toSession);
+}
+
+/** 고르기를 시작한다. 상대가 먼저 시작했으면 그 라운드에 함께한다. pool 은 "이 둘로 다시"처럼 후보를 좁힐 때만 준다. */
+export async function startNewRound(coupleId: string, pool?: string[]): Promise<string> {
+  const open = await getDocsFromServer(latest(coupleId, 'in_progress', 1));
+  if (!open.empty) return open.docs[0]!.id;
+  const ref = doc(sessions());
+  await setDoc(ref, { coupleId, status: 'in_progress', choices: {}, ...(pool ? { pool } : {}), startedAt: serverTimestamp() });
   return ref.id;
 }
 
-// BR-5: 양쪽 choices 채워지면 트랜잭션 내에서 status = 'revealed' 전이
-export async function castVote(
-  sessionId: string,
-  uid: string,
-  candidateId: string,
-  memberIds: string[],
-): Promise<void> {
-  const sessionRef = doc(db, 'voteSessions', sessionId);
+/** 하나를 고른다. 두 사람이 모두 고르면 같은 쓰기에서 공개된다(BR-5). */
+export async function castVote(sessionId: string, uid: string, candidate: Pick<DateCandidate, 'id' | 'title'>, memberIds: string[]): Promise<void> {
+  const ref = doc(db, 'voteSessions', sessionId);
   await runTransaction(db, async tx => {
-    const snap = await tx.get(sessionRef);
-    if (!snap.exists()) throw new Error('session not found');
-    const choices = { ...snap.data().choices, [uid]: candidateId };
-    const bothVoted = memberIds.every(id => id in choices);
-    tx.update(sessionRef, {
-      choices,
-      ...(bothVoted ? { status: 'revealed', revealedAt: serverTimestamp() } : {}),
-    });
+    const data = (await tx.get(ref)).data();
+    if (!data) throw new Error('session not found');
+    // 답을 받지 못해 다시 누른 경우. 이미 저장돼 있다.
+    if (data['choices'][uid] === candidate.id) return;
+    const choices = { ...data['choices'], [uid]: candidate.id };
+    const done = memberIds.every(id => id in choices);
+    tx.update(ref, { choices, titles: { ...data['titles'], [candidate.id]: candidate.title }, ...(done ? { status: 'revealed', revealedAt: serverTimestamp() } : {}) });
   });
+}
+
+/** 공개하지 않고 그만둔다. 후보는 그대로 남는다. */
+export async function cancelRound(sessionId: string, uid: string): Promise<void> {
+  const ref = doc(db, 'voteSessions', sessionId);
+  await runTransaction(db, async tx => {
+    if ((await tx.get(ref)).data()?.['status'] === 'in_progress') tx.update(ref, { status: 'cancelled', cancelledBy: uid, cancelledAt: serverTimestamp() });
+  });
+}
+
+/** 서로 다르게 골랐을 때 둘 중 하나를 뽑는다. 두 휴대폰이 함께 눌러도 먼저 뽑힌 것 하나로 정해진다. */
+export async function drawOne(sessionId: string): Promise<void> {
+  const ref = doc(db, 'voteSessions', sessionId);
+  await runTransaction(db, async tx => {
+    const data = (await tx.get(ref)).data();
+    if (!data || data['drawnId']) return;
+    const picked = Object.values<string>(data['choices']);
+    tx.update(ref, { drawnId: picked[Math.floor(Math.random() * picked.length)] });
+  });
+}
+
+// ─── 결과 읽기 ────────────────────────────────────────────────────────────────
+
+/** 후보의 이름. 제목을 함께 적어 두지 않던 예전 라운드는 남아 있는 후보에서 찾는다. */
+export const titleIn = (round: VoteSession, id: string, list: DateCandidate[]): string =>
+  round.titles[id] ?? list.find(c => c.id === id)?.title ?? '지워진 후보';
+
+/** 가기로 정해진 후보: 같이 고른 곳이거나 뽑힌 곳. 서로 다른 채면 null */
+export function decidedId(round: VoteSession): string | null {
+  const [a, b] = Object.values(round.choices);
+  return round.drawnId ?? (a !== undefined && a === b ? a : null);
+}
+
+/** 결과 한 줄: '방탈출', 정하지 못했으면 '방탈출 / 영화관' */
+export function resultLine(round: VoteSession, list: DateCandidate[]): string {
+  const decided = decidedId(round);
+  return (decided ? [decided] : Object.values(round.choices)).map(id => titleIn(round, id, list)).join(' / ');
 }

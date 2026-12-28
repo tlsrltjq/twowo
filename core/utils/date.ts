@@ -146,7 +146,7 @@ export function getAnniversaryMarkers(base: string, from: string, to: string): A
   const inRange = (ymd: string) => ymd >= from && ymd <= to;
 
   // 만난날 (기념일 당일)
-  if (inRange(base)) markers.push({ dateString: base, label: '만난날', isYearly: true });
+  if (inRange(base)) markers.push({ dateString: base, label: '만난 날', isYearly: true });
 
   // 주년. 2월 29일은 평년에 3월 1일로 넘어간다.
   const [y = 0, m = 1, d = 1] = base.split('-').map(Number);

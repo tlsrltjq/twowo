@@ -9,11 +9,11 @@ beforeEach(() => resetMockDb());
 describe('subscribeCandidates', () => {
   test('[BR-1] 후보 추가 후 구독 콜백에서 즉시 반영된다', () => {
     seedMockDb('dateCandidates/cand1', {
-      coupleId: 'couple1', title: '홍대 카페', category: 'food',
+      coupleId: 'couple1', title: '홍대 카페',
       createdBy: 'user1', createdAt: { toDate: () => new Date() },
     });
     seedMockDb('dateCandidates/cand2', {
-      coupleId: 'couple1', title: '한강 피크닉', category: 'activity',
+      coupleId: 'couple1', title: '한강 피크닉',
       createdBy: 'user2', createdAt: { toDate: () => new Date() },
     });
 
@@ -29,7 +29,7 @@ describe('subscribeCandidates', () => {
 
   test('[BR-1] 다른 커플 후보는 콜백에 포함되지 않는다', () => {
     seedMockDb('dateCandidates/cand1', {
-      coupleId: 'couple2', title: '다른 커플 후보', category: 'etc',
+      coupleId: 'couple2', title: '다른 커플 후보',
       createdBy: 'user3', createdAt: { toDate: () => new Date() },
     });
 

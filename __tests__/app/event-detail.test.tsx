@@ -1,92 +1,150 @@
-/**
- * 일정 상세 사진 뷰어 회귀 테스트.
- * 뷰어 배경은 테마와 무관하게 검정이므로, 닫기 아이콘·쪽수 글씨도 테마와 무관하게 흰색이어야 한다.
- * (다크 모드에서 text.inverse 가 #111111 이 되어 검정 위에서 보이지 않던 문제)
- */
-import { act, fireEvent, render } from '@testing-library/react-native';
-import * as ImagePicker from 'expo-image-picker';
-import { Alert, Text, View } from 'react-native';
+import '../../test-utils/mocks';
+
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
+import { Alert, Linking } from 'react-native';
 
 import EventDetailScreen from '../../app/event/[id]';
-import { uploadPhoto } from '../../core/storage';
-import { buildColors } from '../../design-system/themes';
-import { white } from '../../design-system/tokens';
+import { handPhotos } from '../../components/event/useEventUploads';
+import { choosePhotos } from '../../core/photos/pick';
+import { eventDateFromYMD } from '../../core/utils/date';
+import { answerAlert, erase, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setParams, stored, storedUnder, tap } from '../../test-utils/app';
 
-jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), push: jest.fn() },
-  useLocalSearchParams: () => ({ id: 'e1' }),
-}));
-jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
-jest.mock('firebase/firestore', () => ({ doc: () => ({}) }));
-jest.mock('../../core/config/firebase', () => ({ db: {} }));
-jest.mock('../../core/calendar', () => ({ deleteEvent: jest.fn() }));
-jest.mock('../../core/storage', () => ({ guardPhotoLimit: jest.fn(), uploadPhoto: jest.fn() }));
-jest.mock('../../core/stores/auth.store', () => ({ useAuthStore: Object.assign(() => ({ user: { uid: 'u1' }, coupleId: 'c1' }), { getState: () => ({ user: { uid: 'u1' }, coupleId: 'c1' }) }) }));
-jest.mock('../../core/photos/PhotoImage', () => ({ PhotoImage: () => null }));
-jest.mock('../../core/firestore-hooks', () => ({
-  useFirestoreDoc: () => ({
-    loading: false,
-    data: {
-      title: '사진', type: 'date', coupleId: 'c1',
-      date: { toDate: () => new Date('2026-11-04T00:00:00') },
-      createdAt: { toDate: () => new Date('2026-11-04T00:00:00') },
-      photoIds: ['p1'],
-    },
-  }),
-}));
-jest.mock('../../core/memory', () => ({
-  useEventPhotos: () => ({
-    photos: [{ id: 'p1', thumbUrl: 'data:image/jpeg;base64,QQ==', originalUrl: 'fsphoto:c1/p1' }],
-  }),
-}));
-// 아이콘 색을 확인할 수 있게 lucide 아이콘을 색을 드러내는 View 로 바꾼다.
-jest.mock('lucide-react-native', () => {
-  const { View: RNView } = jest.requireActual('react-native');
-  const icon = (name: string) => (p: { color?: string }) => <RNView testID={`icon-${name}`} accessibilityHint={p.color} />;
-  return { X: icon('x'), Image: icon('image') };
+jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhotos: jest.fn() }));
+jest.mock('expo-image-picker', () => ({}));
+
+const THUMB = 'data:image/jpeg;base64,VEg=';
+const event = (patch: Record<string, unknown> = {}) => ({
+  coupleId: 'c1', type: 'date', title: '성수 데이트', date: eventDateFromYMD('2026-12-24'), time: '19:00', reminders: [], photoIds: [], createdBy: 'u2',
+  createdAt: new Date('2026-12-01T00:00:00Z'), updatedAt: new Date('2026-12-01T00:00:00Z'), ...patch,
 });
+const photo = (id: string, by: string | null = 'u2') => seed(`photos/${id}`, { id, coupleId: 'c1', eventId: 'e1', originalUrl: `data:image/jpeg;base64,${id}`, thumbUrl: THUMB, uploadedBy: by, createdAt: new Date('2026-12-24T12:00:00Z') });
+const open = async (patch?: Record<string, unknown>) => { seed('calendarEvents/e1', event(patch)); await renderApp(<EventDetailScreen />); };
 
-const mockColors = { current: buildColors({ accentId: 'orange', isDark: true }) };
-jest.mock('../../design-system/ThemeContext', () => ({ useColors: () => mockColors.current }));
+let alert: jest.SpyInstance;
+const auth = require('../../core/config/firebase').auth;
+beforeEach(() => {
+  resetApp(); setClock('2026-12-28 14:00'); setParams({ id: 'e1' }); auth.currentUser = { uid: 'u1' };
+  alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+});
+afterEach(restoreApp);
 
-function flatColor(el: { props: { style?: unknown } }): string | undefined {
-  const styles = ([] as unknown[]).concat(el.props.style as unknown[]).flat(Infinity) as { color?: string }[];
-  return styles.reduce<string | undefined>((c, s) => (s && s.color) ?? c, undefined);
-}
+describe('일정 상세', () => {
+  it('[BR-13] 날짜와 시각, 장소와 만든 사람을 보여 준다', async () => {
+    await open({ placeName: '성수동', memo: '표 챙기기' });
+    expect(screen.getByText('12월 24일 목요일 · 저녁 7:00')).toBeTruthy();
+    expect(screen.queryByTestId('event-left')).toBeNull(); // 지난 일정
+    expect(screen.getByText('지우가 만든 일정')).toBeTruthy();
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await tap('btn-event-place');
+    expect(openURL).toHaveBeenCalledWith(`https://maps.apple.com/?q=${encodeURIComponent('성수동')}`);
+  });
 
-describe('일정 상세 사진 뷰어', () => {
-  it.each([
-    ['다크', true],
-    ['라이트', false],
-  ])('%s 모드에서도 닫기 아이콘과 쪽수 글씨는 흰색', async (_label, isDark) => {
-    mockColors.current = buildColors({ accentId: 'orange', isDark });
-    const screen = await render(<EventDetailScreen />);
-    await fireEvent.press(screen.getByTestId('photo-thumb-0'));
+  it('시각이 없으면 날짜만, 다가오는 일정은 며칠 남았는지와 알림을 적는다', async () => {
+    await open({ date: eventDateFromYMD('2026-12-31'), time: null, reminders: ['dayBefore', 'hourBefore'] });
+    expect(screen.getByText('12월 31일 목요일')).toBeTruthy();
+    expect(screen.getByTestId('event-left')).toHaveTextContent('3일 뒤');
+    expect(screen.getByText('전날 저녁 9시에 알림')).toBeTruthy(); // 시각이 없으면 1시간 전 알림은 없다
+  });
 
-    // 화면에서 X 아이콘은 뷰어 닫기 버튼 하나뿐이다.
-    expect(screen.getByTestId('btn-viewer-close')).toBeTruthy();
-    const icon = screen.getByTestId('icon-x') as unknown as View & { props: { accessibilityHint?: string } };
-    expect(icon.props.accessibilityHint).toBe(white);
+  it('[regression] 지워진 일정이면 빈 화면이 아니라 돌아갈 길을 보여 준다', async () => {
+    await renderApp(<EventDetailScreen />);
+    expect(screen.getByText('지워진 일정이에요')).toBeTruthy();
+    await fireEvent.press(screen.getByText('뒤로'));
+    expect(router.back).toHaveBeenCalled();
+  });
 
-    const counter = screen.getByText('1 / 1') as unknown as Text & { props: { style?: unknown } };
-    expect(flatColor(counter)).toBe(white);
+  it('보는 사이에 지워져도 알려 준다', async () => {
+    await open();
+    await erase('calendarEvents/e1');
+    expect(screen.getByText('지워진 일정이에요')).toBeTruthy();
+  });
+
+  it('읽지 못하면 지워졌다고 하지 않고 다시 읽을 수 있다', async () => {
+    seed('calendarEvents/e1', event());
+    const recover = failReads('calendarEvents/e1');
+    await renderApp(<EventDetailScreen />);
+    expect(screen.queryByText('지워진 일정이에요')).toBeNull();
+    recover();
+    await tap('load-failed-retry');
+    expect(screen.getByText('성수 데이트')).toBeTruthy();
   });
 });
 
-it('[BR-7] 사진 업로드 실패 안내에서 다시 시도하면 같은 작업 ID를 사용한다', async () => {
-  (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'granted' });
-  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ assets: [{ uri: 'file:///photo.jpg', width: 100, height: 100 }] });
-  (uploadPhoto as jest.Mock).mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({});
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  try {
-    const view = await render(<EventDetailScreen />);
-    await fireEvent.press(view.getByTestId('btn-add-photo'));
-    expect(alert).toHaveBeenCalled();
-    const retry = alert.mock.calls.at(-1)![2]!.find(button => button.text === '다시 시도')!;
-    await act(async () => { retry.onPress!(); });
-    const calls = (uploadPhoto as jest.Mock).mock.calls;
-    expect(calls).toHaveLength(2);
-    expect(calls[0][1].operationId).toBeTruthy();
-    expect(calls[1][1].operationId).toBe(calls[0][1].operationId);
-  } finally { alert.mockRestore(); }
+describe('일정 사진', () => {
+  it('[BR-15] 대표 사진이 맨 앞에 오고, 보기에서 대표를 바꾸면 달력도 따라간다', async () => {
+    ['p1', 'p2', 'p3'].forEach(id => photo(id));
+    await open({ photoIds: ['p1', 'p2', 'p3'] });
+    const order = () => screen.getAllByTestId(/^event-photo-/).map(n => n.props.testID.replace('event-photo-', ''));
+    expect(order()).toEqual(['p3', 'p1', 'p2']); // 정하지 않으면 마지막 사진
+    expect(screen.getByTestId('event-cover-count')).toHaveTextContent('1 / 3');
+    await tap('event-photo-p2');
+    await tap('btn-viewer-cover');
+    await waitFor(() => expect(stored('calendarEvents/e1')!.coverPhotoId).toBe('p2'));
+    expect(order()).toEqual(['p2', 'p1', 'p3']);
+  });
+
+  it('고른 사진이 올리는 중으로 먼저 나오고, 다 올리면 사진으로 바뀐다', async () => {
+    (choosePhotos as jest.Mock).mockResolvedValue([{ uri: 'file:///a.jpg', width: 100, height: 100 }, { uri: 'file:///b.jpg', width: 100, height: 100 }]);
+    await open();
+    await tap('btn-first-photo');
+    expect(choosePhotos).toHaveBeenCalledWith(20);
+    await waitFor(() => expect(screen.getAllByTestId(/^event-photo-/)).toHaveLength(2));
+    expect(screen.queryAllByTestId(/^pending-/)).toHaveLength(0);
+    expect(stored('calendarEvents/e1')!.photoIds).toHaveLength(2);
+    expect(storedUnder('photos/').map(([, p]) => p.uploadedBy)).toEqual(['u1', 'u1']);
+    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1); // 두 장이어도 끝났을 때 한 번만 울린다
+  });
+
+  it('[BR-7] 올리지 못하면 그 칸에서 다시 올리고, 같은 ID를 써서 두 장이 되지 않는다', async () => {
+    (choosePhotos as jest.Mock).mockResolvedValue([{ uri: 'file:///a.jpg', width: 100, height: 100 }]);
+    await open({ photoIds: [] });
+    auth.currentUser = null; // 올리기가 실패하게 한다
+    await tap('btn-first-photo');
+    const id = (await screen.findByTestId(/^pending-retry-/)).props.testID.replace('pending-retry-', '');
+    auth.currentUser = { uid: 'u1' };
+    await tap(`pending-retry-${id}`);
+    await waitFor(() => expect(stored('calendarEvents/e1')!.photoIds).toEqual([id]));
+    expect(screen.queryByTestId(`pending-${id}`)).toBeNull();
+  });
+
+  it('올리지 못한 사진은 치울 수 있다', async () => {
+    (choosePhotos as jest.Mock).mockResolvedValue([{ uri: 'file:///a.jpg', width: 100, height: 100 }]);
+    await open();
+    auth.currentUser = null;
+    await tap('btn-first-photo');
+    const drop = await screen.findByTestId(/^pending-drop-/);
+    await tap(drop.props.testID);
+    expect(screen.queryAllByTestId(/^pending-/)).toHaveLength(0);
+    expect(screen.getByTestId('btn-first-photo')).toBeTruthy();
+  });
+
+  it('캘린더에서 넘겨받은 사진을 열리자마자 올린다', async () => {
+    handPhotos('e1', [{ uri: 'file:///a.jpg', width: 100, height: 100 }]);
+    await open();
+    await waitFor(() => expect(stored('calendarEvents/e1')!.photoIds).toHaveLength(1));
+  });
+
+  it('상세를 떠난 뒤 실패하면 창으로 알리고 그 일정으로 데려간다', async () => {
+    let fail = (_: Error) => {};
+    const { manipulateAsync } = require('expo-image-manipulator');
+    manipulateAsync.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    (choosePhotos as jest.Mock).mockResolvedValue([{ uri: 'file:///a.jpg', width: 100, height: 100 }]);
+    await open();
+    await tap('btn-first-photo');
+    await waitFor(() => expect(manipulateAsync).toHaveBeenCalled());
+    await act(async () => { screen.unmount(); });
+    await act(async () => { fail(new Error('읽을 수 없는 사진')); });
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('사진을 올리지 못했어요', '성수 데이트', expect.anything()));
+    await answerAlert(alert, '일정 열기');
+    expect(router.push).toHaveBeenCalledWith('/event/e1');
+  });
+
+  it('[BR-5] 스무 장이면 넣기 칸이 사라진다', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `p${i}`);
+    ids.forEach(id => photo(id));
+    await open({ photoIds: ids });
+    expect(screen.getByTestId('photos-full')).toHaveTextContent('20장을 다 채웠어요');
+    expect(screen.queryByTestId('btn-add-photo')).toBeNull();
+  });
 });

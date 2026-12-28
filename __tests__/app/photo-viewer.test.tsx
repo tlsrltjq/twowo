@@ -1,8 +1,9 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Haptics from 'expo-haptics';
 import { Heart } from 'lucide-react-native';
-import { ComponentProps } from 'react';
+import { ComponentProps, useState } from 'react';
 import { Alert, Dimensions } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
@@ -61,6 +62,7 @@ it('[BR-PV2] 지우기 전에 두 사람 모두에게서 지워진다고 묻고,
   expect(onDelete).not.toHaveBeenCalled();
   await answerAlert(alert, '지우기');
   expect(onDelete).toHaveBeenCalledWith(PHOTOS[0]);
+  expect((Haptics.notificationAsync as jest.Mock).mock.calls).toEqual([['warning']]); // 지우기는 확정할 때 한 번만 울린다
 });
 
 it('[BR-PV2] 지우지 못하면 알리고 사진은 그대로다. 마지막 한 장이 사라지면 닫힌다', async () => {
@@ -84,6 +86,19 @@ it('[BR-PV3] 대표 사진은 지금 것이 아닐 때만 걸 수 있다', async
   await tap('btn-viewer-cover');
   expect(onMakeCover).toHaveBeenCalledWith(PHOTOS[1]);
   expect(screen.getByText('대표 사진으로 걸었어요')).toBeTruthy();
+});
+
+it('[regression] 대표로 걸어 목록의 순서가 바뀌어도 보던 사진에 머문다', async () => {
+  function Live() {
+    const [photos, setPhotos] = useState(PHOTOS);
+    return <PhotoViewer photos={photos} startId="b" onClose={close} coverId={photos[0]!.id} onMakeCover={async p => setPhotos([p, ...PHOTOS.filter(x => x.id !== p.id)])} />;
+  }
+  await renderApp(<Live />);
+  await tap('btn-viewer-cover');
+  expect(screen.getByText('대표 사진으로 걸었어요')).toBeTruthy();
+  expect(screen.getByTestId('viewer-meta')).toHaveTextContent('지우', { exact: false });
+  expect(screen.getByTestId('viewer-count')).toHaveTextContent('2 / 3');
+  expect(screen.getByText('대표 사진이에요')).toBeTruthy();
 });
 
 it('[BR-PV4] 저장하면 알려 주고, 두 번 눌러도 한 번만 저장한다. 권한이 없으면 설정을 안내한다', async () => {

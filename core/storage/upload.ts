@@ -7,9 +7,10 @@ import { encodeJpeg, makePhotoWrite, toDataUrl } from '../photos';
 import { toKSTYMD } from '../utils/date';
 import { tsToDate } from '../utils/firestore';
 
-const MAX_PHOTOS = 20;
+/** BR-5: 일정 하나에 붙일 수 있는 사진 */
+export const MAX_PHOTOS = 20;
 
-function newPhotoId(): string {
+export function newPhotoId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 

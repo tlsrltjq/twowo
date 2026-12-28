@@ -21,15 +21,29 @@ jest.mock('@react-native-community/netinfo', () => ({
   addEventListener: jest.fn((tell: (state: { isInternetReachable: boolean }) => void) => { tell({ isInternetReachable: true }); return () => {}; }),
 }));
 
-// expo-notifications 기본 모킹
-jest.mock('expo-notifications', () => ({
-  getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-  scheduleNotificationAsync: jest.fn(async () => 'mock-id'),
-  cancelScheduledNotificationAsync: jest.fn(),
-  getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[MOCK]' })),
-  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
-}));
+// expo-notifications 기본 모킹: 권한이 있고, 예약한 것은 메모리에 남는다
+jest.mock('expo-notifications', () => {
+  const scheduled = new Map<string, { identifier: string; content: object; trigger: object }>();
+  return {
+    setNotificationHandler: jest.fn(),
+    getPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true, canAskAgain: true })),
+    requestPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true, canAskAgain: true })),
+    scheduleNotificationAsync: jest.fn(async (request: { identifier?: string; content: object; trigger: object }) => {
+      const identifier = request.identifier ?? `mock-${scheduled.size}`;
+      scheduled.set(identifier, { ...request, identifier });
+      return identifier;
+    }),
+    cancelScheduledNotificationAsync: jest.fn(async (id: string) => { scheduled.delete(id); }),
+    cancelAllScheduledNotificationsAsync: jest.fn(async () => { scheduled.clear(); }),
+    getAllScheduledNotificationsAsync: jest.fn(async () => [...scheduled.values()]),
+    getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[MOCK]' })),
+    addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+    useLastNotificationResponse: jest.fn(() => null),
+    clearLastNotificationResponse: jest.fn(),
+    DEFAULT_ACTION_IDENTIFIER: 'default',
+    SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily' },
+  };
+});
 
 // AsyncStorage in-memory
 jest.mock('@react-native-async-storage/async-storage', () => ({

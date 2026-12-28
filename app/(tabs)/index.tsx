@@ -9,16 +9,16 @@ import { Cover } from '../../components/today/Cover';
 import { TodoRow } from '../../components/today/TodoRow';
 import { useLastYear } from '../../components/today/useLastYear';
 import { useTodos } from '../../components/today/useTodos';
-import { CalendarEvent, subscribeUpcoming } from '../../core/calendar';
+import { CalendarEvent, pickNext, subscribeUpcoming } from '../../core/calendar';
 import { useFeatures } from '../../core/features/useFeatures';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { scheduleMoodReminderIfNeeded } from '../../core/notifications';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { daysBetween, relativeDay, toKSTYMD, weekdayOf } from '../../core/utils/date';
+import { daysBetween, formatClock, relativeDay, toKSTYMD, weekdayOf } from '../../core/utils/date';
 import { eunNeun } from '../../core/utils/josa';
 import { useOffline } from '../../core/utils/useOffline';
-import { useTodayKST } from '../../core/utils/useToday';
+import { useHourKST, useTodayKST } from '../../core/utils/useToday';
 import { Avatar } from '../../design-system/Avatar';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { OfflineStrip } from '../../design-system/OfflineStrip';
@@ -40,6 +40,7 @@ export default function TodayScreen() {
   const focused = useIsFocused();
   const offline = useOffline();
   const today = useTodayKST();
+  const hour = useHourKST();
   const { partner, couple } = useMembers();
   const { isOn } = useFeatures();
   const todos = useTodos();
@@ -74,7 +75,8 @@ export default function TodayScreen() {
     }
   };
 
-  const next = upcoming.data?.[0];
+  const next = upcoming.data && pickNext(upcoming.data, today, hour);
+  const nextSub = next && [next.time && formatClock(next.time), next.placeName].filter(Boolean).join(' · ');
   return (
     <View testID="screen-today" style={styles.screen}>
       {focused && couple?.coverPhoto && <StatusBar style="light" />}
@@ -120,7 +122,10 @@ export default function TodayScreen() {
           {upcoming.failed ? <LoadFailed onRetry={upcoming.retry} testID="next-failed" />
             : upcoming.data === undefined ? <View style={styles.waiting}><View style={styles.fill}><SkeletonBlock lines={1} /></View></View>
             : next ? (
-              <Row testID="next-event" title={next.title} last onPress={() => router.push(`/event/${next.id}`)} right={<When event={next} today={today} styles={styles} />} />
+              <Row
+                testID="next-event" title={next.title} sub={nextSub || undefined} last onPress={() => router.push(`/event/${next.id}`)}
+                accessibilityLabel={[next.title, whenText(next, today), nextSub].filter(Boolean).join(', ')} right={<When event={next} today={today} styles={styles} />}
+              />
             ) : (
               <Row
                 testID="next-event-none" title="아직 잡힌 일정이 없어요" last onPress={offline ? undefined : () => router.push('/event/new')}
@@ -172,12 +177,17 @@ function PartnerLine({ person, mood, loading, styles }: { person: ReturnType<typ
   );
 }
 
-function When({ event, today, styles }: { event: CalendarEvent; today: string; styles: Styles }) {
+/** 오늘 · 토요일 · 5일 뒤 · 1월 9일 · 12일 뒤 */
+function whenText(event: CalendarEvent, today: string): string {
   const day = toKSTYMD(event.date);
   // 며칠째 이어지는 일정은 오늘 일정이다.
-  if (day <= today) return <Text style={styles.now} testID="next-event-today">오늘</Text>;
-  const when = daysBetween(today, day) <= 7 ? `${weekdayOf(day)}요일` : `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일`;
-  return <Text style={styles.when}>{when} · {relativeDay(day, today)}</Text>;
+  if (day <= today) return '오늘';
+  return `${daysBetween(today, day) <= 7 ? `${weekdayOf(day)}요일` : `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일`} · ${relativeDay(day, today)}`;
+}
+
+function When({ event, today, styles }: { event: CalendarEvent; today: string; styles: Styles }) {
+  const text = whenText(event, today);
+  return text === '오늘' ? <Text style={styles.now} testID="next-event-today">{text}</Text> : <Text style={styles.when}>{text}</Text>;
 }
 
 type Styles = ReturnType<typeof makeStyles>;

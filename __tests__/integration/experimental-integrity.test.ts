@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, Firestore, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, Firestore, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -7,6 +7,7 @@ let currentDb: Firestore;
 jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; } }));
 import { castVote, startNewRound } from '../../features/date-decision';
 
+const DINNER = { id: 'dinner', title: '저녁' };
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
 beforeAll(async () => {
@@ -41,17 +42,17 @@ it('개인 빙고 소유자를 바꾸거나 공유 보드로 전환할 수 없�
 it('상대방 이름으로 개인 빙고를 생성하거나 상대방 보드를 삭제할 수 없다', async () => {
   await assertFails(setDoc(doc(currentDb, 'bingoBoards/fake'), { coupleId: 'pair', boardType: 'personal', ownerUid: 'b' }));
   currentDb = env.authenticatedContext('b').firestore() as unknown as Firestore;
-  const { deleteDoc } = await import('firebase/firestore');
   await assertFails(deleteDoc(doc(currentDb, 'bingoBoards/b')));
 });
 it('실제 서비스로 두 사람이 각자 투표하면 결과 공개, 이후 변경은 차단한다', async () => {
+  await env.withSecurityRulesDisabled(ctx => deleteDoc(doc(ctx.firestore(), 'voteSessions/v'))); // 고르는 중인 라운드가 있으면 새로 만들지 않는다
   const id = await startNewRound('pair');
-  await castVote(id, 'a', 'dinner', ['a', 'b']);
+  await castVote(id, 'a', DINNER, ['a', 'b']);
   expect((await getDoc(doc(currentDb, 'voteSessions', id))).data()?.status).toBe('in_progress');
   currentDb = env.authenticatedContext('b').firestore() as unknown as Firestore;
-  await castVote(id, 'b', 'dinner', ['a', 'b']);
+  await castVote(id, 'b', DINNER, ['a', 'b']);
   expect((await getDoc(doc(currentDb, 'voteSessions', id))).data()).toMatchObject({ status: 'revealed', choices: { a: 'dinner', b: 'dinner' } });
-  await assertFails(castVote(id, 'b', 'changed', ['a', 'b']));
+  await assertFails(castVote(id, 'b', { id: 'changed', title: '영화관' }, ['a', 'b']));
 });
 it('본인 개인 보드 수정과 공유 보드 양쪽 수정은 허용한다', async () => {
   await assertSucceeds(updateDoc(doc(currentDb, 'bingoBoards/b'), { title: 'changed' }));

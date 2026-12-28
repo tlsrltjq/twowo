@@ -101,12 +101,15 @@ export async function savePhotoData(coupleId: string, uid: string, photo: Encode
 
 // 같은 사진을 여러 화면에서 다시 읽지 않도록 메모리에 둔다(앱 실행 동안만).
 const resolved = new Map<string, string>();
+/** 달력 칸에 쓰는 일정 사진의 썸네일. 같은 사진은 바뀌지 않으므로 달을 오갈 때 다시 읽지 않는다. */
+export const thumbCache = new Map<string, string>();
 let cacheGeneration = 0;
 
 /** 계정·커플 경계가 바뀌면 이전 사진과 진행 중인 읽기의 결과를 버린다. */
 export function clearPhotoCache(): void {
   cacheGeneration++;
   resolved.clear();
+  thumbCache.clear();
 }
 
 /** 참조는 data URL 로 풀고, data URL·http URL 은 그대로 돌려준다. 없는 참조는 null. */

@@ -5,15 +5,19 @@ import { AppState } from 'react-native';
 
 import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
-import { mockNet } from './mocks';
+import { mockLeave, mockNet, mockPickers } from './mocks';
 
 const fake = require('../__mocks__/firebase');
 export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
 export const stored = (path: string): Record<string, unknown> | undefined => fake.getMockDb().get(path);
 export const storedUnder = (prefix: string): [string, Record<string, unknown>][] => [...fake.getMockDb()].filter(([path]: [string]) => path.startsWith(prefix));
-export const router: Record<'push' | 'back' | 'navigate' | 'replace', jest.Mock> = require('expo-router').router;
+/** 상대가 문서를 지운 것처럼 지우고 구독에 알린다 */
+export const erase = (path: string) => act(async () => { await fake.deleteDoc(fake.doc({}, path)); });
+export const router: Record<'push' | 'back' | 'navigate' | 'replace' | 'dismiss', jest.Mock> = require('expo-router').router;
 export const setParams = (params: Record<string, string>) => { require('expo-router').useLocalSearchParams.mockReturnValue(params); };
 export const setPath = (path: string) => { require('expo-router').usePathname.mockReturnValue(path); };
+/** 지금 있는 경로 조각. 앱을 막 열어 어디로 갈지 정하는 중이면 빈 배열이다. */
+export const setSegments = (segments: string[]) => { require('expo-router').useSegments.mockReturnValue(segments); };
 
 const { onSnapshot, setDoc, getDocsFromServer } = fake;
 const normal = { onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), getDocsFromServer: getDocsFromServer.getMockImplementation() };
@@ -34,6 +38,18 @@ export function failPages(): () => void {
   getDocsFromServer.mockImplementation(async () => { throw new Error('읽기 실패'); });
   return () => { getDocsFromServer.mockImplementation(normal.getDocsFromServer); };
 }
+
+/** 떠 있는 날짜·시간 선택기에서 고른다. 기기 시간대의 연·월·일·시·분을 준다. */
+export const pickOn = (testID: string, ...parts: [number, number, number, number?, number?]) => act(async () => {
+  const [y, m, d, h = 0, min = 0] = parts;
+  mockPickers.get(testID)!.pick(new Date(y, m - 1, d, h, min));
+});
+/** 뒤로 가려 한다. 화면이 막으면 그 화면의 확인이 뜬다. 막았는지 돌려준다. */
+export const tryToLeave = async (): Promise<boolean> => {
+  if (mockLeave.blocked) await act(async () => { mockLeave.tell({ data: { action: 'leave' } }); });
+  return !mockLeave.blocked;
+};
+export const left = () => mockLeave.dispatch.mock.calls.length > 0;
 
 const REAL_TIME = [
   'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
@@ -72,7 +88,7 @@ export function resetApp(couple: Record<string, unknown> = {}) {
   fake.resetMockDb();
   onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); getDocsFromServer.mockImplementation(normal.getDocsFromServer);
   fake.setMockOffline(false); mockNet.online = true; mockNet.listeners.clear();
-  setParams({}); setPath('/');
+  setParams({}); setPath('/'); setSegments(['(tabs)']); mockLeave.blocked = false; mockPickers.clear();
   appState = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_event: string, tell: (s: string) => void) => {
     appState.push(tell);
