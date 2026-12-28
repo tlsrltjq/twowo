@@ -1,86 +1,72 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  DocumentData,
-  getCountFromServer,
-  getDocsFromServer,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  where,
-} from 'firebase/firestore';
+import { collection, deleteDoc, doc, DocumentData, getCountFromServer, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, serverTimestamp, where } from 'firebase/firestore';
+import { z } from 'zod';
 
 import { db } from '../../core/config/firebase';
-import { PlaylistSong, PlaylistSongInput } from './schema';
+import { listenQuery } from '../../core/firestore-hooks/listen';
+import { tsToDate } from '../../core/utils/firestore';
+import { linkText, tidyLink } from '../../core/utils/link';
+import { putDoc } from '../../core/utils/putDoc';
 
-function fromFirestore(id: string, data: DocumentData): PlaylistSong {
+export interface Song {
+  id: string;
+  addedBy: string;
+  title: string;
+  artist: string;
+  /** "연애 초반"처럼 듣던 때 */
+  period: string | null;
+  memo: string | null;
+  link: string | null;
+  createdAt: Date;
+}
+
+export const songSchema = z.object({
+  title:  z.string().trim().min(1).max(80),  // BR-1
+  artist: z.string().trim().min(1).max(60),  // BR-2
+  period: z.string().trim().max(30),         // BR-3
+  memo:   z.string().trim().max(100),        // BR-4
+  link:   linkText,                          // BR-7
+});
+export type SongInput = z.infer<typeof songSchema>;
+
+const all = (coupleId: string) => query(collection(db, 'playlistSongs'), where('coupleId', '==', coupleId));
+
+function read(snap: QueryDocumentSnapshot<DocumentData>): Song {
+  const d = snap.data();
   return {
-    id,
-    coupleId:  data.coupleId,
-    addedBy:   data.addedBy,
-    title:     data.title,
-    artist:    data.artist,
-    period:    data.period ?? undefined,
-    memo:      data.memo   ?? undefined,
-    createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    id: snap.id, addedBy: d.addedBy, title: d.title, artist: d.artist,
+    period: d.period ?? null, memo: d.memo ?? null, link: d.link ?? null, createdAt: tsToDate(d.createdAt),
   };
 }
 
-// BR-1/2/3/4: addDoc — 고유 ID 자동 생성, 충돌 없음
-export async function addSong(input: PlaylistSongInput): Promise<PlaylistSong> {
-  const ref = await addDoc(collection(db, 'playlistSongs'), {
-    coupleId:  input.coupleId,
-    addedBy:   input.addedBy,
-    title:     input.title,
-    artist:    input.artist,
-    period:    input.period?.trim() || null,
-    memo:      input.memo?.trim()   || null,
-    createdAt: serverTimestamp(),
-  });
-  return {
-    id:        ref.id,
-    coupleId:  input.coupleId,
-    addedBy:   input.addedBy,
-    title:     input.title,
-    artist:    input.artist,
-    period:    input.period?.trim() || undefined,
-    memo:      input.memo?.trim()   || undefined,
-    createdAt: new Date(),
-  };
-}
+export const newSongId = () => doc(collection(db, 'playlistSongs')).id;
 
-// BR-6: 본인 노래만 삭제 (rules에서도 강제)
-export async function deleteSong(songId: string): Promise<void> {
-  await deleteDoc(doc(db, 'playlistSongs', songId));
-}
-
-// BR-5: 커플 전체 목록 실시간 구독 (createdAt DESC)
-export function subscribePlaylist(
-  coupleId: string,
-  cb: (songs: PlaylistSong[]) => void,
-): () => void {
-  const q = query(
-    collection(db, 'playlistSongs'),
-    where('coupleId', '==', coupleId),
-    orderBy('createdAt', 'desc'),
-  );
-  return onSnapshot(
-    q,
-    (snap) => { cb(snap.docs.map(d => fromFirestore(d.id, d.data() as DocumentData))); },
-    (_err) => { cb([]); }, // 인덱스 미준비 / 권한 오류 시 빈 배열로 fallback — loading 해제
+/** 만들거나 고친다. 누가 넣은 곡이든 둘 다 고칠 수 있다(BR-6). */
+export async function saveSong(coupleId: string, uid: string, id: string, input: SongInput): Promise<void> {
+  const { title, artist, period, memo, link } = songSchema.parse(input);
+  await putDoc(
+    doc(db, 'playlistSongs', id),
+    { title, artist, period: period || null, memo: memo || null, link: tidyLink(link) ?? null },
+    { coupleId, addedBy: uid, createdAt: serverTimestamp() },
   );
 }
 
-export type { PlaylistSong, PlaylistSongInput } from './schema';
+/** BR-6: 둘 다 지울 수 있다. */
+export const deleteSong = (id: string) => deleteDoc(doc(db, 'playlistSongs', id));
+
+/** BR-5: 나중에 넣은 곡부터 count 개를 실시간으로 */
+export function subscribeSongs(coupleId: string, count: number, next: (songs: Song[]) => void, fail?: (e: Error) => void): () => void {
+  return listenQuery(query(all(coupleId), orderBy('createdAt', 'desc'), limit(count)), read, next, fail);
+}
+
+export const countSongs = async (coupleId: string) => (await getCountFromServer(all(coupleId))).data().count;
+
+/** BR-8: 링크가 있으면 그 링크, 없으면 유튜브에서 제목과 아티스트로 찾는 주소 */
+export const listenAt = ({ link, title, artist }: Song): string =>
+  link ?? `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${artist}`)}`;
 
 /** 우리 탭의 한 줄: 곡 수와 가장 최근에 넣은 곡 */
 export async function getPlaylistSummary(coupleId: string): Promise<{ count: number; latest: string | null }> {
-  const mine = query(collection(db, 'playlistSongs'), where('coupleId', '==', coupleId));
-  const [count, last] = await Promise.all([getCountFromServer(mine), getDocsFromServer(query(mine, orderBy('createdAt', 'desc'), limit(1)))]);
+  const [count, last] = await Promise.all([countSongs(coupleId), getDocsFromServer(query(all(coupleId), orderBy('createdAt', 'desc'), limit(1)))]);
   const song = last.docs[0]?.data();
-  return { count: count.data().count, latest: song ? `${song.title} · ${song.artist}` : null };
+  return { count, latest: song ? `${song.title} · ${song.artist}` : null };
 }

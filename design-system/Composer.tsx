@@ -1,11 +1,11 @@
 import { ArrowUp } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { hairline, radius, size, space, typography } from './tokens';
+import { useBottomInset } from './useBottomInset';
 
 interface ComposerProps {
   value: string;
@@ -30,11 +30,11 @@ interface ComposerProps {
 export function Composer({ value, onChange, onSubmit, placeholder, maxLength, submitLabel, busy = false, failed, onCancel, above, autoFocus = false, testID = 'composer' }: ComposerProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset(space[3]);
   const ready = value.trim().length > 0 && !busy;
 
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
+    <View style={[styles.wrap, { paddingBottom: bottom }]}>
       {above}
       {failed ? <Text style={styles.failed} accessibilityLiveRegion="polite" testID={`${testID}-failed`}>{failed}</Text> : null}
       <View style={styles.row}>

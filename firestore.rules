@@ -111,6 +111,19 @@ service cloud.firestore {
         || (data.photo is string && data.photo.size() <= 130000 && data.photo.matches('data:image/.*'));
     }
 
+    // 쌓는 기록의 선택 칸들. 없거나 null 이어도 된다.
+    function shortText(data, field, max) {
+      return data.get(field, null) == null || (data[field] is string && data[field].size() <= max);
+    }
+    function validLink(data) {
+      return shortText(data, 'link', 500) && (data.get('link', null) == null || data.link.matches('(?i)https?://.+'));
+    }
+    // 기록에 붙는 사진 한 장: 이 커플의 사진만 가리키고 썸네일은 문서 안에 둔다.
+    function validRecordPhoto(data) {
+      return shortText(data, 'thumb', 130000)
+        && (data.get('photoUrl', null) == null || (data.photoUrl is string && data.photoUrl.split('/')[0] == 'fsphoto:' + data.coupleId));
+    }
+
     // 앱의 사전 검사와 별개로 서버가 유효한 현재 초대의 원자적 사용을 증명한다.
     function hasValidJoinInvite(coupleId) {
       let ownerId = resource.data.memberIds[0];
@@ -299,6 +312,16 @@ service cloud.firestore {
                       && request.resource.data.data.size() <= 900000;
         allow update: if false;
         allow delete: if isMyCouple(coupleId);
+      }
+
+      // ---------- wishHolds (찜해 둔 상대의 위시) ----------
+      // 찜한 사람만 읽고 쓴다. 상대의 기기에는 내려가지 않는다.
+      match /wishHolds/{userId} {
+        allow get: if isMyCouple(coupleId) && userId == request.auth.uid;
+        allow create, update: if isMyCouple(coupleId) && userId == request.auth.uid
+                      && request.resource.data.keys().hasOnly(['ids'])
+                      && request.resource.data.ids is list
+                      && request.resource.data.ids.size() <= 300;
       }
 
       // ---------- album (ADR-036: 사진의 날짜와 출처 목록) ----------
@@ -523,27 +546,51 @@ service cloud.firestore {
 
     // ---------- wishlistItems (선물 위시리스트) ----------
     match /wishlistItems/{docId} {
-      allow get:    if isMyCouple(resource.data.coupleId);
+      allow get:    if canReadCoupleDoc();
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.addedBy == request.auth.uid
-                    && request.resource.data.name.size() <= 60;
+                    && validWish(request.resource.data);
+      // 적은 사람만 고치고, 받은 것도 적은 사람이 표시한다.
       allow update: if isMyCouple(resource.data.coupleId)
-                    && request.resource.data.coupleId == resource.data.coupleId
-                    && request.resource.data.addedBy == resource.data.addedBy
-                    && request.resource.data.name == resource.data.name;
+                    && resource.data.addedBy == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['name', 'memo', 'priceRange', 'link', 'photoUrl', 'thumb', 'received', 'receivedAt'])
+                    && validWish(request.resource.data);
+      // 예전 앱은 상대의 목록에서 "받았어"를 누른다.
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['received'])
+                    && request.resource.data.received is bool;
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
+
+      function validWish(data) {
+        return data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+          && shortText(data, 'memo', 100) && shortText(data, 'priceRange', 30)
+          && validLink(data) && validRecordPhoto(data)
+          && data.get('received', false) is bool
+          && (data.get('receivedAt', null) == null || data.receivedAt is timestamp);
+      }
     }
 
-    // ---------- firstMoments (우리가 처음 한 것들) ----------
+    // ---------- firstMoments (처음 한 것들) ----------
     match /firstMoments/{docId} {
-      allow get:    if isMyCouple(resource.data.coupleId);
+      allow get:    if canReadCoupleDoc();
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.addedBy == request.auth.uid
-                    && request.resource.data.title.size() <= 60;
-      allow update: if false;
+                    && validMoment(request.resource.data);
+      // 고치기는 둘 다, 지우기는 적은 사람만
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'date', 'memo', 'photoUrl', 'thumb'])
+                    && validMoment(request.resource.data);
       allow delete: if isMyCouple(resource.data.coupleId) && resource.data.addedBy == request.auth.uid;
+
+      function validMoment(data) {
+        return data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+          && data.date is string && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && shortText(data, 'memo', 100) && validRecordPhoto(data)
+          && (data.get('eventId', null) == null || data.eventId is string);
+      }
     }
 
     // ---------- foodLogs (오늘의 밥) ----------
@@ -567,7 +614,7 @@ service cloud.firestore {
 
     // ---------- compliments (칭찬 저금통) ----------
     match /compliments/{docId} {
-      allow get:    if isMyCouple(resource.data.coupleId);
+      allow get:    if canReadCoupleDoc();
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.fromUid == request.auth.uid
@@ -617,19 +664,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- playlistSongs (우리의 플레이리스트) ----------
+    // ---------- playlistSongs (플레이리스트) ----------
+    // 함께 쓰는 목록이라 누가 넣은 곡이든 둘 다 고치고 지운다.
     match /playlistSongs/{docId} {
       allow get:    if canReadCoupleDoc();
       allow list:   if isMyCouple(resource.data.coupleId);
       allow create: if isMyCouple(request.resource.data.coupleId)
                     && request.resource.data.addedBy == request.auth.uid
-                    && request.resource.data.title.size() >= 1
-                    && request.resource.data.title.size() <= 80
-                    && request.resource.data.artist.size() >= 1
-                    && request.resource.data.artist.size() <= 60;
-      allow update: if false;
-      allow delete: if isMyCouple(resource.data.coupleId)
-                    && resource.data.addedBy == request.auth.uid;
+                    && validSong(request.resource.data);
+      allow update: if isMyCouple(resource.data.coupleId)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'artist', 'period', 'memo', 'link'])
+                    && validSong(request.resource.data);
+      allow delete: if isMyCouple(resource.data.coupleId);
+
+      function validSong(data) {
+        return data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+          && data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 60
+          && shortText(data, 'period', 30) && shortText(data, 'memo', 100) && validLink(data);
+      }
     }
 
     // ---------- 기본 차단 ----------

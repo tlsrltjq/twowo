@@ -64,8 +64,9 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
         const data = { ...snapshot.data(), id: snapshot.id };
         accountFor(data);
         rows.push(data);
-        for (const field of ['originalUrl', 'imageUrl', 'photoUrl']) {
-          const value = snapshot.data()[field];
+        const { originalUrl, imageUrl, photoUrl, photos } = snapshot.data();
+        // photos 는 빙고판의 칸별 사진이다.
+        for (const value of [originalUrl, imageUrl, photoUrl, ...Object.values((photos ?? {}) as Record<string, { ref?: unknown }>).map(p => p.ref)]) {
           if (typeof value !== 'string') continue;
           if (value.startsWith('fsphoto:')) photoRefs.add(value);
           else if (/^https?:\/\//.test(value)) external.add(value);

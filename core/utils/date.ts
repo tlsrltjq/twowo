@@ -45,11 +45,14 @@ export function weekdayOf(ymd: string): string {
   return WEEKDAYS[new Date(`${ymd}T00:00:00Z`).getUTCDay()]!;
 }
 
-/** '2026-12-24' → '12월 24일 목요일'. 올해가 아니면 연도를 붙인다. */
-export function formatDayLong(ymd: string, today: string = getTodayKST()): string {
+/** '2026-12-24' → '12월 24일'. 올해가 아니면 연도를 붙인다. */
+export function formatDay(ymd: string, today: string = getTodayKST()): string {
   const [y, m, d] = ymd.split('-').map(Number);
-  return `${ymd.slice(0, 4) === today.slice(0, 4) ? '' : `${y}년 `}${m}월 ${d}일 ${weekdayOf(ymd)}요일`;
+  return `${ymd.slice(0, 4) === today.slice(0, 4) ? '' : `${y}년 `}${m}월 ${d}일`;
 }
+
+/** '2026-12-24' → '12월 24일 목요일'. 올해가 아니면 연도를 붙인다. */
+export const formatDayLong = (ymd: string, today: string = getTodayKST()): string => `${formatDay(ymd, today)} ${weekdayOf(ymd)}요일`;
 
 /** a 에서 b 까지의 날수. b 가 앞서면 음수. */
 export function daysBetween(a: string, b: string): number {

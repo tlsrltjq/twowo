@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventCover } from '../../components/event/EventCover';
 import { EventPhotos } from '../../components/event/EventPhotos';
+import { FirstMomentRow } from '../../components/event/FirstMomentRow';
 import { typeColor, typeLabel } from '../../components/event/types';
 import { useEventUploads } from '../../components/event/useEventUploads';
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -111,6 +112,7 @@ export default function EventDetailScreen() {
             </View>
           )}
           {event.memo && <Text style={styles.memo}>{event.memo}</Text>}
+          {past && <FirstMomentRow event={event} cover={photos[0]} />}
           {!past && !any && (
             <Pressable testID="btn-add-photo-row" onPress={() => { void add(); }} accessibilityRole="button" style={({ pressed }) => [styles.info, pressed && styles.pressed]}>
               <Camera size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} />

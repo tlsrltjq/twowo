@@ -54,8 +54,9 @@ export const collection = jest.fn((_db: any, ...segments: string[]): QueryRef =>
 
 export const getDoc = jest.fn(async (ref: DocRef) => {
   const data = read(store.get(ref.path));
-  return { exists: () => data !== undefined, data: () => data, id: ref.id };
+  return { exists: () => data !== undefined, data: () => data, id: ref.id, ref };
 });
+export const getDocFromServer = jest.fn(async (ref: DocRef) => fromServer(() => ref) && getDoc(ref));
 
 let _autoId = 1;
 export const addDoc = jest.fn(async (colRef: QueryRef, data: Record<string, any>) => {
@@ -75,8 +76,20 @@ export const setDoc = jest.fn(async (ref: DocRef, data: Record<string, any>, opt
   emitDoc(ref.path);
 });
 
+/** 실제 SDK 처럼 'a.b' 는 안쪽 칸만 바꾸고, deleteField() 는 그 칸을 지운다. */
+const applyPatch = (data: Record<string, any>, patch: Record<string, any>): Record<string, any> => {
+  const out = { ...data };
+  for (const [key, value] of Object.entries(patch)) {
+    const dot = key.indexOf('.');
+    if (dot > 0) out[key.slice(0, dot)] = applyPatch(out[key.slice(0, dot)] ?? {}, { [key.slice(dot + 1)]: value });
+    else if (value?.__op === 'deleteField') delete out[key];
+    else out[key] = value;
+  }
+  return out;
+};
+
 export const updateDoc = jest.fn(async (ref: DocRef, patch: Record<string, any>) => {
-  store.set(ref.path, { ...(store.get(ref.path) ?? {}), ...patch });
+  store.set(ref.path, applyPatch(store.get(ref.path) ?? {}, patch));
   emitDoc(ref.path);
 });
 
@@ -114,8 +127,9 @@ const runQuery = (ref: QueryRef) => {
   for (const [path, data] of store.entries()) {
     const slash = path.lastIndexOf('/');
     if (path.slice(0, slash) !== ref.__collection) continue;
-    if (!filters.every(f => !Array.isArray(f) || compare(f[1], data[f[0]], f[2]))) continue;
-    docs.push({ data: () => read(data), id: path.slice(slash + 1), metadata: noMeta, __raw: data, ref: { path } });
+    const id = path.slice(slash + 1);
+    if (!filters.every(f => !Array.isArray(f) || compare(f[1], f[0] === '__name__' ? id : data[f[0]], f[2]))) continue;
+    docs.push({ data: () => read(data), id, metadata: noMeta, __raw: { ...data, __name__: id }, ref: { path } });
   }
   docs.sort((a, b) => {
     for (const { __orderBy: field, __dir: dir } of orders) {
@@ -161,6 +175,8 @@ export const arrayUnion = (...vals: any[]) => ({ __op: 'arrayUnion', vals });
 export const arrayRemove = (...vals: any[]) => ({ __op: 'arrayRemove', vals });
 export const deleteField = () => ({ __op: 'deleteField' });
 
+/** 문서 ID 로 거르거나 줄 세울 때 쓰는 칸 이름 */
+export const documentId = () => '__name__';
 export const limit   = (_n: number) => ({ __limit: _n });
 /** 앞 쪽의 마지막 문서 다음부터 */
 export const startAfter = (last: { id: string }) => ({ __after: last.id });

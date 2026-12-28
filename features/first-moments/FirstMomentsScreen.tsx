@@ -1,275 +1,155 @@
 import { router } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Plus } from 'lucide-react-native';
+import { useMemo } from 'react';
+import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LargePhoto } from '../../components/LargePhoto';
+import { RecordActions } from '../../components/records/RecordActions';
+import { RecordBy } from '../../components/records/RecordBy';
+import { RecordPhoto } from '../../components/records/RecordPhoto';
+import { useRecordSheet } from '../../components/records/useRecordSheet';
+import { useGrowing } from '../../core/firestore-hooks';
+import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
-import { getTodayKST } from '../../core/utils/date';
-import { EmptyState } from '../../design-system/EmptyState';
-import { Skeleton } from '../../design-system/Skeleton';
+import { formatDayLong } from '../../core/utils/date';
+import { iGa } from '../../core/utils/josa';
+import { useTodayKST } from '../../core/utils/useToday';
+import { Button } from '../../design-system/Button';
+import { IconButton } from '../../design-system/IconButton';
+import { LoadFailed } from '../../design-system/LoadFailed';
+import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Sheet } from '../../design-system/Sheet';
+import { SkeletonBlock } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { black, hairline, radius, space, typography } from '../../design-system/tokens';
-import { addFirstMoment, deleteFirstMoment, FirstMoment, subscribeFirstMoments } from './index';
+import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { dayOfUs, deleteMoment, FirstMoment, subscribeMoments } from './index';
+import { MomentDraft, MomentForm } from './MomentForm';
 
-function formatDisplayDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-');
-  return `${y}년 ${Number(m)}월 ${Number(d)}일`;
-}
+const STEP = 40;
+const FIRST = '처음 만난 날';
+const yearOf = (ymd: string) => ymd.slice(0, 4);
 
+/** 처음 한 것들. 새것이 위에 오는 연표로 그린다. */
 export default function FirstMomentsScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-
-  const { user, coupleId }        = useAuthStore();
-  const [moments, setMoments]     = useState<FirstMoment[] | null>(null);
-  const [modalVisible, setModal]  = useState(false);
-  const [title, setTitle]         = useState('');
-  const [date, setDate]           = useState(getTodayKST());
-  const [memo, setMemo]           = useState('');
-  const [saving, setSaving]       = useState(false);
-
-  useEffect(() => {
-    if (!coupleId) return;
-    return subscribeFirstMoments(coupleId, setMoments);
-  }, [coupleId]);
-
-  const handleSave = async () => {
-    if (!coupleId || !user || saving) return;
-    setSaving(true);
-    try {
-      await addFirstMoment(coupleId, user.uid, title, date, memo || undefined);
-      setTitle(''); setDate(getTodayKST()); setMemo('');
-      setModal(false);
-    } catch (e: unknown) {
-      Alert.alert('오류', e instanceof Error ? e.message : '다시 시도해주세요');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = (m: FirstMoment) => {
-    if (m.addedBy !== user?.uid) return;
-    Alert.alert('삭제', `"${m.title}" 기록을 삭제할까요?`, [
-      { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => deleteFirstMoment(m.id) },
-    ]);
-  };
-
-  const canSave = title.trim().length > 0 && date.length === 10 && !saving;
+  const coupleId = useAuthStore(s => s.coupleId);
+  const today = useTodayKST();
+  const { me, couple, since } = useMembers();
+  const base = couple?.anniversaryDate ? since : null;
+  const list = useGrowing<FirstMoment>(coupleId && `moments:${coupleId}`, STEP, (count, next, fail) => subscribeMoments(coupleId!, count, next, fail));
+  const items = list.data;
+  const { mode, id, prefill, view, add, edit, close, onForm, sheet } = useRecordSheet<MomentDraft>(items?.map(m => m.id));
+  const shown = items?.find(m => m.id === id);
+  /** 크게 보여 줄 사진 하나: 사진이 있는 것 가운데 가장 최근 것 */
+  const large = items?.find(m => m.photoUrl)?.id;
+  const when = (date: string, from: string) => [formatDayLong(date, from), dayOfUs(date, base)].filter(Boolean).join(' · ');
 
   return (
-    <SafeAreaView testID="screen-first-moments" style={styles.safeArea} edges={['top']}>
-      {/* 헤더 */}
-      <View style={styles.header}>
-        <TouchableOpacity testID="btn-back" onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <ChevronLeft size={24} color={colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>우리가 처음 한 것들</Text>
-        <View style={{ width: 36 }} />
-      </View>
-
-      {/* 요약 배너 */}
-      <View style={styles.banner}>
-        <Text testID={moments !== null ? 'first-moments-ready' : undefined} style={styles.bannerText}>
-          {moments === null ? '...' : `총 ${moments.length}개의 처음`}
-        </Text>
-      </View>
-
-      {/* 목록 */}
-      {moments !== null && moments.some(m => m.addedBy === user?.uid) && (
-        <View style={styles.hintBar}>
-          <Text style={styles.hintText}>내가 추가한 기록은 길게 누르면 삭제할 수 있어요</Text>
-        </View>
-      )}
-      {moments === null ? (
-        <View style={styles.skeletonContainer}>
-          {[0, 1, 2].map(i => <Skeleton key={i} style={styles.skeletonRow} />)}
-        </View>
-      ) : moments.length === 0 ? (
-        <EmptyState
-          title="아직 기록이 없어요"
-          description="둘이 처음 해본 일을 남길 수 있어요"
-        />
-      ) : (
-        <FlatList
-          data={moments}
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <MomentCard
-              moment={item}
-              isOwner={item.addedBy === user?.uid}
-              onDelete={() => handleDelete(item)}
-              styles={styles}
-            />
-          )}
-        />
-      )}
-
-      {/* FAB */}
-      <Pressable testID="fab-first-moments" style={styles.fab} onPress={() => setModal(true)} accessibilityLabel="처음 기록 추가">
-        <Text style={styles.fabText}>＋</Text>
-      </Pressable>
-
-      {/* 입력 오버레이 — Modal 대신 absoluteFill View (Maestro testID 접근 가능) */}
-      {modalVisible && (
-        <KeyboardAvoidingView testID="overlay-moments" style={StyleSheet.absoluteFill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} accessibilityViewIsModal>
-          <Pressable accessible={false} style={styles.backdrop} onPress={() => setModal(false)}>
-            <Pressable accessible={false} style={styles.modalCard} onPress={() => {}}>
-              <Text style={styles.modalTitle}>처음 한 일 기록하기</Text>
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>어떤 처음이에요?</Text>
-                <TextInput
-                  testID="input-moment-title"
-                  style={styles.fieldInput}
-                  placeholder="처음 여행 간 날, 처음 같이 밥 먹은 날..."
-                  placeholderTextColor={colors.text.muted}
-                  value={title}
-                  onChangeText={setTitle}
-                  maxLength={60}
-                  autoFocus
+    <SafeAreaView testID="screen-first-moments" style={styles.screen} edges={['top']}>
+      <ScreenHeader title="처음 한 것들" onBack={() => router.back()} right={items && <IconButton icon={Plus} label="처음 남기기" onPress={() => add()} testID="btn-add" />} />
+      {list.failed ? <View style={styles.pad}><LoadFailed onRetry={list.retry} /></View>
+        : !items ? <View style={styles.pad}><SkeletonBlock lines={5} /></View>
+        : (
+          <FlatList
+            data={items} keyExtractor={m => m.id} contentContainerStyle={styles.list} onEndReached={list.loadMore} onEndReachedThreshold={0.5}
+            renderItem={({ item, index }) => {
+              const year = yearOf(item.date);
+              return (
+                <Moment
+                  moment={item} when={when(item.date, item.date)} large={item.id === large} onPress={() => view(item.id)} styles={styles}
+                  year={year !== yearOf(items[index - 1]?.date ?? today) ? year : null} first={index === 0} last={index === items.length - 1 && !list.more}
                 />
-                <Text testID={title.trim().length > 0 ? 'moment-title-ready' : undefined} style={styles.charCount}>{title.trim().length}/60</Text>
+              );
+            }}
+            ListEmptyComponent={
+              <View style={styles.item} testID="first-dot">
+                <View style={[styles.dot, styles.hollow]} />
+                <Text style={[styles.title, styles.quiet]}>{FIRST}</Text>
+                {base && <Text style={styles.when}>{formatDayLong(base, today)}</Text>}
+                <View style={styles.start}><Button label="여기서부터 적어 볼까요" size="sm" variant="secondary" onPress={() => add({ title: FIRST, date: base ?? today })} testID="btn-start" /></View>
               </View>
+            }
+          />
+        )}
 
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>언제였어요?</Text>
-                <TextInput
-                  testID="input-moment-date"
-                  style={styles.fieldInput}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={colors.text.muted}
-                  value={date}
-                  onChangeText={setDate}
-                  maxLength={10}
-                  keyboardType="numbers-and-punctuation"
-                />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>메모 (선택)</Text>
-                <TextInput
-                  style={[styles.fieldInput, styles.memoInput]}
-                  placeholder="기억에 남는 것들을 적어두세요"
-                  placeholderTextColor={colors.text.muted}
-                  value={memo}
-                  onChangeText={setMemo}
-                  maxLength={100}
-                  multiline
-                  textAlignVertical="top"
-                />
-                <Text style={styles.charCount}>{memo.trim().length}/100</Text>
-              </View>
-
-              <View style={styles.modalBtns}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setModal(false)}>
-                  <Text style={styles.cancelBtnText}>취소</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  testID="btn-moment-save"
-                  style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-                  onPress={handleSave}
-                  disabled={!canSave}
-                >
-                  <Text style={styles.saveBtnText}>{saving ? '기록 중...' : '기록하기'}</Text>
-                </TouchableOpacity>
-              </View>
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      )}
+      <Sheet {...sheet} testID="sheet-moment">
+        {mode === 'form' ? <MomentForm key={id ?? 'new'} moment={shown} draft={prefill} onSaved={close} onForm={onForm} /> : shown && (
+          <>
+            {shown.photoUrl && <RecordPhoto photo={{ id: shown.id, source: shown.photoUrl, thumb: shown.thumb }} />}
+            <View style={styles.texts}>
+              <Text style={styles.heading} accessibilityRole="header">{shown.title}</Text>
+              <Text style={styles.when}>{when(shown.date, today)}</Text>
+            </View>
+            {shown.memo && <Text style={styles.memo}>{shown.memo}</Text>}
+            <RecordBy uid={shown.addedBy} say={name => `${iGa(name)} 적었어요`} />
+            <View>
+              <RecordActions
+                question="이 기록을 지울까요?" {...(shown.photoUrl ? { note: '사진도 함께 지워져요' } : {})}
+                onEdit={edit} onDelete={shown.addedBy === me.uid ? () => deleteMoment(shown.id) : undefined} onDeleted={close}
+              />
+            </View>
+          </>
+        )}
+      </Sheet>
     </SafeAreaView>
   );
 }
 
-type StylesType = ReturnType<typeof makeStyles>;
+interface MomentProps { moment: FirstMoment; when: string; large: boolean; year: string | null; first: boolean; last: boolean; onPress: () => void; styles: Styles }
 
-function MomentCard({
-  moment,
-  isOwner,
-  onDelete,
-  styles,
-}: {
-  moment: FirstMoment;
-  isOwner: boolean;
-  onDelete: () => void;
-  styles: StylesType;
-}) {
+function Moment({ moment, when, large, year, first, last, onPress, styles }: MomentProps) {
+  const width = useWindowDimensions().width - space[5] * 2 - RAIL;
+  const wide = { width, height: Math.round((width * 9) / 16), borderRadius: radius.lg };
   return (
-    <TouchableOpacity
-      testID="moment-card"
-      style={styles.card}
-      onLongPress={isOwner ? onDelete : undefined}
-      delayLongPress={400}
-      activeOpacity={0.85}
-    >
-      <View style={styles.cardBody}>
-        <Text style={styles.cardTitle}>{moment.title}</Text>
-        <Text style={styles.cardDate}>{formatDisplayDate(moment.date)}</Text>
-        {moment.memo && (
-          <Text style={styles.cardMemo} numberOfLines={2}>{moment.memo}</Text>
-        )}
-      </View>
-    </TouchableOpacity>
+    <View>
+      {year && <View style={styles.yearRow}>{!first && <View style={styles.rail} />}<Text style={styles.year} accessibilityRole="header">{year}년</Text></View>}
+      <Pressable testID={`moment-${moment.id}`} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${moment.title}, ${when}`} style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
+        {(!first || !!year) && <View style={[styles.rail, styles.above]} />}
+        {!last && <View style={[styles.rail, styles.below]} />}
+        <View style={styles.dot} />
+        <View style={styles.line}>
+          <View style={styles.texts}>
+            <Text style={styles.title}>{moment.title}</Text>
+            <Text style={styles.when}>{when}</Text>
+          </View>
+          {moment.photoUrl && !large && (moment.thumb ? <Image source={{ uri: moment.thumb }} style={styles.thumb} testID={`thumb-${moment.id}`} /> : <LargePhoto source={moment.photoUrl} style={styles.thumb} />)}
+        </View>
+        {moment.memo && <Text style={styles.memo} numberOfLines={2}>{moment.memo}</Text>}
+        {large && <LargePhoto source={moment.photoUrl} thumb={moment.thumb} style={wide} />}
+      </Pressable>
+    </View>
   );
 }
 
+type Styles = ReturnType<typeof makeStyles>;
+const RAIL = space[8];
+const DOT = space[2] + 1;
+/** 점의 가운데: 줄의 위 여백 + 제목 한 줄의 반 */
+const DOT_Y = space[3] + typography.bodyBold.lineHeight / 2;
+
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  safeArea:    { flex: 1, backgroundColor: colors.bg.base },
-  flex:        { flex: 1 },
-
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[4], paddingVertical: space[4], borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  backBtn:     { padding: space[1] },
-  headerTitle: { ...typography.title2, color: colors.text.primary },
-
-  hintBar:     { paddingHorizontal: space[5], paddingVertical: space[2] },
-  hintText:    { ...typography.tiny, color: colors.text.muted },
-
-  banner:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], paddingVertical: space[3], borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  bannerText:  { ...typography.body, color: colors.text.secondary, fontFamily: 'Pretendard-SemiBold' },
-
-  skeletonContainer: { padding: space[4], gap: space[3] },
-  skeletonRow:  { height: 72, borderRadius: radius.lg },
-
-  listContent:  { paddingHorizontal: space[5], paddingBottom: space[12] * 2 },
-
-  card:         { flexDirection: 'row', paddingVertical: space[4], gap: space[3], borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
-  cardBody:     { flex: 1, gap: space[1] },
-  cardTitle:    { ...typography.body, color: colors.text.primary },
-  cardDate:     { ...typography.caption, color: colors.text.muted },
-  cardMemo:     { ...typography.caption, color: colors.text.secondary, marginTop: 2 },
-
-  fab:          { position: 'absolute', right: space[5], bottom: space[6], width: 56, height: 56, borderRadius: radius.pill, backgroundColor: colors.text.primary, alignItems: 'center', justifyContent: 'center', shadowColor: black, shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
-  fabText:      { fontSize: 28, color: colors.text.inverse, lineHeight: 32 },
-
-  backdrop:     { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', paddingHorizontal: space[5] },
-  modalCard:    { backgroundColor: colors.bg.surface, borderRadius: radius.lg, padding: space[5], gap: space[4] },
-  modalTitle:   { ...typography.title2, color: colors.text.primary },
-
-  fieldGroup:   { gap: space[1] },
-  fieldLabel:   { ...typography.caption, color: colors.text.secondary, fontFamily: 'Pretendard-SemiBold' },
-  fieldInput:   { ...typography.body, color: colors.text.primary, backgroundColor: colors.bg.subtle, borderRadius: radius.md, paddingHorizontal: space[3], paddingVertical: space[3] },
-  memoInput:    { minHeight: 72, textAlignVertical: 'top' },
-  charCount:    { ...typography.tiny, color: colors.text.muted, alignSelf: 'flex-end' },
-
-  modalBtns:    { flexDirection: 'row', gap: space[2], justifyContent: 'flex-end' },
-  cancelBtn:    { paddingHorizontal: space[4], paddingVertical: space[2], borderRadius: radius.md, borderWidth: 1, borderColor: colors.border.subtle },
-  cancelBtnText: { ...typography.caption, color: colors.text.secondary },
-  saveBtn:      { paddingHorizontal: space[4], paddingVertical: space[2], borderRadius: radius.md, backgroundColor: colors.accent.primary },
-  saveBtnDisabled: { backgroundColor: colors.border.subtle },
-  saveBtnText:  { ...typography.caption, color: colors.text.inverse, fontFamily: 'Pretendard-SemiBold' },
+  screen:  { flex: 1, backgroundColor: colors.bg.base },
+  pad:     { paddingHorizontal: space[5], paddingTop: space[3] },
+  list:    { paddingHorizontal: space[5], paddingTop: space[2], paddingBottom: space[12] },
+  item:    { paddingLeft: RAIL, paddingVertical: space[3], gap: space[2] },
+  pressed: { opacity: 0.6 },
+  rail:    { position: 'absolute', left: (DOT - hairline) / 2, top: 0, bottom: 0, width: hairline * 2, backgroundColor: colors.border.strong },
+  above:   { bottom: 'auto', height: DOT_Y },
+  below:   { top: DOT_Y },
+  dot:     { position: 'absolute', left: 0, top: DOT_Y - DOT / 2, width: DOT, height: DOT, borderRadius: radius.pill, backgroundColor: colors.text.primary },
+  hollow:  { backgroundColor: colors.bg.base, borderWidth: 1.5, borderColor: colors.text.muted },
+  yearRow: { paddingLeft: RAIL, paddingTop: space[4], paddingBottom: space[1] },
+  year:    { ...typography.label, color: colors.text.muted },
+  line:    { flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  texts:   { flexShrink: 1, flexGrow: 1 },
+  title:   { ...typography.bodyBold, color: colors.text.primary },
+  quiet:   { color: colors.text.secondary },
+  when:    { ...typography.caption, color: colors.text.muted },
+  memo:    { ...typography.body, color: colors.text.secondary },
+  thumb:   { width: size.thumb, height: size.thumb, borderRadius: radius.md, backgroundColor: colors.bg.subtle },
+  start:   { alignSelf: 'flex-start', paddingTop: space[2] },
+  heading: { ...typography.title2, color: colors.text.primary },
 });

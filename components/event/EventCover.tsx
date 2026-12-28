@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { EventPhoto } from '../../core/memory';
-import { usePhoto } from '../../core/photos/PhotoImage';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, space, typography, white } from '../../design-system/tokens';
+import { LargePhoto } from '../LargePhoto';
 
 /** 상세 맨 위의 큰 사진(4:3). 옆으로 넘기고, 누르면 사진 보기로 간다. photos 는 대표 사진부터. */
 export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (id: string) => void }) {
@@ -28,7 +28,7 @@ export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (
         onScroll={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))} scrollEventThrottle={32}
         renderItem={({ item, index: at }) => (
           <Pressable testID={`event-cover-${item.id}`} onPress={() => onOpen(item.id)} accessibilityRole="imagebutton" accessibilityLabel={`사진 ${at + 1}, 크게 보기`}>
-            <Large photo={item} style={[box, styles.photo]} />
+            <LargePhoto source={item.originalUrl} thumb={item.thumbUrl} style={box} />
           </Pressable>
         )}
       />
@@ -39,14 +39,7 @@ export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (
   );
 }
 
-function Large({ photo, style }: { photo: EventPhoto; style: object[] }) {
-  const { uri } = usePhoto(photo.originalUrl);
-  const source = uri ?? photo.thumbUrl;
-  return source ? <Image source={{ uri: source }} style={style} resizeMode="cover" blurRadius={uri ? 0 : 4} /> : <View style={style} />;
-}
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  photo:     { backgroundColor: colors.bg.subtle },
+const makeStyles = (_colors: Colors) => StyleSheet.create({
   count:     { position: 'absolute', right: space[4], bottom: space[4], borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: space[1], backgroundColor: scrim.strong },
   countText: { ...typography.tiny, color: white },
 });

@@ -1,312 +1,122 @@
-import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { router } from 'expo-router';
+import { AlignLeft, Clock, Link2, Music, Plus, UserRound } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { Alert, FlatList, Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RecordActions } from '../../components/records/RecordActions';
+import { RecordBy } from '../../components/records/RecordBy';
+import { RecordForm } from '../../components/records/RecordForm';
+import { useRecordSheet } from '../../components/records/useRecordSheet';
+import { useGrowing } from '../../core/firestore-hooks';
+import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { iGa } from '../../core/utils/josa';
+import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Skeleton } from '../../design-system/Skeleton';
-import { Spinner } from '../../design-system/Spinner';
+import { IconButton } from '../../design-system/IconButton';
+import { LoadFailed } from '../../design-system/LoadFailed';
+import { Row } from '../../design-system/Row';
+import { ScreenHeader } from '../../design-system/ScreenHeader';
+import { Sheet } from '../../design-system/Sheet';
+import { SkeletonBlock } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
-import { Toast } from '../../design-system/Toast';
-import { black, hairline, radius, space, typography } from '../../design-system/tokens';
-import { addSong, deleteSong, subscribePlaylist } from './index';
-import { PlaylistSong } from './schema';
+import { hairline, radius, size, space, typography } from '../../design-system/tokens';
+import { countSongs, deleteSong, listenAt, newSongId, saveSong, Song, songSchema, subscribeSongs } from './index';
 
-type ToastState = { message: string; type: 'success' | 'error' | 'info'; visible: boolean };
+const STEP = 60;
+const openSong = (song: Song) => { Linking.openURL(listenAt(song)).catch(() => Alert.alert('열지 못했어요')); };
 
+/** 플레이리스트. 나중에 넣은 노래가 위에 오고, 맨 위의 노래만 메모를 펼쳐 둔다. */
 export default function OurPlaylistScreen() {
-  const router = useRouter();
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-
-  const { user, coupleId } = useAuthStore();
-  const [songs, setSongs]   = useState<PlaylistSong[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [modalVisible, setModalVisible] = useState(false);
-
-  const [title, setTitle]   = useState('');
-  const [artist, setArtist] = useState('');
-  const [period, setPeriod] = useState('');
-  const [memo, setMemo]     = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const [toast, setToast] = useState<ToastState>({ message: '', type: 'success', visible: false });
-  const show = (msg: string, type: ToastState['type']) =>
-    setToast({ message: msg, type, visible: true });
-
-  const unsubRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (!coupleId) return;
-    unsubRef.current = subscribePlaylist(coupleId, (list) => {
-      setSongs(list);
-      setLoading(false);
-    });
-    return () => unsubRef.current?.();
-  }, [coupleId]);
-
-  const resetForm = () => {
-    setTitle(''); setArtist(''); setPeriod(''); setMemo('');
-  };
-
-  const handleAdd = async () => {
-    if (!user || !coupleId) return;
-    if (!title.trim() || !artist.trim()) {
-      show('제목과 아티스트를 입력해 주세요', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await addSong({
-        coupleId,
-        addedBy: user.uid,
-        title:   title.trim(),
-        artist:  artist.trim(),
-        period:  period.trim() || undefined,
-        memo:    memo.trim()   || undefined,
-      });
-      resetForm();
-      setModalVisible(false);
-      show('노래를 담았어요', 'success');
-    } catch {
-      show('추가에 실패했어요', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleLongPress = (song: PlaylistSong) => {
-    if (song.addedBy !== user?.uid) return; // BR-6: 내가 추가한 것만
-    Alert.alert('노래 삭제', `"${song.title}"을 삭제할까요?`, [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제', style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteSong(song.id);
-            show('삭제했어요', 'info');
-          } catch {
-            show('삭제에 실패했어요', 'error');
-          }
-        },
-      },
-    ]);
-  };
-
-  if (!coupleId) return <Spinner />;
+  const coupleId = useAuthStore(s => s.coupleId);
+  const { me, partner } = useMembers();
+  const list = useGrowing<Song>(coupleId && `songs:${coupleId}`, STEP, (count, next, fail) => subscribeSongs(coupleId!, count, next, fail), () => countSongs(coupleId!));
+  const songs = list.data;
+  const { mode, id, view, add, edit, close, onForm, sheet } = useRecordSheet(songs?.map(s => s.id));
+  const shown = songs?.find(s => s.id === id);
 
   return (
-    <SafeAreaView testID="screen-our-playlist" style={styles.safeArea} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity testID="btn-back" onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <ChevronLeft size={24} color={colors.text.primary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>우리의 플레이리스트</Text>
-        <View style={{ width: 36 }} />
-      </View>
-      <FlatList
-        testID="playlist-list"
-        style={styles.container}
-        data={songs}
-        keyExtractor={item => item.id}
-        contentContainerStyle={styles.body}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListHeaderComponent={null}
-        ListEmptyComponent={
-          loading ? (
-            <View testID="playlist-loading" style={styles.skeletonWrap}>
-              <Skeleton height={72} />
-              <Skeleton height={72} />
-              <Skeleton height={72} />
-            </View>
-          ) : (
-            <EmptyState
-              title="아직 담은 노래가 없어요"
-              description="같이 듣던 노래를 하나씩 모아 두세요"
-            />
-          )
-        }
-        ListFooterComponent={
-          <Toast
-            message={toast.message}
-            type={toast.type}
-            visible={toast.visible}
-            onHide={() => setToast(t => ({ ...t, visible: false }))}
-          />
-        }
-        renderItem={({ item: song }) => (
-          <TouchableOpacity
-            onLongPress={() => handleLongPress(song)}
-            activeOpacity={0.85}
-            testID={`song-card-${song.id}`}
-          >
-            <SongCard song={song} isMe={song.addedBy === user?.uid} styles={styles} />
-          </TouchableOpacity>
-        )}
+    <SafeAreaView testID="screen-playlist" style={styles.screen} edges={['top']}>
+      <ScreenHeader
+        title="플레이리스트" {...(list.total ? { sub: `${list.total}곡` } : {})} onBack={() => router.back()}
+        right={songs && <IconButton icon={Plus} label="노래 넣기" onPress={() => add()} testID="btn-add" />}
       />
+      {list.failed ? <View style={styles.pad}><LoadFailed onRetry={list.retry} /></View>
+        : !songs ? <View style={styles.pad}><SkeletonBlock lines={5} /></View>
+        : (
+          <FlatList
+            data={songs} keyExtractor={s => s.id} contentContainerStyle={styles.list} onEndReached={list.loadMore} onEndReachedThreshold={0.5}
+            ListEmptyComponent={<EmptyState title="같이 듣던 노래를 하나 적어 볼까요" action={{ label: '노래 넣기', onPress: () => add() }} inset={false} />}
+            renderItem={({ item, index }) => {
+              const who = [me, partner].find(m => m.uid === item.addedBy);
+              const memo = index === 0 ? item.memo : null;
+              const sub = [item.artist, item.period].filter(Boolean).join(' · ');
+              return (
+                <View style={memo !== null && styles.line}>
+                  <Row
+                    testID={`song-${item.id}`} title={item.title} sub={sub} onPress={() => view(item.id)} last={memo !== null || index === songs.length - 1}
+                    left={<View style={styles.note}><Music size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></View>}
+                    right={who && <Avatar person={who} size="sm" />} accessibilityLabel={[item.title, sub, who && `${who.name} 추가`].filter(Boolean).join(', ')}
+                  />
+                  {memo && <Text style={styles.memo} testID="newest-memo">{memo}</Text>}
+                </View>
+              );
+            }}
+          />
+        )}
 
-      {/* FAB */}
-      <TouchableOpacity
-        testID="fab-add-song"
-        style={styles.fab}
-        onPress={() => setModalVisible(true)}
-      >
-        <Text style={styles.fabIcon}>＋</Text>
-      </TouchableOpacity>
-
-      {/* 추가 모달 */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => { resetForm(); setModalVisible(false); }}
-      >
-        <SafeAreaView style={styles.modalSafe} edges={['top', 'bottom']}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>노래 추가</Text>
-            <TouchableOpacity onPress={() => { resetForm(); setModalVisible(false); }}>
-              <Text style={styles.modalClose}>취소</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Text style={styles.fieldLabel}>제목 <Text style={styles.required}>*</Text></Text>
-            <TextInput
-              style={styles.input}
-              value={title}
-              onChangeText={t => { if (t.length <= 80) setTitle(t); }}
-              placeholder="곡 제목"
-              placeholderTextColor={colors.text.muted}
-              maxLength={80}
-              testID="input-song-title"
-            />
-
-            <Text style={styles.fieldLabel}>아티스트 <Text style={styles.required}>*</Text></Text>
-            <TextInput
-              style={styles.input}
-              value={artist}
-              onChangeText={t => { if (t.length <= 60) setArtist(t); }}
-              placeholder="아티스트 / 밴드"
-              placeholderTextColor={colors.text.muted}
-              maxLength={60}
-              testID="input-song-artist"
-            />
-
-            <Text style={styles.fieldLabel}>기간 (선택)</Text>
-            <TextInput
-              style={styles.input}
-              value={period}
-              onChangeText={t => { if (t.length <= 30) setPeriod(t); }}
-              placeholder="2023 여름, 처음 만났을 때…"
-              placeholderTextColor={colors.text.muted}
-              maxLength={30}
-              testID="input-song-period"
-            />
-
-            <Text style={styles.fieldLabel}>
-              기억 메모 (선택){'  '}
-              <Text style={styles.charCount}>{memo.length}/100</Text>
-            </Text>
-            <TextInput
-              style={[styles.input, styles.memoInput]}
-              value={memo}
-              onChangeText={t => { if (t.length <= 100) setMemo(t); }}
-              placeholder="이 노래와 함께한 기억"
-              placeholderTextColor={colors.text.muted}
-              multiline
-              maxLength={100}
-              testID="input-song-memo"
-            />
-
-            <View style={styles.submitBtn}>
-              <Button
-                testID="btn-song-add"
-                label={saving ? '추가 중...' : '추가하기'}
-                onPress={handleAdd}
-                disabled={saving || !title.trim() || !artist.trim()}
-              />
+      <Sheet {...sheet} testID="sheet-song">
+        {mode === 'form' ? <SongForm key={id ?? 'new'} song={shown} onSaved={close} onForm={onForm} /> : shown && (
+          <>
+            <View>
+              <Text style={styles.heading} accessibilityRole="header">{shown.title}</Text>
+              <Text style={styles.artist}>{[shown.artist, shown.period].filter(Boolean).join(' · ')}</Text>
             </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+            {shown.memo && <Text style={styles.body}>{shown.memo}</Text>}
+            <RecordBy uid={shown.addedBy} say={name => `${iGa(name)} 넣었어요`} />
+            <Button label={shown.link ? '듣기' : '유튜브에서 찾아 듣기'} onPress={() => openSong(shown)} testID="btn-listen" />
+            <View><RecordActions question="이 노래를 지울까요?" onEdit={edit} onDelete={() => deleteSong(shown.id)} onDeleted={close} /></View>
+          </>
+        )}
+      </Sheet>
     </SafeAreaView>
   );
 }
 
-type StylesType = ReturnType<typeof makeStyles>;
-
-function SongCard({ song, isMe, styles }: { song: PlaylistSong; isMe: boolean; styles: StylesType }) {
+function SongForm({ song, onSaved, onForm }: { song: Song | undefined; onSaved: () => void; onForm: (state: { dirty: boolean; busy: boolean }) => void }) {
+  const coupleId = useAuthStore(s => s.coupleId);
+  const { me } = useMembers();
+  const [id] = useState(() => song?.id ?? newSongId());
   return (
-    <View testID="song-card" style={styles.card}>
-      <View style={styles.cardTop}>
-        <View style={styles.cardInfo}>
-          <Text style={styles.songTitle} numberOfLines={1}>{song.title}</Text>
-          <Text style={styles.songArtist} numberOfLines={1}>{song.artist}</Text>
-        </View>
-        <View style={styles.cardMeta}>
-          {song.period ? (
-            <View style={styles.periodBadge}>
-              <Text style={styles.periodText}>{song.period}</Text>
-            </View>
-          ) : null}
-          <Text style={styles.addedBy}>{isMe ? '나' : '상대방'}</Text>
-        </View>
-      </View>
-      {song.memo ? (
-        <Text style={styles.songMemo} numberOfLines={2}>"{song.memo}"</Text>
-      ) : null}
-    </View>
+    <RecordForm
+      heading={song ? '고치기' : '노래 넣기'} schema={songSchema} onSaved={onSaved} onForm={onForm}
+      initial={{ title: song?.title ?? '', artist: song?.artist ?? '', period: song?.period ?? '', link: song?.link ?? '', memo: song?.memo ?? '' }}
+      title={{ name: 'title', label: '제목', placeholder: '노래 제목', maxLength: 80 }}
+      lines={[
+        { name: 'artist', icon: UserRound, label: '아티스트', maxLength: 60 },
+        { name: 'period', icon: Clock, label: '듣던 때', placeholder: '듣던 때 (연애 초반, 여름 여행)', maxLength: 30 },
+        { name: 'link', icon: Link2, label: '링크', placeholder: '링크 (비우면 유튜브에서 찾아요)', keyboardType: 'url' },
+        { name: 'memo', icon: AlignLeft, label: '메모', maxLength: 100, multiline: true },
+      ]}
+      required={['title', 'artist']}
+      onSave={values => saveSong(coupleId!, me.uid, id, values)}
+    />
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  safeArea:      { flex: 1, backgroundColor: colors.bg.base },
-  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[4], paddingVertical: space[4], borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
-  backBtn:       { padding: space[1] },
-  headerTitle:   { ...typography.title2, color: colors.text.primary },
-  container:     { flex: 1 },
-  body:          { padding: space[5], paddingBottom: space[12] },
-  skeletonWrap:  { gap: space[3], marginTop: space[4] },
-  separator:     { height: 0 },
-
-  card:          { paddingVertical: space[4], gap: space[2], borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
-  cardTop:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  cardInfo:      { flex: 1, gap: space[1] },
-  cardMeta:      { alignItems: 'flex-end', gap: space[1] },
-  songTitle:     { ...typography.bodyBold, color: colors.text.primary },
-  songArtist:    { ...typography.caption, color: colors.text.secondary },
-  periodBadge:   { backgroundColor: colors.accent.warm + '33', paddingVertical: 2, paddingHorizontal: space[2], borderRadius: radius.md },
-  periodText:    { ...typography.tiny, color: colors.accent.warm, fontFamily: 'Pretendard-SemiBold' },
-  addedBy:       { ...typography.tiny, color: colors.text.muted },
-  songMemo:      { ...typography.caption, color: colors.text.muted, fontStyle: 'italic' },
-
-  fab:           { position: 'absolute', bottom: space[8], right: space[5], width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.text.primary, alignItems: 'center', justifyContent: 'center', shadowColor: black, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  fabIcon:       { fontSize: 28, color: colors.text.inverse, lineHeight: 34 },
-
-  modalSafe:     { flex: 1, backgroundColor: colors.bg.base },
-  modalHeader:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space[5], paddingVertical: space[4], borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
-  modalTitle:    { ...typography.bodyBold, color: colors.text.primary },
-  modalClose:    { ...typography.body, color: colors.accent.ink },
-  modalScroll:   { flex: 1 },
-  modalBody:     { padding: space[5], gap: space[3], paddingBottom: space[10] },
-  fieldLabel:    { ...typography.caption, color: colors.text.secondary },
-  required:      { color: colors.status.danger },
-  charCount:     { ...typography.tiny, color: colors.text.muted },
-  input:         { backgroundColor: colors.bg.subtle, borderRadius: radius.md, padding: space[3], ...typography.body, color: colors.text.primary },
-  memoInput:     { minHeight: 80 },
-  submitBtn:     { marginTop: space[2] },
+  screen:  { flex: 1, backgroundColor: colors.bg.base },
+  pad:     { paddingHorizontal: space[5], paddingTop: space[3] },
+  list:    { paddingHorizontal: space[5], paddingBottom: space[12] },
+  line:    { borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
+  note:    { width: size.thumb, height: size.thumb, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg.subtle },
+  memo:    { ...typography.caption, color: colors.text.secondary, paddingLeft: size.thumb + space[3], paddingBottom: space[3] },
+  heading: { ...typography.title2, color: colors.text.primary },
+  artist:  { ...typography.caption, color: colors.text.muted },
+  body:    { ...typography.body, color: colors.text.primary },
 });

@@ -148,3 +148,37 @@ describe('일정 사진', () => {
     expect(screen.queryByTestId('btn-add-photo')).toBeNull();
   });
 });
+
+describe('처음으로 남기기 [BR-FM9]', () => {
+  const COVER = 'fsphoto:c1/big';
+  const withCover = () => {
+    seed('photos/p1', { id: 'p1', coupleId: 'c1', eventId: 'e1', originalUrl: COVER, thumbUrl: THUMB, uploadedBy: 'u2', createdAt: new Date('2026-12-24T12:00:00Z') });
+    seed('couples/c1/photoData/big', { data: 'QUJD', width: 4, height: 3, uploadedBy: 'u2' });
+    return open({ photoIds: ['p1'] });
+  };
+
+  it('지난 일정의 제목·날짜·대표 사진을 채워 주고, 사진은 베껴서 남긴다', async () => {
+    await withCover();
+    await tap('btn-first-moment');
+    expect(screen.getByTestId('input-title').props.value).toBe('성수 데이트');
+    expect(screen.getByLabelText('날짜 12월 24일 목요일')).toBeTruthy();
+    expect(screen.getByLabelText('사진 바꾸기')).toBeTruthy();
+    await tap('btn-save', 2);
+    expect(await screen.findByText('처음 한 것들에 남겼어요')).toBeTruthy();
+    const [[, moment]] = storedUnder('firstMoments/') as [[string, { photoUrl: string }]];
+    expect(moment).toMatchObject({ title: '성수 데이트', date: '2026-12-24', eventId: 'e1', addedBy: 'u1' });
+    expect(moment.photoUrl).not.toBe(COVER);
+    expect(storedUnder('couples/c1/photoData/')).toHaveLength(2);
+    expect(storedUnder('couples/c1/album/')).toEqual([]); // 일정 사진이 이미 우리 탭에 있다
+    await tap('btn-first-moment');
+    expect(router.push).toHaveBeenCalledWith('/(features)/first-moments');
+  });
+
+  it('다가오는 일정과, 기능을 꺼 둔 커플에게는 나오지 않는다', async () => {
+    await open({ date: eventDateFromYMD('2026-12-31') });
+    expect(screen.queryByTestId('btn-first-moment')).toBeNull();
+    seed('featureSettings/c1_first-moments', { coupleId: 'c1', featureId: 'first-moments', enabled: false });
+    await act(async () => { seed('calendarEvents/e1', event()); });
+    expect(screen.queryByTestId('btn-first-moment')).toBeNull();
+  });
+});

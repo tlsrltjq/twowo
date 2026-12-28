@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Image, ImageResizeMode, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
 
 import { useAuthStore } from '../stores/auth.store';
-import { resolvePhotoUri } from './index';
+import { readyPhotoUri, resolvePhotoUri } from './index';
 
 export interface LoadedPhoto {
   /** 바로 그릴 수 있는 주소. 읽는 중이거나 읽지 못했으면 null */
@@ -19,7 +19,7 @@ export function usePhoto(source: string | null | undefined): LoadedPhoto {
   const allowed = Boolean(uid && coupleId) && (!isRef || source!.startsWith(`fsphoto:${coupleId}/`));
   // 계정이나 커플이 바뀌면 이전에 읽은 사진을 쓰지 않는다.
   const key = JSON.stringify([uid, coupleId, source]);
-  const [state, setState] = useState(() => ({ key, uri: allowed && source && !isRef ? source : null, failed: false }));
+  const [state, setState] = useState(() => ({ key, uri: allowed ? readyPhotoUri(source) : null, failed: false }));
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt(n => n + 1), []);
 
@@ -27,7 +27,7 @@ export function usePhoto(source: string | null | undefined): LoadedPhoto {
     if (!allowed || !source) return;
     let alive = true;
     const settle = (uri: string | null) => { if (alive) setState({ key, uri, failed: uri === null }); };
-    setState(prev => (prev.key === key && !prev.failed ? prev : { key, uri: null, failed: false }));
+    setState(prev => (prev.key === key && !prev.failed ? prev : { key, uri: readyPhotoUri(source), failed: false }));
     resolvePhotoUri(source).then(settle).catch((e) => {
       console.error('[photos] 사진을 불러오지 못했어요', e);
       settle(null);

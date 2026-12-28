@@ -1,10 +1,12 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormScroll } from './FormScroll';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { radius, space, typography } from './tokens';
+import { useBottomInset } from './useBottomInset';
 
 interface SheetProps {
   visible: boolean;
@@ -26,8 +28,12 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const bottom = useBottomInset(space[5]);
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
+  // 닫히는 동안에는 마지막에 보여 주던 것을 그대로 둔다. 비워 버리면 내려가면서 시트가 납작해진다.
+  const kept = useRef(children);
+  if (visible) kept.current = children;
   const shown = useRef(new Animated.Value(0)).current;
   const drag = useRef(new Animated.Value(0)).current;
 
@@ -64,15 +70,15 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
         <Animated.View
           testID={testID}
           accessibilityViewIsModal
-          style={[styles.panel, { maxHeight: height * 0.9, paddingBottom: Math.max(insets.bottom, space[5]), transform: [{ translateY }] }]}
+          style={[styles.panel, { maxHeight: height * 0.9, marginTop: insets.top, paddingBottom: bottom, transform: [{ translateY }] }]}
         >
           <View {...pan.panHandlers} style={styles.grip}>
             <View style={styles.handle} />
             {title !== undefined && <Text style={styles.title} accessibilityRole="header">{title}</Text>}
           </View>
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-            {children}
-          </ScrollView>
+          <FormScroll bounces={false} contentStyle={styles.content}>
+            {visible ? children : kept.current}
+          </FormScroll>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -82,7 +88,8 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
 const makeStyles = (colors: Colors) => StyleSheet.create({
   fill:     { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: colors.overlay },
-  panel:    { backgroundColor: colors.bg.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  // 자판이 올라오면 남은 높이에 맞춰 줄어든다. 줄지 않으면 윗부분이 화면 밖으로 밀려난다.
+  panel:    { flexShrink: 1, backgroundColor: colors.bg.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
   grip:     { alignItems: 'center', paddingTop: space[2], paddingBottom: space[3], gap: space[3] },
   handle:   { width: space[8], height: space[1], borderRadius: radius.pill, backgroundColor: colors.border.strong },
   title:    { ...typography.title3, color: colors.text.primary, alignSelf: 'stretch', paddingHorizontal: space[5] },

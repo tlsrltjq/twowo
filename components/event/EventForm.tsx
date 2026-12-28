@@ -2,9 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { router, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { AlignLeft, CalendarDays, Clock, MapPin, X } from 'lucide-react-native';
-import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventForm as Values, eventFormSchema, EventType, Reminder } from '../../core/calendar/schema';
@@ -13,18 +13,21 @@ import { useNotificationsAllowed } from '../../core/notifications/useAllowed';
 import { eventDateFromYMD, formatClock, formatDayLong, relativeDay } from '../../core/utils/date';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Chip } from '../../design-system/Chip';
+import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
 import { HeaderButton } from '../../design-system/HeaderButton';
-import { IconButton, LucideIcon } from '../../design-system/IconButton';
+import { IconButton } from '../../design-system/IconButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { Toggle } from '../../design-system/Toggle';
-import { hairline, size, space, typography } from '../../design-system/tokens';
+import { size, space, typography } from '../../design-system/tokens';
 import { DatePicker } from '../DatePicker';
+import { Line, LineInput } from '../form/Line';
 import { TimePicker } from '../TimePicker';
+import { useModalOffset } from '../useModalOffset';
 import { useSubmit } from '../useSubmit';
 import { EVENT_TYPES } from './types';
 
@@ -53,6 +56,7 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const navigation = useNavigation();
+  const { onLayout, keyboardVerticalOffset } = useModalOffset();
   const today = useTodayKST();
   const { allowed, ask } = useNotificationsAllowed();
   const { control, handleSubmit, watch, setValue } = useForm<Values>({ resolver: zodResolver(eventFormSchema), defaultValues: initial });
@@ -96,67 +100,39 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   const possible = REMINDERS.filter(({ kind }) => (reminderMoment({ date: eventDateFromYMD(day), time }, kind)?.getTime() ?? 0) > Date.now());
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']} testID="screen-event-form">
+    <SafeAreaView style={styles.screen} edges={['top']} onLayout={onLayout} testID="screen-event-form">
       <ScreenHeader
         title={heading} close onBack={() => { if (!busy) router.back(); }}
         right={<HeaderButton testID="btn-event-save" label="저장" onPress={() => { void submit(); }} busy={save.busy} disabled={title.trim() === '' || busy} />}
       />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={keyboardVerticalOffset}>
+        <FormScroll contentStyle={styles.body}>
           {save.failed && <SaveFailed />}
-          <Controller
-            control={control} name="title"
-            render={({ field }) => (
-              <TextInput
-                testID="input-event-title" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} maxLength={100} editable={!busy} autoFocus={initial.title === ''}
-                placeholder="무슨 일정이에요?" placeholderTextColor={colors.text.muted} accessibilityLabel="제목" returnKeyType="done" style={styles.title}
-              />
-            )}
-          />
+          <LineInput control={control} name="title" label="제목" placeholder="무슨 일정이에요?" big maxLength={100} disabled={busy} autoFocus={initial.title === ''} testID="input-event-title" />
           <View style={styles.chips}>
             {EVENT_TYPES.map(({ type, label }) => (
               <Chip key={type} testID={`chip-type-${type}`} label={label} selected={chosen === type} disabled={busy} onPress={() => change('type', type as EventType)} />
             ))}
           </View>
 
-          <Field icon={CalendarDays} styles={styles} colors={colors}>
+          <Line icon={CalendarDays}>
             <Pressable testID="input-event-date" disabled={busy} onPress={() => toggleOpen('day')} accessibilityRole="button" accessibilityLabel={`날짜 ${formatDayLong(day, today)}, ${relativeDay(day, today)}`} style={styles.value}>
               <Text style={styles.text}>{formatDayLong(day, today)}</Text>
               <Text style={styles.side}>{relativeDay(day, today)}</Text>
             </Pressable>
-          </Field>
+          </Line>
           {open === 'day' && <DatePicker testID="picker-day" value={day} onChange={picked => { haptic.select(); change('day', picked); setOpen(null); }} onClose={() => setOpen(null)} />}
 
-          <Field icon={Clock} styles={styles} colors={colors}>
+          <Line icon={Clock}>
             <Pressable testID="input-event-time" disabled={busy} onPress={() => toggleOpen('time')} accessibilityRole="button" accessibilityLabel={`시간 ${time ? formatClock(time) : '하루 종일'}`} style={styles.value}>
               <Text style={[styles.text, !time && styles.muted]}>{time ? formatClock(time) : '하루 종일'}</Text>
             </Pressable>
             {time !== null && <View style={styles.icon}><IconButton icon={X} label="시간 지우기" onPress={clearTime} disabled={busy} color={colors.text.muted} testID="btn-event-time-clear" /></View>}
-          </Field>
+          </Line>
           {open === 'time' && <TimePicker testID="picker-time" value={time ?? FIRST_TIME} onChange={picked => change('time', picked)} onClose={() => setOpen(null)} />}
 
-          <Field icon={MapPin} styles={styles} colors={colors}>
-            <Controller
-              control={control} name="placeName"
-              render={({ field }) => (
-                <TextInput
-                  testID="input-event-place" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} maxLength={100} editable={!busy}
-                  placeholder="장소" placeholderTextColor={colors.text.muted} accessibilityLabel="장소" returnKeyType="done" style={styles.input}
-                />
-              )}
-            />
-          </Field>
-          <Field icon={AlignLeft} styles={styles} colors={colors}>
-            <Controller
-              control={control} name="memo"
-              render={({ field }) => (
-                <TextInput
-                  testID="input-event-memo" value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} maxLength={500} editable={!busy} multiline scrollEnabled={false}
-                  placeholder="메모" placeholderTextColor={colors.text.muted} accessibilityLabel="메모" style={[styles.input, styles.memo]}
-                />
-              )}
-            />
-          </Field>
+          <Line icon={MapPin}><LineInput control={control} name="placeName" label="장소" maxLength={100} disabled={busy} testID="input-event-place" /></Line>
+          <Line icon={AlignLeft}><LineInput control={control} name="memo" label="메모" maxLength={500} multiline disabled={busy} testID="input-event-memo" /></Line>
 
           {possible.map(({ kind, label }) => (
             <Row key={kind} title={label} right={<Toggle testID={`toggle-${kind}`} label={label} value={reminders.includes(kind)} disabled={busy} onChange={on => remind(kind, on)} />} />
@@ -176,32 +152,22 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
               </Pressable>
             </View>
           )}
-        </ScrollView>
+        </FormScroll>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-function Field({ icon: Icon, styles, colors, children }: { icon: LucideIcon; styles: Styles; colors: Colors; children: ReactNode }) {
-  return <View style={styles.field}><View style={styles.icon}><Icon size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></View>{children}</View>;
-}
-
-type Styles = ReturnType<typeof makeStyles>;
-
 const makeStyles = (colors: Colors) => StyleSheet.create({
   screen:      { flex: 1, backgroundColor: colors.bg.base },
   fill:        { flex: 1 },
   body:        { paddingHorizontal: space[5], paddingBottom: space[12] },
-  title:       { ...typography.title2, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingVertical: space[2] },
   chips:       { flexDirection: 'row', gap: space[2], paddingTop: space[1], paddingBottom: space[4] },
-  field:       { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], minHeight: size.row, borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
   icon:        { height: size.row, justifyContent: 'center' },
   value:       { flex: 1, minHeight: size.row, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
   text:        { ...typography.body, color: colors.text.primary },
   muted:       { color: colors.text.muted },
   side:        { ...typography.caption, color: colors.text.muted },
-  input:       { ...typography.body, lineHeight: undefined, flex: 1, minHeight: size.row, color: colors.text.primary, paddingVertical: space[4] },
-  memo:        { minHeight: size.row * 2 },
   blocked:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], minHeight: size.touch },
   blockedText: { ...typography.caption, color: colors.text.muted, flexShrink: 1 },
   link:        { ...typography.caption, color: colors.text.primary, textDecorationLine: 'underline' },

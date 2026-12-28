@@ -1,9 +1,9 @@
 import { collection, doc, DocumentData, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 
-import { albumData, albumRef } from '../../core/album';
 import { db } from '../../core/config/firebase';
 import { listenQuery } from '../../core/firestore-hooks/listen';
-import { encodeJpeg, forgetPhoto, makePhotoWrite, photoDataRefForCouple, toDataUrl } from '../../core/photos';
+import { forgetPhoto } from '../../core/photos';
+import { deleteRecord, dropPhoto, putPhoto, readyPhoto } from '../../core/photos/attached';
 import { getTodayKST } from '../../core/utils/date';
 import { tsToDate } from '../../core/utils/firestore';
 
@@ -56,21 +56,14 @@ export function mealAt(hour: number): Meal | null {
 async function writeMealPhoto(coupleId: string, userId: string, mealType: MealType, localUri: string, id?: string): Promise<void> {
   const date = getTodayKST();
   const foodRef = id ? doc(db, 'foodLogs', id) : doc(collection(db, 'foodLogs'));
-  const [encoded, small] = await Promise.all([
-    encodeJpeg(localUri, { maxSide: 800, quality: 0.75 }),
-    encodeJpeg(localUri, { maxSide: 320, quality: 0.5, maxChars: 80_000 }),
-  ]);
-  const thumb = toDataUrl(small.base64);
-  const photo = makePhotoWrite(coupleId, userId, encoded);
+  const photo = await readyPhoto(coupleId, userId, { uri: localUri });
   const previous = await runTransaction(db, async tx => {
     const current = await tx.get(foodRef);
     const old = current.exists() ? current.data() : null;
     if (old && (old.coupleId !== coupleId || old.userId !== userId)) throw new Error('내 식사 기록만 변경할 수 있습니다');
-    const oldRef = photoDataRefForCouple(old?.photoUrl, coupleId);
-    await tx.set(photo.ref, photo.data);
-    await tx.set(foodRef, { coupleId, userId, date, mealType, name: MEAL_LABEL[mealType], photoUrl: photo.url, thumb, loggedAt: serverTimestamp() });
-    await tx.set(albumRef(coupleId, photo.ref.id), albumData({ date, source: 'food', sourceId: foodRef.id, ref: photo.url, thumb, by: userId }));
-    if (oldRef) { await tx.delete(oldRef); await tx.delete(albumRef(coupleId, oldRef.id)); }
+    await dropPhoto(tx, coupleId, old?.photoUrl);
+    await putPhoto(tx, coupleId, photo, { date, source: 'food', sourceId: foodRef.id, by: userId });
+    await tx.set(foodRef, { coupleId, userId, date, mealType, name: MEAL_LABEL[mealType], photoUrl: photo.url, thumb: photo.thumb, loggedAt: serverTimestamp() });
     return old?.photoUrl as string | undefined;
   });
   forgetPhoto(previous);
@@ -85,20 +78,8 @@ export async function addExtraPhoto(coupleId: string, userId: string, localUri: 
   await writeMealPhoto(coupleId, userId, 'extra', localUri);
 }
 
-// BR-DF5: 삭제 (내 기록만 — 보안 규칙에서 userId 검증)
-export async function deleteFood(id: string): Promise<void> {
-  const ref = doc(db, 'foodLogs', id);
-  const previous = await runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return undefined;
-    const data = snap.data();
-    const photo = photoDataRefForCouple(data.photoUrl, data.coupleId);
-    if (photo) { await tx.delete(photo); await tx.delete(albumRef(data.coupleId, photo.id)); }
-    await tx.delete(ref);
-    return data.photoUrl as string | undefined;
-  });
-  forgetPhoto(previous);
-}
+/** BR-DF5: 내 기록만 지운다(보안 규칙). 사진도 함께 지워진다. */
+export const deleteFood = (id: string) => deleteRecord(doc(db, 'foodLogs', id));
 
 /** BR-DF7: 상대 사진에 하트를 남기거나 거둔다. 내 사진에는 남길 수 없다(보안 규칙). */
 export async function setFoodHeart(id: string, on: boolean): Promise<void> {

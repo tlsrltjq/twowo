@@ -112,6 +112,12 @@ export function clearPhotoCache(): void {
   thumbCache.clear();
 }
 
+/** 기다리지 않고 바로 그릴 수 있는 주소. 이미 읽은 사진을 다시 여는 화면이 빈 칸부터 보이지 않게 한다. */
+export function readyPhotoUri(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return isPhotoRef(value) ? resolved.get(value) ?? null : value;
+}
+
 /** 참조는 data URL 로 풀고, data URL·http URL 은 그대로 돌려준다. 없는 참조는 null. */
 export async function resolvePhotoUri(value: string | null | undefined): Promise<string | null> {
   if (!value) return null;

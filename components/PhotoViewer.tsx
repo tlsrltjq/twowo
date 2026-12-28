@@ -256,8 +256,9 @@ const Page = memo(function Page({ photo, width, height, drag, onTap, onZoom, onC
     <GestureDetector gesture={gesture}>
       <View style={{ width, height }} testID={`viewer-photo-${photo.id}`} accessibilityLabel="사진" collapsable={false}>
         <Animated.View style={[styles.fill, moved]}>
-          {uri ? <Image source={{ uri }} style={styles.fill} resizeMode="contain" testID="viewer-large" />
-            : photo.thumb ? <Image source={{ uri: photo.thumb }} style={[styles.fill, failed && styles.faint]} resizeMode="contain" blurRadius={6} testID="viewer-thumb" /> : null}
+          {/* 두 장을 겹친다. 한 장의 주소만 바꾸면 흐리게 하는 일이 늦게 끝나 큰 사진을 덮을 때가 있다. */}
+          {photo.thumb && <Image source={{ uri: photo.thumb }} style={[StyleSheet.absoluteFill, failed && styles.faint]} resizeMode="contain" blurRadius={6} testID="viewer-thumb" />}
+          {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" testID="viewer-large" />}
         </Animated.View>
         {!uri && (
           <View style={styles.center} pointerEvents="box-none">

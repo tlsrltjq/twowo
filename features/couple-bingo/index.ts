@@ -1,258 +1,157 @@
 import {
-  collection,
-  doc,
-  DocumentData,
-  getDocsFromServer,
-  limit,
-  onSnapshot,
-  query,
-  QueryDocumentSnapshot,
-  runTransaction,
-  serverTimestamp,
-  updateDoc,
-  where,
-  writeBatch,
+  collection, deleteField, doc, DocumentData, DocumentReference, getDocsFromServer, limit, orderBy, query, QueryDocumentSnapshot, runTransaction, serverTimestamp,
+  startAfter, Transaction, where, writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '../../core/config/firebase';
-import { checkLines } from './checkLines';
-import type { BingoBoard } from './types';
+import { listenQuery } from '../../core/firestore-hooks/listen';
+import { forgetPhoto } from '../../core/photos';
+import { dropPhoto, PhotoSource, putPhoto, readyPhoto } from '../../core/photos/attached';
+import { getTodayKST } from '../../core/utils/date';
+import { CELLS, checkLines } from './checkLines';
+import type { BingoBoard, CellPhoto } from './types';
 
-export type { BingoBoard };
-export { checkLines, getBingoCells, LINES } from './checkLines';
+export { CELLS, checkLines, getBingoCells, LINES, nearestLine } from './checkLines';
 export { DEFAULT_BINGO_ITEMS } from './defaultItems';
+export type { BingoBoard, CellPhoto } from './types';
 
-// ─── helpers ──────────────────────────────────────────────────────────────────
+/** BR-8: 새로 적는 항목의 길이. 예전에 적은 긴 항목(50자까지)은 그대로 둔다. */
+export const ITEM_MAX = 20;
 
-function mapBoard(d: QueryDocumentSnapshot<DocumentData>): BingoBoard {
-  const data = d.data();
+const boards = (coupleId: string, status: BingoBoard['status']) =>
+  query(collection(db, 'bingoBoards'), where('coupleId', '==', coupleId), where('status', '==', status));
+
+function read(snap: QueryDocumentSnapshot<DocumentData>): BingoBoard {
+  const d = snap.data({ serverTimestamps: 'estimate' });
   return {
-    id: d.id,
-    coupleId: data['coupleId'],
-    boardType: data['boardType'] ?? 'couple', // 레거시 보드는 couple로 취급
-    ownerUid: data['ownerUid'] ?? null,
-    status: data['status'],
-    items: data['items'] ?? [],
-    checkedItems: data['checkedItems'] ?? {},
-    checkedBy: Object.fromEntries(
-      Object.entries(data['checkedBy'] ?? {}).map(([k, v]) => {
-        const entry = v as { uid: string; at?: { toDate(): Date } | null };
-        return [k, { uid: entry.uid, at: entry.at?.toDate() ?? null }];
-      }),
-    ),
-    completedLines: data['completedLines'] ?? [],
-    startedAt: data['startedAt']?.toDate() ?? null,
-    completedAt: data['completedAt']?.toDate() ?? null,
+    id: snap.id, coupleId: d.coupleId, boardType: d.boardType ?? 'couple', ownerUid: d.ownerUid ?? null, status: d.status,
+    items: d.items ?? [], checkedItems: d.checkedItems ?? {}, photos: d.photos ?? {},
+    checkedBy: Object.fromEntries(Object.entries(d.checkedBy ?? {}).map(([k, v]) => {
+      const { uid, at } = v as { uid: string; at?: { toDate(): Date } | null };
+      return [k, { uid, at: at?.toDate() ?? null }];
+    })),
+    startedAt: d.startedAt?.toDate() ?? null, completedAt: d.completedAt?.toDate() ?? null,
   };
 }
 
-// ─── subscriptions ────────────────────────────────────────────────────────────
+const startedLast = (a: BingoBoard, b: BingoBoard) => (b.startedAt?.getTime() ?? 0) - (a.startedAt?.getTime() ?? 0);
 
-// 공유 빙고 활성 보드 구독 (boardType='couple', 최대 3개)
-// 클라이언트 필터로 레거시 보드(boardType 없는) 포함
-export function subscribeActiveBoards(
-  coupleId: string,
-  cb: (boards: BingoBoard[]) => void,
-): () => void {
-  const q = query(
-    collection(db, 'bingoBoards'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'active'),
-    limit(10),
-  );
-  return onSnapshot(
-    q,
-    snap => {
-      const boards = snap.docs.map(mapBoard)
-        .filter(b => b.boardType === 'couple')
-        .sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0))
-        .slice(0, 3);
-      cb(boards);
-    },
-    () => cb([]),
-  );
+export interface Boards {
+  /** 함께 채우는 판. 없으면 null */
+  current: BingoBoard | null;
+  /** 예전 앱에서 함께 돌리던 둘째·셋째 판과 개인 판. 지난 판에서 본다. */
+  others: BingoBoard[];
 }
 
-// 개인 빙고 활성 보드 구독 (boardType='personal', 커플 양쪽 보드 반환)
-export function subscribePersonalBoards(
-  coupleId: string,
-  cb: (boards: BingoBoard[]) => void,
-): () => void {
-  const q = query(
-    collection(db, 'bingoBoards'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'active'),
-    where('boardType', '==', 'personal'),
-    limit(6),
-  );
-  return onSnapshot(
-    q,
-    snap => {
-      const boards = snap.docs.map(mapBoard)
-        .sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0));
-      cb(boards);
-    },
-    () => cb([]),
-  );
+/** BR-1: 함께 채우는 판은 하나다. 여럿이 남아 있으면 가장 나중에 시작한 것을 쓴다. */
+export function arrange(active: BingoBoard[]): Boards {
+  const [current = null] = active.filter(b => b.boardType === 'couple').sort(startedLast);
+  return { current, others: active.filter(b => b !== current).sort(startedLast) };
 }
 
-// 단일 구독 — 하위 호환 (기존 코드에서 사용 중인 경우 대비)
-export function subscribeActiveBoard(
-  coupleId: string,
-  cb: (board: BingoBoard | null) => void,
-): () => void {
-  return subscribeActiveBoards(coupleId, boards => cb(boards[0] ?? null));
+const ACTIVE_MAX = 10;
+export function subscribeBoards(coupleId: string, next: (boards: Boards) => void, fail?: (e: Error) => void): () => void {
+  return listenQuery(query(boards(coupleId, 'active'), limit(ACTIVE_MAX)), read, items => next(arrange(items)), fail);
 }
 
-// ─── mutations ────────────────────────────────────────────────────────────────
+export const newBoardId = () => doc(collection(db, 'bingoBoards')).id;
 
-// BR-1/P3: 동시 최대 3개(타입별). 초과 시 에러. BR-3: 빈 항목 불가.
-export async function startBoard(
-  coupleId: string,
-  items: string[],
-  options: { boardType?: 'couple' | 'personal'; ownerUid?: string } = {},
-): Promise<string> {
-  if (items.length !== 25) throw new Error('items must be exactly 25');
-  if (items.some(t => !t.trim())) throw new Error('items cannot be empty (BR-3)');
-  if (items.some(t => t.trim().length > 50)) throw new Error('items cannot exceed 50 chars (BR-8)');
-
-  const boardType = options.boardType ?? 'couple';
-  const ownerUid  = options.ownerUid  ?? null;
-
-  // 동시 활성 상한 체크 (클라이언트 필터로 타입 분리)
-  const activeSnap = await getDocsFromServer(query(
-    collection(db, 'bingoBoards'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'active'),
-    limit(10),
-  ));
-  const activeOfType = activeSnap.docs
-    .map(d => ({ boardType: d.data()['boardType'] ?? 'couple', ownerUid: d.data()['ownerUid'] ?? null }))
-    .filter(d => {
-      if (boardType === 'personal') return d.boardType === 'personal' && d.ownerUid === ownerUid;
-      return d.boardType === 'couple';
-    });
-  const maxActive = boardType === 'personal' ? 1 : 3; // BR-P3: 개인 빙고는 동시 1개
-  if (activeOfType.length >= maxActive) {
-    throw new Error(boardType === 'personal'
-      ? '개인 빙고는 한 번에 1개만 진행할 수 있어요 (BR-P3)'
-      : '최대 3개까지 동시에 진행할 수 있어요 (BR-1)');
-  }
-
+/** BR-1/2/3/9: 새 판을 시작한다. 지금 판(previousId)은 지난 판으로 넘어간다. 같은 ID 로 다시 해도 하나만 생긴다. */
+export async function startBoard(coupleId: string, items: string[], previousId: string | null, id: string = newBoardId()): Promise<void> {
+  if (items.length !== CELLS) throw new Error('항목은 25개여야 합니다');
+  if (items.some(t => t.trim() === '' || t.trim().length > ITEM_MAX)) throw new Error(`항목은 1~${ITEM_MAX}자여야 합니다`);
   const batch = writeBatch(db);
-  const newRef = doc(collection(db, 'bingoBoards'));
-  batch.set(newRef, {
-    coupleId,
-    boardType,
-    ownerUid,
-    status: 'active',
-    items,
-    checkedItems: {},
-    checkedBy: {},
-    completedLines: [],
-    startedAt: serverTimestamp(),
+  if (previousId !== null && previousId !== id) batch.update(doc(db, 'bingoBoards', previousId), { status: 'completed', completedAt: serverTimestamp() });
+  batch.set(doc(db, 'bingoBoards', id), {
+    coupleId, boardType: 'couple', ownerUid: null, status: 'active', items: items.map(t => t.trim()),
+    checkedItems: {}, checkedBy: {}, photos: {}, completedLines: [], startedAt: serverTimestamp(),
   });
   await batch.commit();
-  return newRef.id;
 }
 
-// 강제 완료 처리 — 다 못 끝내도 기록으로 넘기기
-export async function completeBoard(boardId: string): Promise<void> {
-  await updateDoc(doc(db, 'bingoBoards', boardId), {
-    status: 'completed',
-    completedAt: serverTimestamp(),
-  });
-}
+type Raw = { coupleId: string; items: string[]; checkedItems?: Record<string, true>; photos?: Record<string, CellPhoto> };
 
-// ─── history ──────────────────────────────────────────────────────────────────
-
-// 공유 빙고 이전 기록
-export async function getBoardHistory(coupleId: string, limitCount = 20): Promise<BingoBoard[]> {
-  const q = query(
-    collection(db, 'bingoBoards'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'completed'),
-    limit(limitCount + 10), // 개인 보드 섞일 수 있어 여분 fetch
-  );
-  const snap = await getDocsFromServer(q);
-  return snap.docs
-    .map(mapBoard)
-    .filter(b => b.boardType === 'couple')
-    .sort((a, b) => (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0))
-    .slice(0, limitCount);
-}
-
-// 개인 빙고 이전 기록 (본인 보드만)
-export async function getPersonalBoardHistory(
-  coupleId: string,
-  ownerUid: string,
-  limitCount = 20,
-): Promise<BingoBoard[]> {
-  const q = query(
-    collection(db, 'bingoBoards'),
-    where('coupleId', '==', coupleId),
-    where('status', '==', 'completed'),
-    where('boardType', '==', 'personal'),
-    limit(limitCount),
-  );
-  const snap = await getDocsFromServer(q);
-  return snap.docs
-    .map(mapBoard)
-    .filter(b => b.ownerUid === ownerUid)
-    .sort((a, b) => (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0));
-}
-
-// ─── BR-4/P2: 체크/해제 트랜잭션. BR-5: 라인 재계산. BR-6: 25칸 완성 → completed. ────
-
-export async function toggleCell(
-  boardId: string,
-  uid: string,
-  index: number,
-): Promise<{ newLines: number[] }> {
+/** 판을 읽고 고친다. 바뀐 칸만 쓰므로 두 사람이 서로 다른 칸을 함께 눌러도 덮어쓰지 않는다. */
+async function changeBoard<T>(boardId: string, change: (board: Raw, tx: Transaction, ref: DocumentReference) => Promise<T>): Promise<T> {
   const ref = doc(db, 'bingoBoards', boardId);
-  let newLines: number[] = [];
-
-  await runTransaction(db, async tx => {
+  return runTransaction(db, async tx => {
     const snap = await tx.get(ref);
-    if (!snap.exists()) throw new Error('board not found');
-    const data = snap.data();
-
-    // BR-P2: 개인 보드는 소유자만 체크 가능
-    if ((data['boardType'] ?? 'couple') === 'personal' && data['ownerUid'] !== uid) {
-      throw new Error('개인 빙고는 본인만 체크할 수 있어요 (BR-P2)');
-    }
-    const key = String(index);
-
-    const newChecked: Record<string, true> = { ...data.checkedItems };
-    const newBy: Record<string, { uid: string; at: unknown }> = { ...data['checkedBy'] as Record<string, { uid: string; at: unknown }> };
-
-    if (key in newChecked) {
-      delete newChecked[key];
-      delete newBy[key];
-    } else {
-      newChecked[key] = true;
-      newBy[key] = { uid, at: serverTimestamp() };
-    }
-
-    const lines = checkLines(newChecked);
-    const prevLines: number[] = data.completedLines ?? [];
-    newLines = lines.filter(l => !prevLines.includes(l));
-    const allDone = Object.keys(newChecked).length === 25;
-
-    tx.update(ref, {
-      checkedItems: newChecked,
-      checkedBy: newBy,
-      completedLines: lines,
-      ...(allDone ? { status: 'completed', completedAt: serverTimestamp() } : {}),
-    });
+    if (!snap.exists()) throw new Error('빙고판을 찾을 수 없습니다');
+    return change(snap.data() as Raw, tx, ref);
   });
+}
 
-  return { newLines };
+/**
+ * BR-4/5/11: 했다고 표시한다. 사진을 주면 그 칸에 붙인다. 이미 한 칸이면 누가 언제 했는지는 두고 사진만 바꾼다.
+ * 이번에 새로 완성된 줄의 번호를 돌려준다.
+ */
+export async function checkCell(coupleId: string, boardId: string, uid: string, index: number, photo: PhotoSource | null = null): Promise<number[]> {
+  const ready = photo && await readyPhoto(coupleId, uid, photo);
+  const { lines, replaced } = await changeBoard(boardId, async (board, tx, ref) => {
+    const before = board.checkedItems ?? {};
+    const done = index in before;
+    const old = board.photos?.[index]?.ref;
+    if (done && !ready) return { lines: [], replaced: undefined };
+    const after = checkLines({ ...before, [index]: true });
+    if (ready) {
+      await dropPhoto(tx, board.coupleId, old);
+      await putPhoto(tx, board.coupleId, ready, { date: getTodayKST(), source: 'bingo', sourceId: boardId, by: uid });
+    }
+    await tx.update(ref, {
+      ...(done ? {} : { [`checkedItems.${index}`]: true, [`checkedBy.${index}`]: { uid, at: serverTimestamp() }, completedLines: after }),
+      ...(ready ? { [`photos.${index}`]: { ref: ready.url, by: uid } } : {}),
+    });
+    const had = checkLines(before);
+    return { lines: after.filter(line => !had.includes(line)), replaced: old };
+  });
+  forgetPhoto(replaced);
+  return lines;
+}
+
+/** BR-4/11: 한 것을 되돌린다. 붙은 사진도 함께 지워진다. */
+export async function uncheckCell(boardId: string, index: number): Promise<void> {
+  const gone = await changeBoard(boardId, async (board, tx, ref) => {
+    const left = { ...board.checkedItems };
+    delete left[index];
+    const photo = board.photos?.[index]?.ref;
+    await dropPhoto(tx, board.coupleId, photo);
+    await tx.update(ref, { [`checkedItems.${index}`]: deleteField(), [`checkedBy.${index}`]: deleteField(), [`photos.${index}`]: deleteField(), completedLines: checkLines(left) });
+    return photo;
+  });
+  forgetPhoto(gone);
+}
+
+/** BR-11: 칸에 붙은 사진만 지운다. 한 것은 그대로다. */
+export async function deleteCellPhoto(boardId: string, photo: string): Promise<void> {
+  await changeBoard(boardId, async (board, tx, ref) => {
+    const index = Object.keys(board.photos ?? {}).find(k => board.photos![k]!.ref === photo);
+    if (index === undefined) return;
+    await dropPhoto(tx, board.coupleId, photo);
+    await tx.update(ref, { [`photos.${index}`]: deleteField() });
+  });
+  forgetPhoto(photo);
+}
+
+/** BR-8/12: 아직 안 한 칸의 항목을 고친다. */
+export async function renameItem(boardId: string, index: number, text: string): Promise<void> {
+  const item = text.trim();
+  if (item === '' || item.length > ITEM_MAX) throw new Error(`항목은 1~${ITEM_MAX}자여야 합니다`);
+  await changeBoard(boardId, async (board, tx, ref) => {
+    if (index in (board.checkedItems ?? {})) throw new Error('이미 한 칸은 고칠 수 없습니다');
+    await tx.update(ref, { items: board.items.map((old, i) => (i === index ? item : old)) });
+  });
+}
+
+export type BoardCursor = QueryDocumentSnapshot<DocumentData>;
+
+/** 끝낸 판을 나중 것부터 나눠 읽는다. */
+export async function getPastBoards(coupleId: string, size: number, after: BoardCursor | null): Promise<{ items: BingoBoard[]; next: BoardCursor | null }> {
+  const snap = await getDocsFromServer(query(boards(coupleId, 'completed'), orderBy('completedAt', 'desc'), limit(size), ...(after ? [startAfter(after)] : [])));
+  return { items: snap.docs.map(read), next: snap.docs.length < size ? null : snap.docs.at(-1)! };
 }
 
 /** 우리 탭의 한 줄: 지금 판에서 채운 칸과 완성한 줄. 판이 없으면 null */
 export async function getBingoSummary(coupleId: string): Promise<{ checked: number; lines: number } | null> {
-  const snap = await getDocsFromServer(query(collection(db, 'bingoBoards'), where('coupleId', '==', coupleId), where('status', '==', 'active'), limit(10)));
-  const board = snap.docs.map(mapBoard).filter(b => b.boardType === 'couple').sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0))[0];
-  return board ? { checked: Object.keys(board.checkedItems).length, lines: board.completedLines.length } : null;
+  const { current } = arrange((await getDocsFromServer(query(boards(coupleId, 'active'), limit(ACTIVE_MAX)))).docs.map(read));
+  return current && { checked: Object.keys(current.checkedItems).length, lines: checkLines(current.checkedItems).length };
 }

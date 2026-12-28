@@ -1,13 +1,21 @@
+export interface CellPhoto {
+  /** 큰 사진의 참조. 작은 사진은 사진 목록(album)에 있다. */
+  ref: string;
+  by: string;
+}
+
 export interface BingoBoard {
   id: string;
   coupleId: string;
-  boardType: 'couple' | 'personal';                 // 'couple'=공유, 'personal'=개인 (BR-P1)
-  ownerUid: string | null;                           // personal board 소유자; couple board는 null
+  /** 'personal' 은 예전에 만든 개인 판. 지난 판에서만 본다. */
+  boardType: 'couple' | 'personal';
+  ownerUid: string | null;
   status: 'active' | 'completed';
-  items: string[];                                    // 길이 25 고정 (BR-2)
-  checkedItems: Record<string, true>;                // stringified index → true
+  /** 25개 고정 (BR-2) */
+  items: string[];
+  checkedItems: Record<string, true>;
   checkedBy: Record<string, { uid: string; at: Date | null }>;
-  completedLines: number[];                          // 0~11 (BR-5)
+  photos: Record<string, CellPhoto>;
   startedAt: Date | null;
-  completedAt?: Date | null;
+  completedAt: Date | null;
 }

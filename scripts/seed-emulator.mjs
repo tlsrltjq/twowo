@@ -217,24 +217,38 @@ function seedDaily() {
 }
 
 function seedCollections() {
-  [['첫 데이트', -412, '을지로에서 만나 청계천을 걸었다'], ['첫 여행', -350, '속초'], ['처음 같이 본 영화', -300], ['첫 캠핑', -190, '비가 와서 라면만 먹었다'], ['처음 같이 만든 김밥', -20]]
-    .forEach(([title, day, memo], i) => put(`firstMoments/seed-first-${i}`, {
-      coupleId: COUPLE, addedBy: i % 2 ? B.uid : A.uid, title, date: kstDate(day), createdAt: at(day, '21:00'), ...(memo ? { memo } : {}),
-    }));
+  // [제목, 며칠 전, 메모, 사진]. 첫 캠핑은 그날 일정에서 남긴 것이다.
+  [['첫 데이트', -412, '을지로에서 만나 청계천을 걸었다'], ['첫 여행', -350, '속초', true], ['처음 같이 본 영화', -300], ['첫 캠핑', -190, '비가 와서 라면만 먹었다', true], ['처음 같이 만든 김밥', -20, undefined, true], ['첫 연락', -421]]
+    .forEach(([title, day, memo, withPhoto], i) => {
+      const addedBy = i % 2 ? B.uid : A.uid;
+      const image = withPhoto ? photo(addedBy, at(day, '21:00')) : null;
+      put(`firstMoments/seed-first-${i}`, {
+        coupleId: COUPLE, addedBy, title, date: kstDate(day), createdAt: at(day, '21:00'), memo: memo ?? null, photoUrl: image?.ref ?? null, thumb: image?.thumb ?? null,
+        ...(title === '첫 캠핑' ? { eventId: 'seed-event-12' } : {}),
+      });
+      if (image) albumRow(image.id, { date: kstDate(day), source: 'first', sourceId: `seed-first-${i}`, image, by: addedBy, createdAt: at(day, '21:00') });
+    });
   ['발표 준비하는 모습이 멋졌어', '늘 먼저 물어봐 줘서 고마워', '운전 정말 잘한다', '오늘 옷 잘 어울렸어', '부모님께 다정하게 대해 줘서 든든했어', '웃는 소리가 좋아',
     '약속 시간을 늘 지켜 줘', '맛있는 걸 먼저 덜어 줘서 고마워', '내 얘기를 끝까지 들어 줘서 좋아']
     .forEach((text, i) => put(`compliments/seed-compliment-${i}`, {
       coupleId: COUPLE, fromUid: i % 2 ? A.uid : B.uid, toUid: i % 2 ? B.uid : A.uid, text, createdAt: at(-i * 6, '21:30'),
       readAt: i < 2 ? null : at(-i * 6 + 1, '08:00'), // 가장 새것 하나씩은 아직 읽지 않았다
     }));
-  [['무선 이어폰', '10만 원대', '귀에 거는 것 말고 넣는 것'], ['겨울 장갑', '3만 원쯤'], ['동네 서점 상품권'], ['커피 그라인더', '5만 원대', '손으로 돌리는 것'], ['파란색 머플러', undefined, '받았다!']]
-    .forEach(([name, priceRange, memo], i) => put(`wishlistItems/seed-wish-${i}`, {
-      coupleId: COUPLE, addedBy: i % 2 ? A.uid : B.uid, name, received: i === 4, createdAt: at(-40 + i, '20:00'),
-      ...(priceRange ? { priceRange } : {}), ...(memo ? { memo } : {}),
-    }));
+  // [이름, 가격대, 메모, 링크, 사진, 받은 날]
+  [['무선 이어폰', '10만 원대', '귀에 거는 것 말고 넣는 것', 'https://example.com/earphone', true], ['겨울 장갑', '3만 원쯤', undefined, undefined, true], ['동네 서점 상품권'],
+    ['커피 그라인더', '5만 원대', '손으로 돌리는 것', 'https://example.com/grinder'], ['파란색 머플러', undefined, '고마워!', undefined, true, -50], ['텀블러', '2만 원대', undefined, undefined, false, -400]]
+    .forEach(([name, priceRange, memo, link, withPhoto, got], i) => {
+      const addedBy = i % 2 ? A.uid : B.uid;
+      const image = withPhoto ? photo(addedBy, at(-40, '20:00')) : null;
+      put(`wishlistItems/seed-wish-${i}`, {
+        coupleId: COUPLE, addedBy, name, received: got !== undefined, receivedAt: got === undefined ? null : at(got, '19:00'), createdAt: at(Math.min(-40 + i, (got ?? 0) - 10), '20:00'),
+        priceRange: priceRange ?? null, memo: memo ?? null, link: link ?? null, photoUrl: image?.ref ?? null, thumb: image?.thumb ?? null,
+      });
+    });
+  put(`couples/${COUPLE}/wishHolds/${A.uid}`, { ids: ['seed-wish-0'] });
   [['밤 산책', '새벽 라디오', '처음 만난 겨울', '걸으면서 같이 들었던 노래'], ['여름 버스', '초록 창문', '강릉 가던 길'], ['빗소리', '작은 방'], ['주말 아침', '느린 커피', undefined, '빵 굽는 날에 틀기'], ['집으로 가는 길', '먼 동네']]
     .forEach(([title, artist, period, memo], i) => put(`playlistSongs/seed-song-${i}`, {
-      coupleId: COUPLE, addedBy: i % 2 ? B.uid : A.uid, title, artist, period: period ?? null, memo: memo ?? null, createdAt: at(-i * 11, '19:00'),
+      coupleId: COUPLE, addedBy: i % 2 ? B.uid : A.uid, title, artist, period: period ?? null, memo: memo ?? null, link: i === 1 ? 'https://example.com/song' : null, createdAt: at(-i * 11, '19:00'),
     }));
 }
 
@@ -246,7 +260,14 @@ function seedBingoAndVote() {
     checkedBy: Object.fromEntries(checked.map((i, n) => [i, { uid: by(n), at: at(-n * 4, '18:00') }])),
   });
   const alternate = n => (n % 2 ? B.uid : A.uid);
-  put('bingoBoards/seed-bingo-shared', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'active', ...board([0, 1, 2, 3, 4, 6, 12, 19], alternate), completedLines: [0], startedAt: at(-60, '20:00') });
+  const shared = board([0, 1, 2, 3, 4, 6, 12, 19], alternate);
+  const cellPhotos = Object.fromEntries([1, 6, 19].map(cell => {
+    const { uid, at: when } = shared.checkedBy[cell];
+    const image = photo(uid, when);
+    albumRow(image.id, { date: new Date(when.toMillis() + KST).toISOString().slice(0, 10), source: 'bingo', sourceId: 'seed-bingo-shared', image, by: uid, createdAt: when });
+    return [cell, { ref: image.ref, by: uid }];
+  }));
+  put('bingoBoards/seed-bingo-shared', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'active', ...shared, photos: cellPhotos, completedLines: [0], startedAt: at(-60, '20:00') });
   put('bingoBoards/seed-bingo-mine', { coupleId: COUPLE, boardType: 'personal', ownerUid: A.uid, status: 'active', ...board([5, 7, 13], () => A.uid), completedLines: [], startedAt: at(-20, '20:00') });
   put('bingoBoards/seed-bingo-done', { coupleId: COUPLE, boardType: 'couple', ownerUid: null, status: 'completed', ...board([...Array(25).keys()], alternate), completedLines: [...Array(12).keys()], startedAt: at(-200, '20:00'), completedAt: at(-90, '21:00') });
   ['을지로 골목 식당', '쌀국수', '클라이밍', '전주', '만화 카페', '수제버거']

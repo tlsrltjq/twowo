@@ -247,14 +247,15 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | 어디 갈까 | dateCandidates | coupleId, title, createdBy, createdAt (예전 문서에는 category, placeName도 있다) |
 | 어디 갈까 | voteSessions | coupleId, status('in_progress'/'revealed'/'cancelled'), choices{uid: 후보 ID}, titles{후보 ID: 제목}, pool?[], drawnId?, startedAt, revealedAt?, cancelledBy?, cancelledAt? |
 | 상태 한 줄 | moodChecks | coupleId, userId, date, mood, canMeet, memo (예전 문서에는 energy 도 있다) |
-| 데이트 빙고 | bingoBoards | coupleId, boardType('couple'/'personal'), ownerUid(personal만), status, items[], checkedItems{}, checkedBy{}, completedLines[], startedAt, completedAt? |
+| 데이트 빙고 | bingoBoards | coupleId, boardType('couple'. 'personal'은 예전 개인 판), ownerUid(개인 판만), status('active'/'completed'), items[25], checkedItems{칸: true}, checkedBy{칸: {uid, at}}, photos{칸: {ref, by}}(썸네일은 album에), completedLines[], startedAt, completedAt? |
 | 자기 전 한 마디 | nightMessages | coupleId, userId, type(night/morning), text, date |
 | 칭찬 저금통 | compliments | coupleId, fromUid, toUid, text, readAt(받은 사람이 읽은 시각, 예전 문서에는 없음), createdAt |
 | 오늘의 밥 | foodLogs | coupleId, userId, mealType, name, date, photoUrl, thumb?, heartAt?(상대가 남긴 하트) |
-| 우리가 처음 한 것들 | firstMoments | coupleId, addedBy, title, date, memo |
-| 선물 위시리스트 | wishlistItems | coupleId, addedBy, name, url?, received |
+| 처음 한 것들 | firstMoments | coupleId, addedBy, title, date('YYYY-MM-DD'), memo, photoUrl, thumb, eventId(지난 일정에서 남겼을 때), createdAt |
+| 선물 위시리스트 | wishlistItems | coupleId, addedBy(갖고 싶은 사람), name, memo, priceRange, link, photoUrl, thumb, received, receivedAt, createdAt |
+| 선물 위시리스트 | couples/{coupleId}/wishHolds/{userId} | ids[](내가 찜한 상대의 위시). 본인만 읽고 쓴다 |
 | 오늘의 고마움 | gratitudeEntries | coupleId, userId, date, message |
-| 우리의 플레이리스트 | playlistSongs | coupleId, addedBy, title, artist, period?, memo?, createdAt |
+| 플레이리스트 | playlistSongs | coupleId, addedBy, title, artist, period, memo, link, createdAt |
 
 ## 메인 탭 구조
 | 탭 | 화면 | 주요 기능 |
@@ -292,10 +293,11 @@ coupleId 있음? → 메인 화면
 | `moodChecks` (coupleId ASC, userId ASC, date DESC) | 지난 7일의 기분(`getRecentMoods`, mood BR-7) | 1차 |
 | `calendarEvents` (coupleId ASC, type ASC, date DESC) | 유형별 연속 기록(`subscribeEventsByType`, calendar BR-17) | 2차 |
 | `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 고르는 중인 라운드, 가장 최근 결과, 지난 결과(`status` 별 최신순) | 2차 |
-| `bingoBoards` (coupleId ASC, status ASC) | 활성 보드 조회(`status=='active'`) | 2차 |
+| `bingoBoards` (coupleId ASC, status ASC) · (coupleId ASC, status ASC, completedAt DESC) | 지금 판 · 지난 판(나중에 끝낸 것부터) | 2차 |
 | `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
 | `foodLogs` (coupleId ASC, date ASC, loggedAt ASC) | 하루치 밥 기록(`subscribeFoodDay`) | 2차 |
-| `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) | 우리 탭 기록 줄의 최근 한 줄 — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) · `compliments` (coupleId ASC, fromUid ASC, createdAt DESC) | 네 목록과 우리 탭의 최근 한 줄 — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `playlistSongs` (coupleId ASC, createdAt DESC) | 노래 목록과 우리 탭의 최근 한 줄 | 2차 |
 | `dateCandidates` (coupleId ASC, createdAt ASC) | 후보 목록(coupleId + 생성순) | 2차 |
 
 > 컨디션 "오늘/상대" 조회는 docId(`{coupleId}_{userId}_{YYYY-MM-DD}`) 직접 get → 인덱스 불필요(ADR-009).
@@ -317,6 +319,10 @@ coupleId 있음? → 메인 화면
 | featureSettings | 내 coupleId 와 일치 | 내 coupleId 와 일치 (delete 금지) |
 | nightMessages | 내 coupleId 와 일치 | create: 본인 userId. update: **userId·coupleId·date·type 불변** (메타 위변조 금지) |
 | dateCandidates / voteSessions / moodChecks / bingoBoards | 내 coupleId 와 일치 | 내 coupleId 와 일치 |
+| firstMoments / playlistSongs | 내 coupleId 와 일치 | 만들기는 본인 이름으로. 고치기는 둘 다(넣은 사람·때·일정 불변). 지우기는 처음 한 것들은 적은 사람만, 노래는 둘 다 |
+| wishlistItems | 내 coupleId 와 일치 | 적은 사람만. 예전 앱을 위해 상대가 `received`만 바꾸는 것은 받아 준다 |
+| wishHolds | 본인만 | 본인만 (상대도 읽을 수 없음) |
+| compliments | 내 coupleId 와 일치 | 만들기는 보낸 사람. 그 뒤로는 받은 사람이 `readAt`을 한 번 적는 것만 |
 | 그 외 모든 경로 | 차단 | 차단 |
 
 - moodChecks 는 본인 userId 문서만 create/update 가능.

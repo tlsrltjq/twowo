@@ -51,6 +51,11 @@ export function subscribeAlbum(
   return listenQuery(query(albumCollection(coupleId), ...within(range.from, range.to), limit(max)), read, next, fail);
 }
 
+/** 기록 하나(빙고판)에 붙은 사진들 */
+export function subscribeAlbumOf(coupleId: string, sourceId: string, next: (entries: AlbumEntry[]) => void, fail?: (error: Error) => void): () => void {
+  return listenQuery(query(albumCollection(coupleId), where('sourceId', '==', sourceId)), read, next, fail);
+}
+
 export async function countAlbum(coupleId: string, range: { from: string; to: string }): Promise<number> {
   return (await getCountFromServer(query(albumCollection(coupleId), ...within(range.from, range.to)))).data().count;
 }

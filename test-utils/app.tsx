@@ -19,8 +19,10 @@ export const setPath = (path: string) => { require('expo-router').usePathname.mo
 /** 지금 있는 경로 조각. 앱을 막 열어 어디로 갈지 정하는 중이면 빈 배열이다. */
 export const setSegments = (segments: string[]) => { require('expo-router').useSegments.mockReturnValue(segments); };
 
-const { onSnapshot, setDoc, getDocsFromServer } = fake;
-const normal = { onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), getDocsFromServer: getDocsFromServer.getMockImplementation() };
+const { onSnapshot, setDoc, updateDoc, getDocsFromServer } = fake;
+const normal = {
+  onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), updateDoc: updateDoc.getMockImplementation(), getDocsFromServer: getDocsFromServer.getMockImplementation(),
+};
 /** match 에 걸리는 경로의 구독만 실패시킨다. 돌려받은 함수로 되돌린다. */
 export function failReads(match: string): () => void {
   onSnapshot.mockImplementation((ref: { path?: string; __collection?: string }, ...args: unknown[]) => {
@@ -31,8 +33,8 @@ export function failReads(match: string): () => void {
   });
   return () => { onSnapshot.mockImplementation(normal.onSnapshot); };
 }
-/** 다음 저장 하나를 실패시킨다 */
-export const failNextWrite = () => { setDoc.mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
+/** 다음 저장 하나를 실패시킨다. 이미 있는 문서를 고치는 저장은 'update' */
+export const failNextWrite = (kind: 'set' | 'update' = 'set') => { (kind === 'set' ? setDoc : updateDoc).mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
 /** 나눠 읽기를 실패시킨다. 돌려받은 함수로 되돌린다. */
 export function failPages(): () => void {
   getDocsFromServer.mockImplementation(async () => { throw new Error('읽기 실패'); });
@@ -77,16 +79,19 @@ const TOUCH = { stopPropagation: () => {}, preventDefault: () => {}, nativeEvent
  * 손가락처럼 누른다. times 가 2면 화면이 다시 그려지기 전에 두 번 누른다.
  * fireEvent.press 는 막아 둔 줄이어도 위쪽 컴포넌트의 onPress 를 찾아 부르므로, 막힘을 볼 때는 이것을 쓴다.
  */
-export const tap = (testID: string, times = 1) => act(async () => {
-  const { onClick } = screen.getByTestId(testID).props as { onClick?: (e: unknown) => void };
+const press = (testID: string, times: number, includeHiddenElements: boolean) => act(async () => {
+  const { onClick } = screen.getByTestId(testID, { includeHiddenElements }).props as { onClick?: (e: unknown) => void };
   for (let i = 0; i < times; i++) onClick?.(TOUCH);
 });
+export const tap = (testID: string, times = 1) => press(testID, times, false);
+/** 시트의 바깥을 누른다. 올라오는 중인 배경은 아직 투명해서 따로 찾는다. */
+export const tapOutside = (sheet: string) => press(`${sheet}-backdrop`, 1, true);
 
 /** 앞 테스트의 흔적을 지우고 두 사람을 연결해 둔다 */
 export function resetApp(couple: Record<string, unknown> = {}) {
   jest.clearAllMocks();
   fake.resetMockDb();
-  onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); getDocsFromServer.mockImplementation(normal.getDocsFromServer);
+  onSnapshot.mockImplementation(normal.onSnapshot); setDoc.mockImplementation(normal.setDoc); updateDoc.mockImplementation(normal.updateDoc); getDocsFromServer.mockImplementation(normal.getDocsFromServer);
   fake.setMockOffline(false); mockNet.online = true; mockNet.listeners.clear();
   setParams({}); setPath('/'); setSegments(['(tabs)']); mockLeave.blocked = false; mockPickers.clear();
   appState = [];

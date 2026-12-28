@@ -13,7 +13,7 @@
 - **간격**: 4pt 그리드
 - **아이콘**: `lucide-react-native` (ADR-013)
 - **햅틱**: `expo-haptics`
-- **애니메이션**: Reanimated 3 (기본) + Lottie (축하 화면 한 곳)
+- **애니메이션**: Reanimated 4
 
 ---
 
@@ -41,10 +41,11 @@
 | `status.danger`  | `#D64545` | 위험(해제, 삭제) |
 | `overlay`        | `rgba(17,17,17,0.4)` | 모달 배경 |
 
-이벤트 타입별 점 색상 (캘린더 스펙 BR-9 참조):
-- date → `accent.warm`
-- exercise → `accent.coral`
-- general → `accent.calm`
+이벤트 타입별 점 색상은 `components/event/types.ts`가 정한다(캘린더 스펙 BR-9): 데이트 `accent.primary`, 운동 `accent.warm`, 일정 `text.muted`.
+
+테마와 무관한 색: `avatarTones`(사진이 없을 때의 프로필 원, 차분한 두 색), `scrim`(사진 위 흰 글씨 뒤의 어두운 막), `white`, `black`. `toggle`은 스위치의 켬·끔 색으로 테마마다 다르다.
+
+못 누르는 `Button`은 색을 흐리게 하지 않고 회색(`bg.subtle`, `text.muted`)으로 바꾼다.
 
 ---
 
@@ -62,7 +63,7 @@
 | `button`   | 15 / 20 | 600 | 버튼 텍스트 |
 | `label`    | 12 / 17 | 600 | 섹션 머리말 (`SectionHeader`) |
 
-글자가 아닌 크기는 `size`에 둔다: 누르는 영역 44, 목록 한 줄 54, 썸네일 40, 커버 216, 프로필 28·32·56·96, 아이콘 16·20·24. (2026-12-28 화면 개편, `docs/specs/redesign.md`)
+글자가 아닌 크기는 `size`에 둔다: 누르는 영역 44, 목록 한 줄 54, 썸네일 40, 커버 216, 프로필 28·32·56·96, 아이콘 16·20·24, 새로 온 것의 점 7. (2026-12-28 화면 개편, `docs/specs/redesign.md`)
 
 > Pretendard 가 로드 안 됐을 때 fallback: 시스템 폰트 (`-apple-system`).
 > 폰트 로드는 0단계에서 `expo-font` 로 처리.
@@ -159,18 +160,21 @@ interface TextFieldProps {
 - error 가 있으면 `border.strong` → `status.danger`, 아래에 에러 메시지
 - maxLength 가 있으면 우측 하단에 카운터
 
-### Modal / BottomSheet
+### Sheet
 ```ts
-interface BottomSheetProps {
-  visible: boolean;
-  onDismiss: () => void;
-  title?: string;
-  children: React.ReactNode;
-  snapPoints?: ('40%' | '60%' | '90%')[];
-}
+interface SheetProps { visible: boolean; onClose: () => void; title?: string; locked?: boolean; children: ReactNode; testID?: string; }
 ```
-- 닫힘 시 `selectionAsync()` 햅틱
-- 배경 dim = `overlay` 색
+- 내용 높이만큼 올라오고 화면을 넘으면 안에서 스크롤한다. 배경은 `overlay` 색. `locked`면 바깥을 눌러도 닫히지 않는다.
+- 시트 안의 할 일은 `SheetAction`(아이콘과 글자 한 줄), 가장 중요한 하나만 `Button`.
+- 한 모달이 닫히는 사이에 다른 모달을 열지 않는다. 시트 안에서 내용을 바꾸고, 사진 보기는 시트의 자식으로 그린다.
+
+### 머리말·목록·입력
+- `ScreenHeader`(뒤로 또는 닫기, 제목, 오른쪽 하나)와 `TabHeader`(탭의 제목). 인터넷이 끊기면 바로 아래에 `OfflineStrip`이 나온다.
+- `Row`: 54 높이의 목록 한 줄. 누르는 단추를 따로 두려면 `Row` 바깥에 놓는다(겹치면 소리로 읽을 때 닿지 않는다).
+- `Segment`(둘·셋 가운데 고르기), `Chip`(여럿 가운데 고르기), `Toggle`(켜고 끄기. iOS 26의 손잡이 색 문제로 `Switch`를 직접 쓰지 않는다).
+- `Composer`: 아래에 고정된 입력 줄. `FormScroll`: 폼을 담는 스크롤.
+- `Avatar`·`AvatarPair`: 프로필 사진. 없으면 `avatarTones` 원에 이름 첫 글자.
+- `LoadFailed`(읽지 못함), `SaveFailed`(저장하지 못함).
 
 ### EmptyState
 ```ts

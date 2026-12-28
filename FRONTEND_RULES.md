@@ -26,7 +26,9 @@
 
 ## 폼
 - `react-hook-form` + `zod` 강제 (ADR-012). 스키마는 `core/{도메인}/schema.ts`.
-- BR-* 의 길이/포맷 제한은 zod 로 이중 강제. 폼 화면은 `<KeyboardAware>` 래퍼 필수.
+- BR-* 의 길이/포맷 제한은 zod 로 이중 강제.
+- 키보드: 폼은 `design-system/FormScroll`에 담는다(누른 칸이 가려지지 않게 올리고, 끌면 키보드가 내려간다). `Sheet`에는 들어 있다. 모달로 뜨는 화면의 `KeyboardAvoidingView`는 `components/useModalOffset`을 함께 쓴다(모달은 창보다 낮아 그만큼 덜 올라간다). 키보드 위의 아래쪽 여백은 `useBottomInset`이 뺀다.
+- 쌓는 기록처럼 목록에서 시트로 보고 고치는 화면은 `components/records`의 부품을 쓴다.
 - 저장·보내기 버튼은 `components/useSubmit.ts`로 만든다. 두 번 눌러도 한 번만 저장하고, 실패하면 입력을 지우지 않고 알리며, 햅틱을 함께 낸다.
   → 코드 예시: **`docs/_archive/frontend.md` 폼 처리**
 
@@ -42,6 +44,7 @@
 - 당겨서 새로고침은 두지 않는다. 실시간 구독으로 갱신하고, 읽기에 실패하면 그 자리에 "다시 시도"를 둔다 (ADR-033).
 - 길게 눌러 지우는 숨은 동작을 두지 않는다. 항목을 누르면 시트에 고치기와 지우기가 나온다.
 - 햅틱: `docs/specs/redesign.md`의 표대로 `design-system/haptics.ts`만 부른다. 스크롤·입력 중·화면 이동에는 금지.
+- 큰 사진은 `components/LargePhoto`나 `PhotoViewer`로 그린다. 흐린 썸네일과 큰 사진을 한 `Image`에서 바꿔 끼우지 않고 겹쳐 그린다(흐리게 만드는 일이 늦게 끝나 또렷한 사진을 덮는다).
 - 애니메이션: 마이크로(≤200ms) = Reanimated, 큰 축하 = Lottie 1회. 입력 막는 애니메이션 금지.
   → 낙관적/햅틱/애니메이션 상세 표: **`docs/_archive/frontend.md` · `docs/_archive/design-system.md`**
 

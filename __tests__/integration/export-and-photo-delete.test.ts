@@ -56,6 +56,22 @@ describe('buildCoupleExport', () => {
     expect(result.records.userTokens).toBeUndefined();
   });
 
+  it('[BR-2] 빙고 칸과 쌓는 기록에 붙은 사진도 담는다. 나만 보는 찜은 담지 않는다', async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await Promise.all([
+        ...['cell', 'moment', 'wish'].map(id => setDoc(doc(db, `couples/pair/photoData/${id}`), { data: 'QUJD', width: 1, height: 1 })),
+        setDoc(doc(db, 'bingoBoards/b'), { coupleId: 'pair', items: [], photos: { 3: { ref: 'fsphoto:pair/cell', by: 'a' } } }),
+        setDoc(doc(db, 'firstMoments/m'), { coupleId: 'pair', photoUrl: 'fsphoto:pair/moment' }),
+        setDoc(doc(db, 'wishlistItems/w'), { coupleId: 'pair', photoUrl: 'fsphoto:pair/wish' }),
+        setDoc(doc(db, 'couples/pair/wishHolds/a'), { ids: ['HIDDEN_WISH'] }),
+      ]);
+    });
+    const result = await buildCoupleExport('pair', 'a');
+    expect(Object.keys(result.photoData).sort()).toEqual(['cell', 'd', 'moment', 'wish'].map(id => `fsphoto:pair/${id}`));
+    expect(JSON.stringify(result)).not.toContain('HIDDEN_WISH');
+  });
+
   it('[BR-2] 누락·잘못된 참조·외부 사진을 별도 목록으로 알린다', async () => {
     await env.withSecurityRulesDisabled(async ctx => {
       const db = ctx.firestore();

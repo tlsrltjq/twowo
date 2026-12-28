@@ -2,7 +2,7 @@ import { getDoc } from 'firebase/firestore';
 
 import { resetMockDb, seedMockDb } from '../../../__mocks__/firebase';
 import { useAuthStore } from '../../stores/auth.store';
-import { clearPhotoCache, resolvePhotoUri } from '../index';
+import { clearPhotoCache, readyPhotoUri, resolvePhotoUri } from '../index';
 import { watchPhotoCacheSession } from '../sessionCache';
 
 jest.mock('firebase/firestore', () => require('../../../__mocks__/firebase'));
@@ -15,10 +15,13 @@ it.each(['logout', 'account', 'couple'])('[BR-S2] %s 경계가 바뀌면 이전 
   const stop = watchPhotoCacheSession();
   try {
     seedMockDb('couples/pair/photoData/p', { data: 'QUJD' });
+    expect(readyPhotoUri('fsphoto:pair/p')).toBeNull();
     expect(await resolvePhotoUri('fsphoto:pair/p')).toContain('QUJD');
+    expect(readyPhotoUri('fsphoto:pair/p')).toContain('QUJD');
     if (boundary === 'logout') useAuthStore.getState().setUser(null);
     else if (boundary === 'account') useAuthStore.getState().setUser({ uid: 'b' } as never);
     else useAuthStore.getState().setCoupleId(null);
+    expect(readyPhotoUri('fsphoto:pair/p')).toBeNull();
     (getDoc as jest.Mock).mockRejectedValueOnce(new Error('permission-denied'));
     await expect(resolvePhotoUri('fsphoto:pair/p')).rejects.toThrow('permission-denied');
   } finally { stop(); }

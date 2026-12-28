@@ -66,7 +66,7 @@ export default function AlbumScreen() {
   const remove = async (photoId: string) => {
     const entry = entries.find(e => e.id === photoId);
     if (!entry) return;
-    await DELETE_BY_SOURCE[entry.source]!(entry);
+    await DELETE_BY_SOURCE[entry.source](entry);
     setRemoved(prev => new Set(prev).add(photoId));
   };
 
@@ -95,7 +95,7 @@ export default function AlbumScreen() {
       )}
       <PhotoViewer
         photos={entries.map(e => ({ id: e.id, source: e.ref, thumb: e.thumb, by: e.by, at: e.createdAt }))} startId={viewing} onClose={() => setViewing(null)} total={counted - removed.size} onNearEnd={pages.loadMore}
-        {...(entries.every(e => DELETE_BY_SOURCE[e.source]) ? { onDelete: photo => remove(photo.id) } : {})}
+        onDelete={photo => remove(photo.id)}
       />
     </SafeAreaView>
   );

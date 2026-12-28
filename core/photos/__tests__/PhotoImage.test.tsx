@@ -2,10 +2,10 @@ import { act, render, renderHook, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { useAuthStore } from '../../stores/auth.store';
-import { resolvePhotoUri } from '../index';
+import { readyPhotoUri, resolvePhotoUri } from '../index';
 import { usePhoto, usePhotoUri } from '../PhotoImage';
 
-jest.mock('../index', () => ({ resolvePhotoUri: jest.fn() }));
+jest.mock('../index', () => ({ readyPhotoUri: jest.fn(), resolvePhotoUri: jest.fn() }));
 function Preview({ source }: { source: string }) {
   return <Text>{usePhotoUri(source) ?? 'empty'}</Text>;
 }
@@ -13,6 +13,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   useAuthStore.setState({ user: { uid: 'a' } as never, coupleId: 'pair' });
   (resolvePhotoUri as jest.Mock).mockResolvedValue('OLD_IMAGE');
+  (readyPhotoUri as jest.Mock).mockReturnValue(null);
 });
 
 it('[BR-S2] 계정 로그아웃 즉시 이미 표시한 사진도 비운다', async () => {
@@ -45,4 +46,13 @@ it('[BR-PV5] 읽지 못한 것과 읽는 중을 구분하고, 다시 시도할 �
   expect(result.current).toMatchObject({ uri: null, failed: true });
   await act(async () => result.current.retry());
   expect(result.current).toMatchObject({ uri: 'OLD_IMAGE', failed: false });
+});
+
+it('[BR-PV5] 이미 읽은 사진은 기다리지 않고 첫 그림부터 보여 준다', async () => {
+  (readyPhotoUri as jest.Mock).mockReturnValue('READY');
+  (resolvePhotoUri as jest.Mock).mockReturnValue(new Promise(() => {}));
+  const { result } = await renderHook(() => usePhoto('fsphoto:pair/photo'));
+  expect(result.current).toMatchObject({ uri: 'READY', failed: false });
+  await act(() => useAuthStore.getState().setUser(null));
+  expect(result.current.uri).toBeNull();
 });
