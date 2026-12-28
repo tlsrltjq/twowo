@@ -55,5 +55,9 @@ it('[BR-CJ7] 받은 것이 하나뿐이면 꺼낼 다른 것이 없다', async (
 
 it('우리 탭에는 받은 개수와 가장 최근에 받은 것을 준다', async () => {
   put('어제', 27); put('오늘', 28); put('내 것', 28, { fromUid: 'u1', toUid: 'u2' });
+  expect(await getComplimentSummary('c1', 'u1')).toEqual({ count: 2, latest: null }); // 아직 열지 않은 것의 글은 주지 않는다
+  put('오늘', 28, { readAt: new Date() });
   expect(await getComplimentSummary('c1', 'u1')).toEqual({ count: 2, latest: '오늘' });
+  put('옛것', 29, { readAt: undefined }); // 읽음을 적기 전의 칭찬은 읽은 것으로 본다
+  expect(await getComplimentSummary('c1', 'u1')).toEqual({ count: 3, latest: '옛것' });
 });

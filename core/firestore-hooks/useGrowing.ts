@@ -20,10 +20,12 @@ export function useGrowing<T>(key: string | null, step: number, subscribe: Subsc
   const [size, setSize] = useState({ key, count: step });
   const count = size.key === key ? size.count : step;
   const live = useLive<T[]>(key && `${key}:${count}`, (next, fail) => subscribe(count, next, fail));
-  const kept = useRef<{ key: string | null; items: T[] } | null>(null);
-  if (live.data) kept.current = { key, items: live.data };
-  const data = live.data ?? (kept.current?.key === key ? kept.current.items : undefined);
-  const more = data !== undefined && data.length >= count;
+  const kept = useRef<{ key: string | null; items: T[]; count: number } | null>(null);
+  if (live.data) kept.current = { key, items: live.data, count };
+  const seen = kept.current?.key === key ? kept.current : undefined;
+  const data = seen?.items;
+  // 늘리는 동안에는 앞의 크기로 읽은 것을 보고 있다. 새 크기와 견주면 다 읽은 것처럼 보인다.
+  const more = seen !== undefined && seen.items.length >= seen.count;
   // 앞에서 늘린 것이 아직 오지 않았으면 또 늘리지 않는다.
   const loadMore = useCallback(() => { if (more && live.data) setSize({ key, count: count + step }); }, [more, live.data, key, count, step]);
 

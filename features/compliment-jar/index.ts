@@ -68,10 +68,11 @@ export async function drawCompliment(coupleId: string, uid: string, showing: str
   return other(await take(from)) ?? other(await take(null));
 }
 
-/** 우리 탭의 한 줄: 내가 받은 개수와 가장 최근에 받은 것 */
+/** 우리 탭의 한 줄: 내가 받은 개수와 가장 최근에 받은 것. 아직 열지 않았으면 글은 주지 않는다(BR-CJ6). */
 export async function getComplimentSummary(coupleId: string, uid: string): Promise<{ count: number; latest: string | null }> {
   const [count, last] = await Promise.all([
     countCompliments(coupleId, uid, 'received'), getDocsFromServer(query(of(coupleId, uid, 'received'), orderBy('createdAt', 'desc'), limit(1))),
   ]);
-  return { count, latest: (last.docs[0]?.data().text as string | undefined) ?? null };
+  const newest = last.docs[0]?.data();
+  return { count, latest: newest && newest.readAt !== null ? newest.text as string : null };
 }

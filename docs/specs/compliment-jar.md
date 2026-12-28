@@ -19,8 +19,8 @@
 | 상태 | 모습 |
 | --- | --- |
 | 받은 것 없음 | 큰 자리에 "아직 비어 있어요. 먼저 하나 넣어 볼까요" |
-| 새 칭찬 여러 개 | 하나씩 연다. 아직 안 연 것은 아래 목록에 보이지 않는다 |
-| 보는 사이 새로 옴 | 보던 것은 그대로 두고 "새 칭찬이 1개 있어요" |
+| 새 칭찬 여러 개 | 하나씩 연다. 아직 안 연 것은 아래 목록에도, 우리 탭의 줄에도 글이 보이지 않는다 |
+| 보는 사이 새로 옴 | 보던 것은 그대로 두고 "새 칭찬이 1개 있어요". 누르기 전에는 읽음으로 남기지 않는다 |
 | 받은 것 1개 | "하나 꺼내 보기"를 숨긴다 |
 | 아직 넣은 것이 없음 | 입력 줄 위에 "넣으면 꺼낼 수 없어요" |
 | 넣기 실패 | 글을 지우지 않고 "넣지 못했어요. 다시 눌러 주세요" |
@@ -44,6 +44,6 @@
 | BR-CJ1 | 단위·화면 | features/compliment-jar/\_\_tests\_\_/compliments.test.ts, \_\_tests\_\_/app/records.test.tsx | 1~150자, 넣지 못하면 글이 남음 |
 | BR-CJ2·3 | 단위·화면·통합 | compliments.test.ts, records.test.tsx, \_\_tests\_\_/integration/records-rules.test.ts, daily-rules.test.ts | 다시 보내도 처음 글이 남음, 고치기·지우기 거부 |
 | BR-CJ4 | 단위 | compliments.test.ts | 따로, 새것부터 |
-| BR-CJ5 | 단위·화면·통합 | compliments.test.ts, records.test.tsx, records-rules.test.ts | 두 목록, 읽음 표시 |
-| BR-CJ6 | 단위·화면·통합 | compliments.test.ts, records.test.tsx, daily-rules.test.ts | 오래된 것부터 하나씩, 받은 사람만 한 번 |
+| BR-CJ5 | 단위·화면·통합 | compliments.test.ts, core/firestore-hooks/\_\_tests\_\_/useGrowing.test.ts, records.test.tsx, records-rules.test.ts | 두 목록, 읽음 표시, 늘려 읽는 동안에도 개수가 그대로 |
+| BR-CJ6 | 단위·화면·통합 | compliments.test.ts, records.test.tsx, \_\_tests\_\_/app/us.test.tsx, daily-rules.test.ts | 오래된 것부터 하나씩, 받은 사람만 한 번, 보는 사이 새로 와도 그대로, 안 연 글은 어디에도 없음 |
 | BR-CJ7 | 단위·화면·통합 | compliments.test.ts, records.test.tsx, records-rules.test.ts | 보던 것 말고 다른 것, 하나뿐이면 없음 |

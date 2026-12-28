@@ -35,6 +35,17 @@ export function failReads(match: string): () => void {
   });
   return () => { onSnapshot.mockImplementation(normal.onSnapshot); };
 }
+/** field 로 거르는 구독이 아직 답하지 않은 상태로 둔다. 돌려받은 함수를 부르면 답한다. */
+export function holdReads(field: string): () => Promise<void> {
+  const waiting: (() => void)[] = [];
+  onSnapshot.mockImplementation((ref: { __filters?: unknown[] }, ...args: unknown[]) => {
+    if (!ref.__filters?.some(f => Array.isArray(f) && f[0] === field)) return normal.onSnapshot(ref, ...args);
+    let stop: (() => void) | null = () => {};
+    waiting.push(() => { if (stop) stop = normal.onSnapshot(ref, ...args); });
+    return () => { stop?.(); stop = null; };
+  });
+  return () => act(async () => { onSnapshot.mockImplementation(normal.onSnapshot); waiting.forEach(answer => answer()); });
+}
 /** 다음 저장 하나를 실패시킨다. 이미 있는 문서를 고치는 저장은 'update' */
 export const failNextWrite = (kind: 'set' | 'update' = 'set') => { (kind === 'set' ? setDoc : updateDoc).mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
 /** 나눠 읽기를 실패시킨다. 돌려받은 함수로 되돌린다. */

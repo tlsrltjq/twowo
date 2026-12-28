@@ -26,6 +26,7 @@ import { addCompliment, Compliment, COMPLIMENT_MAX, countCompliments, drawCompli
 import { useTop } from './useTop';
 
 const STEP = 30;
+const NONE: Compliment[] = [];
 
 /** 칭찬 저금통. 맨 위에 하나를 크게 두고, 아래에 받은 것과 넣은 것을 쌓는다. */
 export default function ComplimentJarScreen() {
@@ -42,11 +43,11 @@ export default function ComplimentJarScreen() {
   );
   const lists = { received: useSide('received'), sent: useSide('sent') };
   const unread = useLive<Compliment[]>(base && `${base}:unread`, (next, fail) => subscribeUnreadCompliments(coupleId!, me.uid, next, fail));
-  const top = useTop(unread.data, lists.received.data?.[0], focused);
+  const top = useTop(unread.failed ? NONE : unread.data, lists.received.data?.[0], focused);
   const list = lists[side];
-  // 아직 안 본 칭찬은 맨 위에서 하나씩 열어 본다. 목록에서 먼저 보이지 않게 뺀다.
-  const hidden = new Set(top.waiting.map(c => c.id));
-  const rows = list.data?.filter(c => !hidden.has(c.id));
+  // 아직 안 연 칭찬은 맨 위에서 하나씩 열어 본다. 목록에서 글이 먼저 보이지 않게 뺀다.
+  const rows = list.data?.filter(c => side === 'sent' || c.readAt !== null || c.id === top.item?.id);
+  const sorting = side === 'received' && !unread.data && !unread.failed; // 무엇이 안 읽은 것인지 아직 모름
   const when = (c: Compliment) => formatDay(toKSTYMD(c.createdAt), today);
 
   const [text, setText] = useState('');
@@ -103,7 +104,7 @@ export default function ComplimentJarScreen() {
           }
           ListEmptyComponent={
             list.failed ? (side === 'sent' ? <LoadFailed onRetry={list.retry} /> : null) // 받은 것을 못 읽었다는 말은 맨 위에 있다
-              : !rows ? <SkeletonBlock lines={3} />
+              : !rows || sorting ? <SkeletonBlock lines={3} />
               : top.waiting.length > 0 ? null
               : <Text style={styles.none}>{side === 'received' ? '받은 칭찬이 여기에 쌓여요' : `${partner.name}에게 넣은 칭찬이 여기에 쌓여요`}</Text>
           }

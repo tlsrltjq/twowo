@@ -9,7 +9,7 @@ import ComplimentJarScreen from '../../features/compliment-jar/ComplimentJarScre
 import FirstMomentsScreen from '../../features/first-moments/FirstMomentsScreen';
 import GiftWishlistScreen from '../../features/gift-wishlist/GiftWishlistScreen';
 import OurPlaylistScreen from '../../features/our-playlist/OurPlaylistScreen';
-import { answerAlert, erase, failNextWrite, failReads, pickOn, renderApp, resetApp, restoreApp, seed, setClock, setOnline, stored, storedUnder, tap, tapOutside } from '../../test-utils/app';
+import { answerAlert, erase, failNextWrite, failReads, holdReads, pickOn, renderApp, resetApp, restoreApp, seed, setClock, setOnline, stored, storedUnder, tap, tapOutside } from '../../test-utils/app';
 
 jest.mock('../../core/photos/pick', () => ({ ...jest.requireActual('../../core/photos/pick'), choosePhoto: jest.fn() }));
 jest.mock('expo-image-picker', () => ({}));
@@ -239,6 +239,32 @@ describe('칭찬 저금통', () => {
     expect(screen.getByTestId('top-text')).toHaveTextContent('나중');
     expect(stored('compliments/나중')!.readAt).not.toBeNull();
     expect(screen.getByTestId('compliment-나중')).toBeTruthy();
+  });
+
+  it('[regression] [BR-CJ6] 보는 사이 새로 와도 보던 것은 그대로 있고, 눌러야 열리고 읽음이 된다', async () => {
+    put('예전', '2026-12-20');
+    await open();
+    expect(screen.getByTestId('top-text')).toHaveTextContent('예전');
+    await act(async () => put('방금', '2026-12-28', { readAt: null }));
+    expect(screen.getByTestId('top-text')).toHaveTextContent('예전');
+    expect(stored('compliments/방금')!.readAt).toBeNull();
+    expect(screen.queryByTestId('compliment-방금')).toBeNull();
+    await fireEvent.press(screen.getByText('새 칭찬이 1개 있어요'));
+    expect(screen.getByTestId('top-text')).toHaveTextContent('방금');
+    expect(stored('compliments/방금')!.readAt).not.toBeNull();
+    expect(screen.getByTestId('compliment-방금')).toBeTruthy();
+  });
+
+  it('[regression] [BR-CJ6] 무엇이 안 읽은 것인지 아직 모를 때도 목록에 글이 먼저 보이지 않고, 없다고도 하지 않는다', async () => {
+    put('먼저', '2026-12-20', { readAt: null }); put('나중', '2026-12-21', { readAt: null });
+    const answer = holdReads('readAt');
+    await open();
+    expect(screen.queryByTestId('compliment-먼저')).toBeNull();
+    expect(screen.queryByTestId('compliment-나중')).toBeNull();
+    expect(screen.queryByText('받은 칭찬이 여기에 쌓여요')).toBeNull();
+    await answer();
+    expect(screen.getByTestId('top-text')).toHaveTextContent('먼저');
+    expect(screen.queryByTestId('compliment-나중')).toBeNull();
   });
 
   it('[BR-CJ7] 다 읽었으면 최근 것을 보여 주고, 하나 꺼내면 다른 것이 나온다', async () => {

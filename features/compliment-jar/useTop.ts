@@ -14,7 +14,8 @@ export interface Top {
 
 /**
  * BR-CJ6: 맨 위에 둘 칭찬 하나를 고른다. 안 읽은 것이 있으면 오래된 것부터, 없으면 가장 최근에 받은 것이다.
- * 화면에 나온 순간 읽음으로 남기고, 읽은 뒤에도 다음 것을 고를 때까지 그 자리에 둔다.
+ * 화면에 나온 순간 읽음으로 남기고, 다음 것을 고를 때까지 그 자리에 둔다. 보는 사이 새로 와도 밀려나지 않는다.
+ * unread 는 안 읽은 것이 무엇인지 아직 모르면 undefined 다.
  */
 export function useTop(unread: Compliment[] | undefined, latest: Compliment | undefined, visible: boolean): Top {
   const [shown, setShown] = useState<{ item: Compliment; fresh: boolean } | null>(null);
@@ -23,7 +24,8 @@ export function useTop(unread: Compliment[] | undefined, latest: Compliment | un
     setShown({ item, fresh });
     if (fresh) void markComplimentRead(item.id).catch(e => console.error('[compliment-jar] 읽음을 남기지 못했어요', e));
   }, []);
-  const next = unread?.[0];
-  useEffect(() => { if (visible && shown === null && next) show(next); }, [visible, shown, next, show]);
-  return { item: shown?.item ?? latest, fresh: shown?.fresh ?? false, waiting: (unread ?? []).filter(c => c.id !== shown?.item.id), show };
+  const first = unread && (unread[0] ?? latest);
+  useEffect(() => { if (visible && shown === null && first) show(first); }, [visible, shown, first, show]);
+  const item = shown?.item ?? first;
+  return { item, fresh: shown ? shown.fresh : item?.readAt === null, waiting: (unread ?? []).filter(c => c.id !== item?.id), show };
 }

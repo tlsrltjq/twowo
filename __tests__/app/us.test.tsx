@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import UsScreen from '../../app/(tabs)/us';
 import AlbumScreen from '../../app/album/[period]';
 import { yearBefore } from '../../components/today/useLastYear';
-import { answerAlert, failPages, failReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
+import { answerAlert, failPages, failReads, holdReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap } from '../../test-utils/app';
 
 const photo = (id: string, date: string, more: object = {}) => seed(`couples/c1/album/${id}`, {
   date, source: 'food', sourceId: `food-${id}`, ref: `fsphoto:c1/${id}`, thumb: 'data:image/jpeg;base64,QUJD', by: 'u1', createdAt: new Date(`${date}T03:00:00Z`), ...more,
@@ -47,6 +47,16 @@ describe('쌓는 기록', () => {
     await act(async () => seed('compliments/k', { coupleId: 'c1', fromUid: 'u2', toUid: 'u1', text: '멋져', readAt: null, createdAt: new Date() }));
     expect(rowIds()[0]).toBe('compliment-jar');
     expect(screen.getByTestId('record-compliment-jar-dot')).toBeTruthy();
+    expect(screen.getByText('지우가 새로 넣었어요')).toBeTruthy();
+  });
+
+  it('[regression] [BR-US2] 아직 열지 않은 칭찬의 글은, 안 읽은 것인지 아직 모를 때도 보이지 않는다', async () => {
+    seed('compliments/k', { coupleId: 'c1', fromUid: 'u2', toUid: 'u1', text: '멋져', readAt: null, createdAt: new Date() });
+    const answer = holdReads('readAt');
+    await renderApp(<UsScreen />);
+    await waitFor(() => expect(screen.getByTestId('record-compliment-jar')).toHaveTextContent('1', { exact: false }));
+    expect(screen.queryByText('멋져')).toBeNull();
+    await answer();
     expect(screen.getByText('지우가 새로 넣었어요')).toBeTruthy();
   });
 
