@@ -14,7 +14,7 @@ import { createEvent, deleteEvent, updateEvent } from '../../core/calendar';
 import { createInvite, disconnectCouple, ensureUserDoc, joinByCode } from '../../core/couple';
 import { readConnection } from '../../core/couple/connection';
 import { savePhotoData } from '../../core/photos';
-import { sendMessage, subscribeMessages } from '../../features/chat';
+import { ChatPage, sendMessage, subscribeMessages } from '../../features/chat';
 import { getRecentMoods, setTodayMood } from '../../features/mood-share';
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -22,7 +22,7 @@ if (!authHost) throw new Error('Auth 에뮬레이터가 필요합니다: npm run
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
 const password = 'local-emulator-only';
 let env: RulesTestEnvironment;
-const clients: { app: FirebaseApp; auth: Auth; db: Firestore; uid: string; email: string }[] = [];
+let clients: { app: FirebaseApp; auth: Auth; db: Firestore; uid: string; email: string }[] = [];
 /** 앱을 켤 때처럼 계정과 연결을 확인한다 */
 const connectionOf = async (uid: string) => readConnection((await ensureUserDoc(uid, '')).coupleId);
 
@@ -37,6 +37,9 @@ beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-coupleapp', firestore: {
     host, port: Number(port), rules: readFileSync(join(__dirname, '../../firestore.rules'), 'utf8'),
   } });
+});
+// 실패해서 다시 돌릴 때도(fixtures/retry.ts) 계정이 없는 처음 상태에서 시작한다.
+beforeEach(async () => {
   await env.clearFirestore();
   await fetch(`http://${authHost}/emulator/v1/projects/demo-coupleapp/accounts`, { method: 'DELETE' });
   for (const name of ['alice', 'bob']) {
@@ -52,10 +55,11 @@ beforeAll(async () => {
     clients.push({ app, auth, db, uid: user.uid, email });
   }
 });
-afterAll(async () => {
+afterEach(async () => {
   for (const client of clients) await deleteApp(client.app);
-  await env.clearFirestore(); await env.cleanup();
+  clients = [];
 });
+afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
 
 it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사진·해제·재로그인·재연결·탈퇴', async () => {
   const alice = select(0);
@@ -67,14 +71,23 @@ it('두 실제 로컬 계정의 초대·실시간 채팅·일정·컨디션·사
   await joinByCode(bob.uid, renewed.code);
   const pair = renewed.coupleId;
 
-  let received: string[] = [];
-  const unsubscribe = subscribeMessages(pair, page => { received = page.messages.map(message => message.text); });
+  let chat: ChatPage | undefined;
+  let refused: Error | undefined;
+  const unsubscribe = subscribeMessages(pair, page => { chat = page; }, error => { refused = error; });
+  const until = async (seen: (page: ChatPage) => boolean) => {
+    const deadline = Date.now() + 5000;
+    while (!chat || !seen(chat)) {
+      if (refused) throw refused;
+      if (Date.now() > deadline) throw new Error(`5초 동안 오지 않음. 마지막으로 본 말: ${JSON.stringify(chat?.messages.map(message => message.text))}`);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
   try {
+    // 에뮬레이터는 구독을 여는 순간에 저장된 말을 빠뜨리고도 다 보냈다고 답할 때가 있다. 그래서 서버와 맞춰 본 뒤에 보낸다.
+    await until(page => !page.fromCache);
     select(0);
     await sendMessage(pair, alice.uid, 'shared hello');
-    const deadline = Date.now() + 5000;
-    while (!received.includes('shared hello') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
-    expect(received).toContain('shared hello');
+    await until(page => page.messages.some(message => message.text === 'shared hello'));
   } finally { unsubscribe(); }
   const event = await createEvent({ coupleId: pair, createdBy: alice.uid, title: 'shared event', type: 'date', date: new Date() });
   await setTodayMood({ coupleId: pair, userId: alice.uid, mood: 'good', canMeet: true });
