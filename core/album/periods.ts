@@ -38,6 +38,13 @@ export function periodOf(date: string, today: string): Period {
   return p.to >= oldest ? { ...p, to: addDaysYMD(oldest, -1) } : p;
 }
 
+/** 그날보다 앞선 묶음 count 개. 새것부터 */
+export function periodsBefore(date: string, today: string, count: number): Period[] {
+  const periods: Period[] = [];
+  for (let edge = date; periods.length < count; edge = periods.at(-1)!.from) periods.push(periodOf(addDaysYMD(edge, -1), today));
+  return periods;
+}
+
 /** 주소의 이름을 묶음으로. 모르는 이름이면 null */
 export function parsePeriod(id: string, today: string): Period | null {
   if (/^w-\d{4}-\d{2}-\d{2}$/.test(id)) return week(id.slice(2), today);

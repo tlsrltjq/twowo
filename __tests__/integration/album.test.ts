@@ -96,9 +96,9 @@ it('[BR-AL3] 지난 묶음은 사진이 있는 주와 달만 새것부터 나오
   for (const [i, date] of dates.entries()) await seed(`couples/pair/album/d${i}`, { date, source: 'event', sourceId: 'e', ref: 'fsphoto:pair/o', thumb: null, by: 'a', createdAt: new Date() });
   const first = await getPastBundles('pair', '2026-12-28', 3);
   expect(first.bundles.map(b => [b.period.label, b.cover.date])).toEqual([['지난주', '2026-12-22'], ['12.13 - 12.19', '2026-12-14'], ['12월', '2026-12-05']]);
-  const rest = await getPastBundles('pair', '2026-12-28', 3, first.next!);
-  expect(rest.bundles.map(b => b.period.label)).toEqual(['9월', '2025년 12월']);
-  expect(rest.next).toBeNull();
+  const rest: string[] = [];
+  for (let from = first.next; from;) { const more = await getPastBundles('pair', '2026-12-28', 3, from); rest.push(...more.bundles.map(b => b.period.label)); from = more.next; }
+  expect(rest).toEqual(['9월', '2025년 12월']);
 });
 
 it('[BR-AL3] 기간의 장수를 세고, 나눠 불러도 빠지거나 겹치지 않는다', async () => {

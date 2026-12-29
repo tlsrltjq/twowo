@@ -73,8 +73,11 @@ export async function getAlbumPage(
   return { entries: snap.docs.map(read), cursor: snap.docs.length < size ? null : snap.docs[snap.docs.length - 1]! };
 }
 
-/** 그날보다 앞선 사진 가운데 가장 새것 */
-export async function getLatestBefore(coupleId: string, date: string): Promise<AlbumEntry | null> {
-  const snap = await getDocsFromServer(query(albumCollection(coupleId), where('date', '<', date), orderBy('date', 'desc'), limit(1)));
+async function getLatest(coupleId: string, ...filters: QueryConstraint[]): Promise<AlbumEntry | null> {
+  const snap = await getDocsFromServer(query(albumCollection(coupleId), ...filters, orderBy('date', 'desc'), limit(1)));
   return snap.docs[0] ? read(snap.docs[0]) : null;
 }
+/** 그날보다 앞선 사진 가운데 가장 새것 */
+export const getLatestBefore = (coupleId: string, date: string) => getLatest(coupleId, where('date', '<', date));
+/** 그 기간의 사진 가운데 가장 새것 */
+export const getLatestIn = (coupleId: string, range: { from: string; to: string }) => getLatest(coupleId, ...within(range.from, range.to));

@@ -40,5 +40,5 @@
 | BR-US3 | 화면 | us.test.tsx | 꺼 둔 기능, 모두 끔 |
 | BR-AL1 | 통합·화면 | \_\_tests\_\_/integration/album.test.ts, us.test.tsx | 함께 생기고 지워짐, 날짜를 옮김, 밥 사진 바꾸기 |
 | BR-AL2 | 통합·화면 | album.test.ts, us.test.tsx | 한 번 채움, 상대 기기에서 돌아도 늘지 않음 |
-| BR-AL3 | 단위·통합·화면 | core/album/periods.test.ts, album.test.ts, us.test.tsx | 주와 달, 겹치지 않음, 나눠 읽기, 같은 날의 차례, 돌아오면 다시 셈 |
+| BR-AL3 | 단위·통합·화면 | core/album/periods.test.ts, core/album/bundles.test.ts, album.test.ts, us.test.tsx | 주와 달, 겹치지 않음, 나눠 읽기, 같은 날의 차례, 돌아오면 다시 셈 |
 | BR-AL4 | 통합 | album.test.ts | 남은 읽지도 쓰지도 못함, 날짜만 고침 |
