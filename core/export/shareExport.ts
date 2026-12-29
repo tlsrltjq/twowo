@@ -1,3 +1,4 @@
+import { Directory } from 'expo-file-system';
 import { cacheDirectory, deleteAsync, StorageAccessFramework as folders, writeAsStringAsync } from 'expo-file-system/legacy';
 import { Platform, Share } from 'react-native';
 
@@ -22,16 +23,19 @@ async function shareFile(name: string, json: string): Promise<boolean> {
   }
 }
 
-/** Android 는 고른 폴더에 바로 적는다. 다 적지 못했으면 남은 조각을 지운다. 처음에는 "문서" 폴더를 연다. */
+/**
+ * Android 는 고른 폴더에 바로 적는다. 다 적지 못했으면 남은 조각을 지운다. 처음에는 "문서" 폴더를 연다.
+ * 파일은 Directory 로 만든다. legacy 의 createFileAsync 는 Android 10 의 다운로드 폴더를 쓸 수 없는 곳으로 보고 거절한다.
+ */
 async function saveToFolder(name: string, json: string): Promise<boolean> {
   const picked = await folders.requestDirectoryPermissionsAsync(folders.getUriForDirectoryInRoot('Documents'));
   if (!picked.granted) return false;
-  const uri = await folders.createFileAsync(picked.directoryUri, name, 'application/json');
+  const file = new Directory(picked.directoryUri).createFile(name, 'application/json');
   try {
-    await writeAsStringAsync(uri, json);
+    file.write(json);
     return true;
   } catch (error) {
-    await deleteAsync(uri, { idempotent: true }).catch(() => {});
+    try { file.delete(); } catch { /* 지우지 못해도 알릴 것은 적지 못한 까닭이다 */ }
     throw error;
   }
 }

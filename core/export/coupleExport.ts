@@ -16,6 +16,8 @@ const COLLECTIONS = [
 const MAX_CHARS = 8_000_000;
 const MAX_RECORDS = 1000;
 const PAGE_SIZE = 200;
+/** 한꺼번에 읽는 사진 수. 한 장씩 차례로 읽으면 사진이 많을수록 오래 기다린다. */
+const PHOTOS_AT_ONCE = 20;
 
 export interface CoupleExport {
   format: 'twowo-couple-export';
@@ -55,7 +57,7 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
     if (chars > MAX_CHARS) throw new ExportError('기록 용량이 커서 파일 하나에 담지 못해요');
   }
   if (typeof pair.coverPhoto?.ref === 'string') photoRefs.add(pair.coverPhoto.ref);
-  for (const name of [...COLLECTIONS, 'messages']) {
+  async function readAll(name: string) {
     const path = name === 'messages' ? `couples/${coupleId}/messages` : name;
     const rows: Record<string, unknown>[] = [];
     let cursor: QueryDocumentSnapshot | undefined;
@@ -80,20 +82,27 @@ export async function buildCoupleExport(coupleId: string, uid: string): Promise<
       if (page.size < PAGE_SIZE) break;
       cursor = page.docs[page.docs.length - 1];
     }
-    result.records[name] = rows;
+    return rows;
   }
-  for (const reference of photoRefs) {
-    const parts = reference.slice('fsphoto:'.length).split('/');
-    if (parts.length !== 2 || parts[0] !== coupleId || !parts[1]) {
-      result.missingPhotos.push(reference);
-      continue;
-    }
-    const photo = await one(`couples/${coupleId}/photoData`, parts[1]);
-    if (!photo.exists() || typeof photo.data().data !== 'string') result.missingPhotos.push(reference);
-    else {
-      accountFor(photo.data());
-      result.photoData[reference] = photo.data();
-    }
+  const names = [...COLLECTIONS, 'messages'];
+  const read = await Promise.all(names.map(readAll));
+  names.forEach((name, i) => { result.records[name] = read[i]!; });
+
+  const readPhoto = async (reference: string) => {
+    const [owner, id, ...rest] = reference.slice('fsphoto:'.length).split('/');
+    if (owner !== coupleId || !id || rest.length > 0) return null;
+    return (await one(`couples/${coupleId}/photoData`, id)).data();
+  };
+  const references = [...photoRefs];
+  for (let i = 0; i < references.length; i += PHOTOS_AT_ONCE) {
+    const some = references.slice(i, i + PHOTOS_AT_ONCE);
+    const photos = await Promise.all(some.map(readPhoto));
+    some.forEach((reference, k) => {
+      const photo = photos[k];
+      if (typeof photo?.data !== 'string') { result.missingPhotos.push(reference); return; }
+      accountFor(photo);
+      result.photoData[reference] = photo;
+    });
   }
   result.externalPhotos = [...external];
   if (JSON.stringify(result).length > MAX_CHARS) throw new ExportError('기록 용량이 커서 파일 하나에 담지 못해요');
