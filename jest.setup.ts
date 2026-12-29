@@ -40,6 +40,8 @@ jest.mock('expo-notifications', () => {
     addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
     useLastNotificationResponse: jest.fn(() => null),
     clearLastNotificationResponse: jest.fn(),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    AndroidImportance: { HIGH: 6 },
     DEFAULT_ACTION_IDENTIFIER: 'default',
     SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily' },
   };

@@ -1,5 +1,6 @@
 // 알림은 모두 이 휴대폰이 스스로 거는 로컬 알림이다. 원격 푸시는 쓰지 않는다(ADR-038).
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -15,6 +16,17 @@ export interface PlannedReminder { id: string; at: Date; title: string; body: st
 
 const signOf = (plan: PlannedReminder) => [plan.at.toISOString(), plan.title, plan.body].join('|');
 
+/** Android 의 알림 묶음. 휴대폰 설정에 이 이름으로 나오고 묶음마다 따로 끌 수 있다. 만들지 않으면 "Miscellaneous"로 나온다. */
+const CHANNEL_NAME: Record<string, string> = { event: '일정', todo: '오늘 할 것' };
+
+/** ID 의 앞글자(`event:`)와 짝이 되는 묶음을 만들고 그 이름을 돌려준다. iOS 에는 묶음이 없다. */
+async function channelOf(prefix: string): Promise<{ channelId?: string }> {
+  if (Platform.OS !== 'android') return {};
+  const channelId = prefix.replace(':', '');
+  await Notifications.setNotificationChannelAsync(channelId, { name: CHANNEL_NAME[channelId] ?? channelId, importance: Notifications.AndroidImportance.HIGH });
+  return { channelId };
+}
+
 async function match(prefix: string, plans: PlannedReminder[]): Promise<void> {
   const wanted = new Map(plans.map(plan => [plan.id, plan]));
   for (const { identifier, content } of await Notifications.getAllScheduledNotificationsAsync()) {
@@ -24,12 +36,13 @@ async function match(prefix: string, plans: PlannedReminder[]): Promise<void> {
     else if (content.data?.sign === signOf(plan)) wanted.delete(identifier);
   }
   if (wanted.size === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
+  const channel = await channelOf(prefix);
   // 같은 ID 로 예약하면 앞의 예약을 대신한다.
   for (const plan of wanted.values()) {
     await Notifications.scheduleNotificationAsync({
       identifier: plan.id,
       content: { title: plan.title, body: plan.body, data: { url: plan.url, sign: signOf(plan) } },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: plan.at },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: plan.at, ...channel },
     });
   }
 }

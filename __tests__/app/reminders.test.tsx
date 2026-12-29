@@ -2,6 +2,7 @@ import '../../test-utils/mocks';
 
 import { act, render, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import { Reminders } from '../../components/Reminders';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -45,6 +46,18 @@ describe('일정 알림 예약 (calendar BR-14)', () => {
     expect(await scheduled()).toHaveLength(2);
     const dayBefore = (await mocked.getAllScheduledNotificationsAsync()).find(n => n.identifier === 'event:e1:dayBefore')!;
     expect((dayBefore.trigger as unknown as { date: Date }).date).toEqual(new Date('2026-12-29T08:30:00+09:00'));
+  });
+
+  it('Android 에서는 휴대폰 설정에 "일정"으로 보이는 묶음에 넣는다. iPhone 에는 묶음이 없다', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    await render(<Reminders />);
+    expect(await scheduled()).toHaveLength(2);
+    expect(mocked.setNotificationChannelAsync).toHaveBeenCalledWith('event', expect.objectContaining({ name: '일정' }));
+    expect(mocked.scheduleNotificationAsync.mock.calls.at(-1)![0].trigger).toMatchObject({ channelId: 'event' });
+    os.restore();
+    await act(async () => { useDeviceStore.setState({ eventReminder: { on: true, at: '08:30' } }); });
+    expect(mocked.setNotificationChannelAsync).toHaveBeenCalledTimes(1);
+    expect(mocked.scheduleNotificationAsync.mock.calls.at(-1)![0].trigger).not.toHaveProperty('channelId');
   });
 
   it('[BR-ST4] 연결이 끊기면 오늘 할 것 알림도 지운다', async () => {
