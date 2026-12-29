@@ -1,4 +1,5 @@
 // 알림은 모두 이 휴대폰이 스스로 거는 로컬 알림이다. 원격 푸시는 쓰지 않는다(ADR-038).
+import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
@@ -11,6 +12,13 @@ Notifications.setNotificationHandler({
     shouldShowList: true,
   }),
 });
+
+/**
+ * 2026-12-29 전의 앱은 푸시 토큰을 등록했다. 그 표시는 앱을 지워도 키체인에 남고, 남아 있으면 알림 부품이 토큰을 새로 만들어 Expo 서버로 보낸다.
+ * 부품의 끄는 함수(setAutoServerRegistrationEnabledAsync)는 null 을 넘기는데 iOS 쪽이 받지 않아서 직접 비운다.
+ */
+requireOptionalNativeModule<{ setRegistrationInfoAsync?: (info: string) => Promise<void> }>('NotificationsServerRegistrationModule')
+  ?.setRegistrationInfoAsync?.('{}')?.catch(() => {});
 
 export interface PlannedReminder {
   id: string; at: Date; title: string; body: string; url: string;
