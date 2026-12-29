@@ -207,7 +207,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 
 ## 이 휴대폰에만 남기는 것
 
-`/`로 끝나는 것은 캐시 폴더의 파일이고 나머지는 AsyncStorage다. 둘 다 앱만 읽을 수 있다. 서버의 답을 통째로 적어 두는 안드로이드의 `http-cache/`는 꺼 두었다(`plugins/withAndroidNoHttpCache.js`).
+`/`로 끝나는 것은 캐시 폴더의 파일이고 나머지는 AsyncStorage다. 둘 다 앱만 읽을 수 있다. 휴대폰이 서버의 답을 통째로 적어 두는 기능은 둘 다 꺼 두었다(안드로이드의 `http-cache/`는 `plugins/withAndroidNoHttpCache.js`, iPhone의 `Cache.db`와 `fsCachedData/`는 `plugins/withIosNoHttpCache.js`).
 
 | 이름 | 내용 | 지우는 때 |
 |----|------|----------|

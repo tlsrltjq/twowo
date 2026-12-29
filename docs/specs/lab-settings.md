@@ -148,7 +148,7 @@
 | BR-ST5 | 화면 | settings.test.tsx, reminders.test.tsx | 켤 때 처음 물음, 거절하면 켜지지 않음, 설정에서 켜고 돌아오면 예약 |
 | BR-PW1 | 단위·화면 | core/auth/deleteAccount.test.ts, settings.test.tsx | 지금 비밀번호가 맞아야 함, 틀리면 적은 것을 지킴, 짧은 비밀번호, 인터넷 끊김, 답만 끊김, 바꾸는 사이 나감 |
 | BR-S1 | 통합 | \_\_tests\_\_/integration/profile-cover-rules.test.ts | 상대의 프로필은 고칠 수 없음 |
-| BR-S2 | 단위·화면 | core/auth/signOut.test.ts, core/auth/session.test.ts, core/photos/\_\_tests\_\_/sessionCache.test.ts, files.test.ts, keep.test.ts, plugins/withAndroidNoHttpCache.test.js, settings.test.tsx | 늦게 끝난 앞 계정의 결과를 버림, 메모리와 휴대폰의 사진, 올리며 생긴 사본, 서버의 답을 파일로 적지 않음, 지우지 못하면 다시, 한 번 묻기 |
+| BR-S2 | 단위·화면 | core/auth/signOut.test.ts, core/auth/session.test.ts, core/photos/\_\_tests\_\_/sessionCache.test.ts, files.test.ts, keep.test.ts, plugins/withAndroidNoHttpCache.test.js, plugins/withIosNoHttpCache.test.js, settings.test.tsx | 늦게 끝난 앞 계정의 결과를 버림, 메모리와 휴대폰의 사진, 올리며 생긴 사본, 서버의 답을 파일로 적지 않음, 지우지 못하면 다시, 한 번 묻기 |
 | BR-L1 | 단위 | core/features/\_\_tests\_\_/getRegistry.test.ts | experimental만 목록에 |
 | BR-L2 | 단위·화면 | core/features/\_\_tests\_\_/setFeatureEnabled.test.ts, tabs-and-settings.test.tsx | 고른 적이 없으면 켜짐, 저장하지 못하면 되돌림 |
 | BR-L3 | 단위 | core/features/\_\_tests\_\_/setFeatureEnabled.test.ts | 커플의 설정만 실시간으로 |

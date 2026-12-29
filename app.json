@@ -96,6 +96,7 @@
       ],
       "./plugins/withPodsMinDeploymentTarget",
       "./plugins/withIosSceneLifecycle",
+      "./plugins/withIosNoHttpCache",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidShrinking",
       "./plugins/withAndroidNoHttpCache",
