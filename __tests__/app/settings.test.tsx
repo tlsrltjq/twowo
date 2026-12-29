@@ -78,6 +78,8 @@ describe('설정', () => {
     await renderApp(<SettingsScreen />);
     await tap('btn-signout');
     expect(signOut).not.toHaveBeenCalled();
+    // 그만두는 말은 다른 확인 창과 같다
+    expect((alert.mock.calls.at(-1)![2] as { text: string }[]).map(b => b.text)).toEqual(['그만두기', '로그아웃']);
     await answerAlert(alert, '로그아웃');
     expect(signOut).toHaveBeenCalledTimes(1);
   });
