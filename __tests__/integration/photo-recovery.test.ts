@@ -121,9 +121,9 @@ describe('[regression] interrupted photo writes', () => {
   it('메시지 쓰기 거부 시 사진 원본도 남지 않는다', async () => {
     // 기록 생성만 거부하는 서버 오류를 주입한다. 실제 서비스 함수의 두 쓰기 순서를 검증한다.
     await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'users/a'), { coupleId: 'pair', accessDisabled: false }));
+    // Windows 에서 받은 규칙 파일은 줄바꿈이 다르므로 빈칸으로만 견준다.
     const rules = readFileSync(join(__dirname, '../../firestore.rules'), 'utf8').replace(
-      'allow create: if isMyCouple(coupleId)\n                      && request.resource.data.senderId',
-      'allow create: if false\n                      && request.resource.data.senderId',
+      /(allow create: if )isMyCouple\(coupleId\)(\s+&& request\.resource\.data\.senderId)/, '$1false$2',
     );
     const isolated = await initializeTestEnvironment({ projectId: 'demo-photo-failure', firestore: { host, port: Number(port), rules } });
     try {

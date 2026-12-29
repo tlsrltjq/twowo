@@ -7,15 +7,21 @@ import { join } from 'node:path';
 
 import { parseSync, types } from '@babel/core';
 
-const dir = mkdtempSync(join(tmpdir(), 'twowo-release-'));
-const file = join(dir, 'main.js');
-try {
-  // Xcode 의 Release 빌드와 같은 조건이다. 코드 줄이기(minify)는 끈다.
-  execFileSync('npx', [
-    'expo', 'export:embed', '--platform', 'ios', '--dev', 'false', '--minify', 'false', '--reset-cache',
-    '--entry-file', 'node_modules/expo-router/entry.js', '--bundle-output', file, '--assets-dest', dir,
-  ], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, EXPO_NO_TELEMETRY: '1', NODE_ENV: 'production' } });
-  const code = readFileSync(file, 'utf8');
+function check(platform) {
+  const dir = mkdtempSync(join(tmpdir(), 'twowo-release-'));
+  const file = join(dir, 'main.js');
+  try {
+    // Xcode 와 Gradle 의 Release 빌드와 같은 조건이다. 코드 줄이기(minify)는 끈다.
+    execFileSync(process.execPath, [
+      'node_modules/expo/bin/cli', 'export:embed', '--platform', platform, '--dev', 'false', '--minify', 'false', '--reset-cache',
+      '--entry-file', 'node_modules/expo-router/entry.js', '--bundle-output', file, '--assets-dest', dir,
+    ], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, EXPO_NO_TELEMETRY: '1', NODE_ENV: 'production' } });
+    return broken(readFileSync(file, 'utf8'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** 값이 사라지는 모양이 있는 곳들 */
+function broken(code) {
   const { program } = parseSync(code, { configFile: false, babelrc: false, sourceType: 'script', parserOpts: { errorRecovery: true } });
 
   const children = node => types.VISITOR_KEYS[node.type].flatMap(key => node[key] ?? []).filter(Boolean);
@@ -32,8 +38,13 @@ try {
     }
     rest.push(...children(node));
   }
+  return found;
+}
+
+for (const platform of ['ios', 'android']) {
+  const found = check(platform);
   if (found.length) {
-    console.error(`배포용 빌드에서 값이 사라지는 곳이 ${found.length}군데 있습니다(ADR-045).\n\n${found.join('\n\n')}`);
+    console.error(`${platform} 배포용 빌드에서 값이 사라지는 곳이 ${found.length}군데 있습니다(ADR-045).\n\n${found.join('\n\n')}`);
     process.exitCode = 1;
-  } else console.log('배포용 묶음에 알려진 문제가 없습니다.');
-} finally { rmSync(dir, { recursive: true, force: true }); }
+  } else console.log(`${platform} 배포용 묶음에 알려진 문제가 없습니다.`);
+}

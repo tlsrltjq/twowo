@@ -71,18 +71,42 @@ function loadSources() {
   return Array.from({ length: 6 }, (_, i) => { const p = join(dir, `draw-${i}.bmp`); drawBmp(p, i); return p; });
 }
 
-function jpeg(source, maxSide) {
-  const out = join(dir, 'out.jpg');
-  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '60', '-Z', String(maxSide), source, '--out', out], { stdio: 'pipe' });
+/** 긴 변을 side 로 줄여 JPEG 로 저장하고 크기를 돌려준다. */
+function shrink({ source, side, out }) {
+  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '60', '-Z', String(side), source, '--out', out], { stdio: 'pipe' });
   const size = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', out]).toString();
-  const [width, height] = [/pixelWidth: (\d+)/, /pixelHeight: (\d+)/].map(r => Number(r.exec(size)[1]));
-  return { base64: readFileSync(out).toString('base64'), width, height };
+  return [/pixelWidth: (\d+)/, /pixelHeight: (\d+)/].map(r => Number(r.exec(size)[1]));
 }
 
-const photos = loadSources().map(source => {
-  const large = jpeg(source, 1000);
-  return { ...large, thumb: `data:image/jpeg;base64,${jpeg(source, 400).base64}` };
-});
+/** Windows 에는 sips 가 없어 PowerShell 의 그림 도구를 쓴다. 켜는 데 오래 걸려 모두 한 번에 맡긴다. */
+function shrinkOnWindows(jobs) {
+  const list = join(dir, 'jobs.json');
+  writeFileSync(list, JSON.stringify(jobs));
+  const sizes = execFileSync('powershell.exe', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Drawing
+    $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+    $quality = New-Object System.Drawing.Imaging.EncoderParameters 1
+    $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]60)
+    foreach ($job in (Get-Content -Raw -Encoding UTF8 $env:JOBS | ConvertFrom-Json)) {
+      $source = [System.Drawing.Image]::FromFile($job.source)
+      $scale = $job.side / [Math]::Max($source.Width, $source.Height)
+      $out = New-Object System.Drawing.Bitmap ([int]($source.Width * $scale)), ([int]($source.Height * $scale))
+      $canvas = [System.Drawing.Graphics]::FromImage($out)
+      $canvas.InterpolationMode = 'HighQualityBicubic'
+      $canvas.DrawImage($source, 0, 0, $out.Width, $out.Height)
+      $out.Save($job.out, $codec, $quality)
+      "$($out.Width) $($out.Height)"
+      $canvas.Dispose(); $out.Dispose(); $source.Dispose()
+    }`], { env: { ...process.env, JOBS: list } }).toString();
+  return sizes.trim().split(/\r?\n/).map(line => line.split(' ').map(Number));
+}
+
+const jobs = loadSources().flatMap((source, i) => [1000, 400].map(side => ({ source, side, out: join(dir, `${i}-${side}.jpg`) })));
+const sizes = process.platform === 'win32' ? shrinkOnWindows(jobs) : jobs.map(shrink);
+const made = jobs.map(({ out }, i) => ({ base64: readFileSync(out).toString('base64'), width: sizes[i][0], height: sizes[i][1] }));
+/** 큰 사진과 작은 사진이 번갈아 있다 */
+const photos = made.filter((_, i) => i % 2 === 0).map((large, i) => ({ ...large, thumb: `data:image/jpeg;base64,${made[i * 2 + 1].base64}` }));
 
 // ─── 쓰기 ────────────────────────────────────────────────────────────────────
 const writes = [];
