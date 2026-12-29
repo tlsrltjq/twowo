@@ -8,7 +8,10 @@ import * as path from 'node:path';
 
 import { closePhotoFiles, deletePhotoFile, MAX_AGE, MAX_BYTES, readPhotoFile, settlePhotoFiles, tidyPhotoFiles, writePhotoFile } from '../files';
 
-const mockCache = fs.mkdtempSync(path.join(os.tmpdir(), 'twowo-photos-'));
+/** 앱의 폴더. 캐시 폴더와 tmp 의 자리는 iPhone 과 같다. */
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'twowo-photos-'));
+const mockCache = path.join(home, 'Library', 'Caches');
+fs.mkdirSync(mockCache, { recursive: true });
 /** 파일 한 바이트를 몇 바이트로 칠지. 200MB 를 진짜로 쓰지 않고 한도를 본다. */
 let mockScale = 1;
 let mockBroken: string | null = null;
@@ -74,8 +77,8 @@ beforeEach(() => {
   fs.rmSync(path.join(mockCache, 'photos'), { recursive: true, force: true });
   settlePhotoFiles(ours);
 });
-afterEach(() => { closePhotoFiles(); jest.useRealTimers(); });
-afterAll(() => fs.rmSync(mockCache, { recursive: true, force: true }));
+afterEach(() => { closePhotoFiles(); jest.useRealTimers(); jest.restoreAllMocks(); });
+afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
 
 describe('남기고 읽기', () => {
   it('[BR-PV6] 남긴 사진은 앱을 다시 켜도 그대로 읽는다', () => {
@@ -154,6 +157,24 @@ describe('남의 사진 지우기', () => {
     make();
     settlePhotoFiles(null);
     expect(left()).toEqual([]);
+  });
+
+  it('[BR-S2] iPhone 의 자르는 화면이 앱의 tmp 에 두고 간 원본도 같은 때에 지운다. 사진이 아닌 것은 두고, tmp 가 없어도 된다', () => {
+    const tmp = path.join(home, 'tmp');
+    const photos = ['031D644F.jpeg', 'B2.JPG', 'C3.png', 'D4.heic'];
+    const make = () => { fs.mkdirSync(path.join(tmp, 'TemporaryItems'), { recursive: true }); [...photos, 'upload.data'].forEach(name => fs.writeFileSync(path.join(tmp, name), 'x')); };
+    make();
+    settlePhotoFiles(ours);
+    expect(fs.readdirSync(tmp)).toEqual(expect.arrayContaining(photos)); // 쓰는 동안에는 둔다
+    restart();
+    expect(fs.readdirSync(tmp).sort()).toEqual(['TemporaryItems', 'upload.data']);
+    make();
+    settlePhotoFiles(null);
+    expect(fs.readdirSync(tmp).sort()).toEqual(['TemporaryItems', 'upload.data']);
+    fs.rmSync(tmp, { recursive: true });
+    const error = jest.spyOn(console, 'error');
+    restart();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('[BR-PV6] 지운 사진 하나만 없앤다', () => {

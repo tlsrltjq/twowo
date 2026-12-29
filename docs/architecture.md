@@ -214,7 +214,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | `last-couple:{uid}` | 마지막으로 확인한 연결. 인터넷 없이 켤 때 쓴다 (auth-couple BR-12) | 연결이 끊기거나 계정을 지울 때 |
 | `members:{uid}` | 두 사람의 이름·사진·사귄 날·작은 커버. 켜자마자 그린다 (profile-cover BR-CV3) | 계정을 지울 때 |
 | `photos/{uid}_{coupleId}/` | 한 번 본 큰 사진과 달력 칸의 작은 사진 (ADR-049, photo-viewer BR-PV6) | 로그아웃, 연결이 끊기거나 바뀔 때, 계정을 지울 때. 지우거나 바꾼 사진은 그때. 200MB를 넘거나 30일 동안 안 보면 |
-| `ImagePicker/`, `ImageManipulator/`, `Camera/` | 사진을 올릴 때 고르고 찍고 줄이는 부품이 만든 사본 (ADR-049) | 앱을 켤 때, 로그아웃, 연결이 끊기거나 바뀔 때, 계정을 지울 때 |
+| `ImagePicker/`, `ImageManipulator/`, `Camera/`. iPhone은 캐시 폴더 밖의 `tmp/`에 있는 사진도 | 사진을 올릴 때 고르고 찍고 자르고 줄이는 부품이 만든 사본 (ADR-049) | 앱을 켤 때, 로그아웃, 연결이 끊기거나 바뀔 때, 계정을 지울 때 |
 | `setup:{uid}` | 시작 흐름에서 마친 걸음 (ADR-042) | 걸음을 다 지나거나 계정을 지울 때 |
 | `theme-settings` | 포인트 색, 화면 모드, 알림을 켰는지와 시각 | 앱을 지울 때 |
 | `vote-seen:{uid}`, `album-backfill:{coupleId}` | 본 투표 결과, 옛 사진 목록을 채웠는지 | 앱을 지울 때 |

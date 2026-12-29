@@ -4,6 +4,7 @@
 // 캐시 폴더는 기기 백업에 들어가지 않고, 자리가 모자라면 휴대폰이 스스로 비울 수 있다. 없어졌으면 다시 받는다.
 // 화면에는 파일의 주소가 아니라 내용을 준다. 막 받은 사진과 같은 길로 그려지고, 보는 사이 파일을 정리해도 화면은 그대로다.
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 /** 이만큼까지 남긴다. 넘으면 오래 안 본 것부터 지워 3/4 으로 줄인다. */
 export const MAX_BYTES = 200 * 1024 * 1024;
@@ -15,6 +16,15 @@ const TIDY_AFTER = 10_000;
 const AT_ONCE = 25;
 /** 사진을 올릴 때 고르고 찍고 줄이는 부품이 캐시 폴더에 만들어 두는 사본. 스스로 지우지 않아 쌓이고, 올린 뒤에는 쓰지 않는다. */
 const COPIES = ['ImagePicker', 'ImageManipulator', 'Camera'];
+const PHOTO = /\.(jpe?g|png|hei[cf]|gif|webp)$/i;
+
+function deleteCopies(): void {
+  for (const copy of COPIES.map(folder => new Directory(Paths.cache, folder))) if (copy.exists) copy.delete();
+  if (Platform.OS !== 'ios') return;
+  // 프로필 사진을 자르는 iPhone 의 화면은 고른 원본을 캐시 폴더가 아니라 앱의 tmp 에 두고 간다.
+  const tmp = new Directory(Paths.cache, '..', '..', 'tmp');
+  if (tmp.exists) for (const left of tmp.list()) if (left instanceof File && PHOTO.test(left.name)) left.delete();
+}
 
 /** 정해진 주인의 폴더 이름. 남길 사람이 없으면 null, 아직 누구인지 모르면 undefined */
 let owner: string | null | undefined;
@@ -31,7 +41,7 @@ export function settlePhotoFiles(next: { uid: string; coupleId: string } | null)
   try {
     const root = new Directory(Paths.cache, 'photos');
     if (root.exists) for (const kept of root.list()) if (kept.name !== name) kept.delete();
-    for (const copy of COPIES.map(folder => new Directory(Paths.cache, folder))) if (copy.exists) copy.delete();
+    deleteCopies();
     owner = name;
     if (!name) return;
     home = new Directory(root, name);
