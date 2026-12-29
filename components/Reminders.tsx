@@ -1,4 +1,3 @@
-import * as Notifications from 'expo-notifications';
 import { Href, router, useSegments } from 'expo-router';
 import { useEffect } from 'react';
 
@@ -6,6 +5,7 @@ import { CalendarEvent, subscribeUpcoming } from '../core/calendar';
 import { useLive } from '../core/firestore-hooks';
 import { syncReminders } from '../core/notifications';
 import { EVENT_PREFIX, planEventReminders } from '../core/notifications/events';
+import * as Notifications from '../core/notifications/expo';
 import { TODO_PREFIX } from '../core/notifications/todos';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';

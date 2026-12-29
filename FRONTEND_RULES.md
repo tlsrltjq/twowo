@@ -77,8 +77,9 @@
 - Android로 그린 한국어는 테스트에서 `getByText`가 아니라 `getByLabelText`로 찾는다. `Text`가 낱말 안에 보이지 않는 이음표를 넣는다.
 - 달력·시계·확인 창과 커서의 색은 `app.json`의 `withAndroidSystemColors`에 있다. `text.primary`를 바꾸면 함께 바꾼다(테스트가 잡는다).
 
-## 권한 / 오프라인 / 텍스트 / 로그
+## 권한 / 알림 / 오프라인 / 텍스트 / 로그
 - 권한: 시스템 다이얼로그 직행 금지 → rationale 먼저 설명. 거부 시 자동 재요청 X, "설정 열기" CTA 1회.
+- 알림: 부품은 `core/notifications/expo.ts`로만 쓴다(린트가 `expo-notifications`를 막는다). 그대로 쓰면 예전 앱이 남긴 푸시 토큰 등록을 비우기 전에 불려 토큰이 Expo 서버로 나간다.
 - 오프라인: `design-system/OfflineStrip`이 머리말(`ScreenHeader`·`TabHeader`) 바로 아래에 띠로 나온다. 제목과 버튼을 덮지 않는다. 머리말을 직접 그리는 화면은 그 아래에 띠를 넣는다. 읽기는 Firestore 캐시로 안 멈춤.
 - 텍스트: 1차 한국어만, i18n 라이브러리 미사용 (도입 시 ADR 추가). "~요" 말투로 쓰고, "상대방" 대신 닉네임으로 부른다.
 - 로그: debug용 `console.log`/`console.warn` 은 `__DEV__` 가드 필수. `console.error` 는 catch 블록 한정으로 가드 없이 허용 — Sentry 가 프로덕션 에러 로그를 캡처한다.

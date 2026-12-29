@@ -1,6 +1,7 @@
-import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+
+import * as Notifications from './expo';
 
 export interface NotificationsAllowed {
   /** 이 휴대폰에서 알림이 켜져 있는지. 아직 모르면 null */

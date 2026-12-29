@@ -60,6 +60,11 @@ const NO_RAW_TRANSACTION = {
   message: '트랜잭션은 core/utils/transact 로 하세요. 두 사람이 같은 순간에 누르면 늦은 쪽이 거절돼요.',
 };
 
+const NO_RAW_NOTIFICATIONS = {
+  selector: ":matches(ImportDeclaration, ExportAllDeclaration, ExportNamedDeclaration)[source.value='expo-notifications']",
+  message: '알림 부품은 core/notifications/expo 로 쓰세요. 그대로 쓰면 예전 앱이 남긴 등록을 비우기 전에 불려 푸시 토큰이 Expo 서버로 나가요.',
+};
+
 export default [
   ...filteredExpoConfig,
 
@@ -90,24 +95,24 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_IMAGE, NO_RN_ALERT, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA, NO_AWAIT_IN_BRANCH, NO_RAW_TRANSACTION],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_IMAGE, NO_RN_ALERT, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA, NO_AWAIT_IN_BRANCH, NO_RAW_TRANSACTION, NO_RAW_NOTIFICATIONS],
     },
   },
 
   // design-system/ 전체는 HEX 직접 허용 (tokens.ts가 진실 소스)
   {
     files: ['design-system/**'],
-    rules: { 'no-restricted-syntax': ['error', NO_RN_TEXT, NO_RN_IMAGE, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA] },
+    rules: { 'no-restricted-syntax': ['error', NO_RN_TEXT, NO_RN_IMAGE, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA, NO_RAW_NOTIFICATIONS] },
   },
   {
-    files: ['design-system/Text.tsx', 'design-system/Picture.tsx', 'design-system/AboveKeyboard.tsx', 'design-system/SafeArea.tsx', 'core/utils/alert.ts'],
+    files: ['design-system/Text.tsx', 'design-system/Picture.tsx', 'design-system/AboveKeyboard.tsx', 'design-system/SafeArea.tsx', 'core/utils/alert.ts', 'core/notifications/expo.ts'],
     rules: { 'no-restricted-syntax': 'off' },
   },
 
   // 연결과 계정 삭제에서는 거절이 곧 답이다(되돌릴 수 없음, 이미 이어짐). 다시 해 보지 않는다.
   {
     files: ['core/couple/**', 'core/auth/**', 'core/utils/transact.ts'],
-    rules: { 'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_ALERT, NO_AWAIT_IN_BRANCH] },
+    rules: { 'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_ALERT, NO_AWAIT_IN_BRANCH, NO_RAW_NOTIFICATIONS] },
   },
 
   // core/**는 onSnapshot 직접 사용 허용 (wrapper 구현체)
