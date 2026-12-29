@@ -35,12 +35,12 @@ describe('탭', () => {
     android.restore();
   });
 
-  it('[regression] Android 에서 탭을 천천히 눌러도 바뀐다', async () => {
-    const android = jest.replaceProperty(Platform, 'OS', 'android');
+  it.each(['ios', 'android'] as const)('[regression] 탭을 천천히 눌러도 바뀐다: %s', async os => {
+    const phone = jest.replaceProperty(Platform, 'OS', os);
     await renderApp(<TabsLayout />);
     await userEvent.longPress(screen.getByTestId('tab-chat'), { duration: 800 });
     expect(tabPressed()).toBe(true);
-    android.restore();
+    phone.restore();
   });
 
   it('[BR-TB2] 읽지 않은 말이 있으면 채팅에 점이 붙고, 소리로도 알 수 있다', async () => {

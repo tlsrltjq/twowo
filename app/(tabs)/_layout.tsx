@@ -26,10 +26,10 @@ function useBarHeight(): { height?: number } {
 }
 
 /**
- * 탭을 길게 눌러서 하는 일은 없다. 그래도 넘겨받은 onLongPress 를 달아 두면 0.5초 넘게 누른 것은 탭을 바꾸지 않고 사라진다.
- * Android 에서는 화면이 잠깐 멈춘 사이의 짧은 누름도 그렇게 사라져서 떼어 낸다.
+ * 탭을 길게 눌러서 하는 일은 없어서 넘겨받은 onLongPress 를 떼어 낸다. 달아 두면 0.5초 넘게 누른 것은 탭을 바꾸지 않고 사라진다.
+ * Android 에서는 화면이 잠깐 멈춘 사이의 짧은 누름도 그렇게 사라졌다.
  */
-const pressOnly = (props: object) => (Platform.OS === 'android' ? { ...props, onLongPress: undefined } : props);
+const pressOnly = (props: object) => ({ ...props, onLongPress: undefined });
 
 export { Crashed as ErrorBoundary };
 
