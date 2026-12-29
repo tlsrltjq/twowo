@@ -30,6 +30,11 @@ const NO_RN_TEXT = {
   message: '글자는 design-system/Text 로 그리세요. 한국어를 낱말 단위로 끊고, 휴대폰의 글자 크기를 정한 만큼만 따라가요.',
 };
 
+const NO_RN_IMAGE = {
+  selector: "ImportDeclaration[source.value='react-native'] > ImportSpecifier[imported.name='Image']",
+  message: '사진은 design-system/Picture 로 그리세요. 그대로 쓰면 Android 에서 한 장마다 0.3초에 걸쳐 천천히 나타나요.',
+};
+
 const NO_RN_KEYBOARD_VIEW = {
   selector: "ImportDeclaration[source.value='react-native'] > ImportSpecifier[imported.name='KeyboardAvoidingView']",
   message: '글 칸이 있는 화면은 design-system/AboveKeyboard 로 감싸세요. 그대로 쓰면 Android 에서 자판이 내려간 뒤 아래가 비어요.',
@@ -85,17 +90,17 @@ export default [
         message: 'Constants.expoConfig 금지. process.env.EXPO_PUBLIC_* 를 직접 사용하세요.',
       }],
 
-      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_ALERT, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA, NO_AWAIT_IN_BRANCH, NO_RAW_TRANSACTION],
+      'no-restricted-syntax': ['error', NO_HEX, NO_GET_DOCS, NO_RN_TEXT, NO_RN_IMAGE, NO_RN_ALERT, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA, NO_AWAIT_IN_BRANCH, NO_RAW_TRANSACTION],
     },
   },
 
   // design-system/ 전체는 HEX 직접 허용 (tokens.ts가 진실 소스)
   {
     files: ['design-system/**'],
-    rules: { 'no-restricted-syntax': ['error', NO_RN_TEXT, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA] },
+    rules: { 'no-restricted-syntax': ['error', NO_RN_TEXT, NO_RN_IMAGE, NO_RN_KEYBOARD_VIEW, NO_RAW_SAFE_AREA] },
   },
   {
-    files: ['design-system/Text.tsx', 'design-system/AboveKeyboard.tsx', 'design-system/SafeArea.tsx', 'core/utils/alert.ts'],
+    files: ['design-system/Text.tsx', 'design-system/Picture.tsx', 'design-system/AboveKeyboard.tsx', 'design-system/SafeArea.tsx', 'core/utils/alert.ts'],
     rules: { 'no-restricted-syntax': 'off' },
   },
 

@@ -1,8 +1,9 @@
 import { CalendarHeart, Camera, Coffee, HandHeart, Image as ImageIcon, MessageCircleHeart, Moon, Smile, Sun, Vote } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { LucideIcon } from '../../design-system/IconButton';
+import { Picture } from '../../design-system/Picture';
 import { Row } from '../../design-system/Row';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -41,7 +42,7 @@ export function TodoRow({ todo, thumb, upload, disabled, last, onPress }: TodoRo
       onPress={disabled || busy ? undefined : onPress}
       left={
         <View style={styles.box}>
-          {picture ? <Image source={{ uri: picture }} style={styles.box} blurRadius={busy ? 4 : 0} />
+          {picture ? <Picture source={{ uri: picture }} style={styles.box} blurRadius={busy ? 4 : 0} />
             : <Icon size={size.icon.md} color={todo.mine ? colors.accent.ink : colors.text.secondary} strokeWidth={1.8} />}
           {busy && <View style={styles.busy}><ActivityIndicator size="small" color={white} /></View>}
         </View>

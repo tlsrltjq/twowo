@@ -1,9 +1,10 @@
 import { Check } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { LargePhoto } from '../../components/LargePhoto';
+import { Picture } from '../../design-system/Picture';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -63,7 +64,7 @@ function Square({ index, cell, strong, selected, side, onPress, styles, colors }
     >
       {done && <Animated.View key={strong ? 'strong' : 'done'} entering={FadeIn.duration(200)} style={[StyleSheet.absoluteFill, strong ? styles.strong : styles.done]} testID={strong ? `strong-${index}` : `done-${index}`} />}
       {photo ? (
-        photo.thumb ? <Image source={{ uri: photo.thumb }} style={fill} testID={`cell-photo-${index}`} /> : <LargePhoto source={photo.source} style={fill} />
+        photo.thumb ? <Picture source={{ uri: photo.thumb }} style={fill} testID={`cell-photo-${index}`} /> : <LargePhoto source={photo.source} style={fill} />
       ) : <Text tight style={[styles.text, strong && styles.textStrong]} numberOfLines={4}>{text}</Text>}
       {done && !photo && <View style={styles.check}><Check size={size.icon.sm - space[1]} color={strong ? colors.text.inverse : colors.text.secondary} strokeWidth={2.5} /></View>}
       {(selected || (strong && photo)) && <View style={[StyleSheet.absoluteFill, styles.ring, selected && strong && styles.ringOnStrong]} />}

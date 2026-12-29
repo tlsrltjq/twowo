@@ -2,7 +2,7 @@ import { router, useIsFocused, usePathname } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -23,6 +23,7 @@ import { useHourKST, useTodayKST } from '../../core/utils/useToday';
 import { Avatar } from '../../design-system/Avatar';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { OfflineStrip } from '../../design-system/OfflineStrip';
+import { Picture } from '../../design-system/Picture';
 import { Row } from '../../design-system/Row';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton, SkeletonBlock } from '../../design-system/Skeleton';
@@ -143,7 +144,7 @@ export default function TodayScreen() {
           <View style={styles.section}>
             <Row
               testID="last-year" title="작년 오늘" sub={lastYear.event?.title ?? `사진 ${lastYear.photos.length}장`} last
-              left={lastYear.photos[0]?.thumb ? <Image source={{ uri: lastYear.photos[0].thumb }} style={styles.thumb} /> : undefined}
+              left={lastYear.photos[0]?.thumb ? <Picture source={{ uri: lastYear.photos[0].thumb }} style={styles.thumb} /> : undefined}
               onPress={() => (lastYear.event ? router.push(`/event/${lastYear.event.id}`) : setViewing(lastYear.photos[0]!.id))}
             />
           </View>

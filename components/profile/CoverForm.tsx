@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { clearCoverPhoto, setCoverPhoto } from '../../core/couple/cover';
 import { useMembers } from '../../core/members';
@@ -7,6 +7,7 @@ import { choosePhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { Button } from '../../design-system/Button';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { Picture } from '../../design-system/Picture';
 import { Spinner } from '../../design-system/Spinner';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
@@ -53,7 +54,7 @@ export function CoverForm({ removable = true, onPick, onBusy, onSaved }: CoverFo
       <View style={styles.frame} testID="cover-preview">
         {uploading !== null ? (
           <>
-            <Image source={{ uri: uploading }} style={styles.image} blurRadius={8} />
+            <Picture source={{ uri: uploading }} style={styles.image} blurRadius={8} />
             <View style={styles.progress}><Spinner /></View>
           </>
         ) : cover ? <CoverImage cover={cover} style={styles.image} /> : <Text style={styles.empty}>오늘 탭 맨 위에 크게 걸려요</Text>}

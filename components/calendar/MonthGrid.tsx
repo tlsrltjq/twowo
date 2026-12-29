@@ -1,7 +1,8 @@
 import { memo, useMemo } from 'react';
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { addDaysYMD, formatDayLong, startOfWeekYMD } from '../../core/utils/date';
+import { Picture } from '../../design-system/Picture';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -67,7 +68,7 @@ const Day = memo(function Day({ day, cell, today, picked, events, photo, loading
       accessibilityLabel={[formatDayLong(day), today && '오늘', events > 0 && `일정 ${events}개`, photo && '사진 있음'].filter(Boolean).join(', ')}
     >
       <View style={[styles.box, box, picked && !photo && styles.filled, photo && picked && styles.photoPicked, today && styles.today]} testID={`day-${day}-box`}>
-        {photo && <Image source={{ uri: photo }} style={styles.cover} testID={`day-${day}-photo`} />}
+        {photo && <Picture source={{ uri: photo }} style={styles.cover} testID={`day-${day}-photo`} />}
         {/* 사진이 밝든 어둡든 숫자가 읽히도록 어두운 막을 덧댄다 */}
         {photo && <View style={[styles.cover, { backgroundColor: picked ? scrim.strong : scrim.soft }]} />}
         <Text tight style={[styles.number, (today || picked) && styles.strong, picked && !photo && styles.numberPicked, photo && styles.numberOnPhoto]}>{Number(day.slice(8))}</Text>

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { AlignLeft, Bookmark, Check, ExternalLink, Gift, Link2, Plus, Undo2, Wallet } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { FlatList, Image, Linking, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, StyleSheet, View } from 'react-native';
 
 import { keepPhoto } from '../../components/form/PhotoSlot';
 import { RecordActions } from '../../components/records/RecordActions';
@@ -20,6 +20,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { haptic } from '../../design-system/haptics';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { Picture } from '../../design-system/Picture';
 import { Row } from '../../design-system/Row';
 import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
@@ -109,7 +110,7 @@ export default function GiftWishlistScreen() {
                   <View style={styles.grow}>
                     <Row
                       testID={`wish-${item.id}`} title={item.name} {...(sub ? { sub } : {})} dim={item.received} onPress={() => view(item.id)} last
-                      left={item.thumb ? <Image source={{ uri: item.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.none]}><Gift size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></View>}
+                      left={item.thumb ? <Picture source={{ uri: item.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.none]}><Gift size={size.icon.md} color={colors.text.muted} strokeWidth={1.8} /></View>}
                     />
                   </View>
                   {whose === 'partner' && !item.received && (

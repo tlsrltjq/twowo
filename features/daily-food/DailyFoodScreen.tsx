@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Camera, Heart, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer, ViewerAction, ViewerPhoto } from '../../components/PhotoViewer';
@@ -16,6 +16,7 @@ import { Avatar } from '../../design-system/Avatar';
 import { Chip } from '../../design-system/Chip';
 import { haptic } from '../../design-system/haptics';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { Picture } from '../../design-system/Picture';
 import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -161,7 +162,7 @@ const dayLabel = (day: string, today: string) => {
 function Photo({ log, styles }: { log: FoodLog; styles: Styles }) {
   return (
     <>
-      {log.thumb ? <Image source={{ uri: log.thumb }} style={styles.photo} />
+      {log.thumb ? <Picture source={{ uri: log.thumb }} style={styles.photo} />
         : log.photoUrl ? <PhotoImage source={log.photoUrl} style={styles.photo} />
         : <View style={styles.written}><Text style={styles.writtenText} numberOfLines={3}>{log.name}</Text></View>}
       {log.hearted && <View style={styles.heart}><Heart size={size.icon.sm} color={white} fill={white} strokeWidth={0} /></View>}
@@ -208,7 +209,7 @@ function MyCell({ log, pending, isNow, isToday, styles, colors, meal, onOpen, on
 function Pending({ upload, styles, onRetry, onDiscard }: { upload: MealUpload; styles: Styles; onRetry: () => void; onDiscard: () => void }) {
   return (
     <>
-      <Image source={{ uri: upload.uri }} style={styles.photo} blurRadius={upload.failed ? 0 : 8} />
+      <Picture source={{ uri: upload.uri }} style={styles.photo} blurRadius={upload.failed ? 0 : 8} />
       <View style={styles.cover}>
         {upload.failed ? (
           <>

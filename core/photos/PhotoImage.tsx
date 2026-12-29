@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, ImageResizeMode, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
+import { ImageResizeMode, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
 
+import { Picture } from '../../design-system/Picture';
 import { useAuthStore } from '../stores/auth.store';
 import { useBackOnline } from '../utils/useOffline';
 import { readyPhotoUri, resolvePhotoUri } from './index';
@@ -57,5 +58,5 @@ export function PhotoImage({
 }) {
   const uri = usePhotoUri(source);
   if (!uri) return <View style={[style as StyleProp<ViewStyle>, placeholderStyle]} />;
-  return <Image source={{ uri }} style={style} resizeMode={resizeMode} />;
+  return <Picture source={{ uri }} style={style} resizeMode={resizeMode} />;
 }

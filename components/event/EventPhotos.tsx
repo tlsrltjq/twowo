@@ -1,9 +1,10 @@
 import { Plus, RotateCw, X } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EventPhoto } from '../../core/memory';
 import { MAX_PHOTOS } from '../../core/storage';
+import { Picture } from '../../design-system/Picture';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -36,12 +37,12 @@ export function EventPhotos({ photos, pending, onOpen, onAdd, onRetry, onDrop }:
       <View style={styles.grid}>
         {photos.map((photo, i) => (
           <Pressable key={photo.id} testID={`event-photo-${photo.id}`} onPress={() => onOpen(photo.id)} accessibilityRole="imagebutton" accessibilityLabel={`사진 ${i + 1}`}>
-            {photo.thumbUrl ? <Image source={{ uri: photo.thumbUrl }} style={[box, styles.cell]} /> : <View style={[box, styles.cell]} />}
+            {photo.thumbUrl ? <Picture source={{ uri: photo.thumbUrl }} style={[box, styles.cell]} /> : <View style={[box, styles.cell]} />}
           </Pressable>
         ))}
         {pending.map(photo => (
           <View key={photo.id} style={[box, styles.cell]} testID={`pending-${photo.id}`}>
-            <Image source={{ uri: photo.uri }} style={[box, styles.faint]} />
+            <Picture source={{ uri: photo.uri }} style={[box, styles.faint]} />
             {photo.failed ? (
               <>
                 <Pressable testID={`pending-retry-${photo.id}`} onPress={() => onRetry(photo.id)} accessibilityRole="button" accessibilityLabel="다시 올리기" style={styles.over}>

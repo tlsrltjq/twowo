@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { LargePhoto } from '../../components/LargePhoto';
 import { RecordActions } from '../../components/records/RecordActions';
@@ -17,6 +17,7 @@ import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { Picture } from '../../design-system/Picture';
 import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
@@ -116,7 +117,7 @@ function Moment({ moment, when, large, year, first, last, onPress, styles }: Mom
             <Text style={styles.title}>{moment.title}</Text>
             <Text style={styles.when}>{when}</Text>
           </View>
-          {moment.photoUrl && !large && (moment.thumb ? <Image source={{ uri: moment.thumb }} style={styles.thumb} testID={`thumb-${moment.id}`} /> : <LargePhoto source={moment.photoUrl} style={styles.thumb} />)}
+          {moment.photoUrl && !large && (moment.thumb ? <Picture source={{ uri: moment.thumb }} style={styles.thumb} testID={`thumb-${moment.id}`} /> : <LargePhoto source={moment.photoUrl} style={styles.thumb} />)}
         </View>
         {moment.memo && <Text style={styles.memo} numberOfLines={2}>{moment.memo}</Text>}
         {large && <LargePhoto source={moment.photoUrl} thumb={moment.thumb} style={wide} />}

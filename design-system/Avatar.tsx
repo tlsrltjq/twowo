@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Picture } from './Picture';
 import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
@@ -25,7 +26,7 @@ export function Avatar({ person, size = 'md', ring = false }: { person: AvatarPe
   return (
     <View style={[round, ring && styles.ring]} accessibilityLabel={`${person.name} 프로필`}>
       {person.photo ? (
-        <Image source={{ uri: person.photo }} style={[round, styles.photo]} />
+        <Picture source={{ uri: person.photo }} style={[round, styles.photo]} />
       ) : (
         <View style={[round, styles.initial, { backgroundColor: avatarTones[person.tone ?? 0] }]}>
           <Text style={[styles.letter, { fontSize: d * 0.42, lineHeight: d * 0.56 }]} allowFontScaling={false}>

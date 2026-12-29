@@ -1,7 +1,8 @@
 import { Pin } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
+import { Picture } from '../../design-system/Picture';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -19,7 +20,7 @@ export function PinnedLine({ message, busy, onPress, onMenu }: { message: Messag
       style={({ pressed }) => [styles.line, pressed && styles.pressed]}
     >
       <Pin size={size.icon.sm} color={colors.text.muted} strokeWidth={1.8} />
-      {message.thumb && <Image source={{ uri: message.thumb }} style={styles.thumb} />}
+      {message.thumb && <Picture source={{ uri: message.thumb }} style={styles.thumb} />}
       <Text style={styles.text} numberOfLines={1}>{text}</Text>
       {busy && <ActivityIndicator size="small" color={colors.text.muted} />}
     </Pressable>
