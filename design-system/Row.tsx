@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from './Text';
 import { useColors } from './ThemeContext';
@@ -25,22 +25,23 @@ interface RowProps {
   testID?: string;
 }
 
-/** 목록 한 줄(높이 54): 왼쪽 그림, 제목과 보조 한 줄, 오른쪽 값 */
+/** 목록 한 줄(높이 54): 왼쪽 그림, 제목과 보조 한 줄, 오른쪽 값. 휴대폰의 글자를 키웠으면 말을 자르지 않고 두 줄까지 늘린다. */
 export function Row({ title, sub, left, right, dot = false, chevron = false, last = false, dim = false, onPress, accessibilityLabel, testID }: RowProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const lines = useWindowDimensions().fontScale > 1 ? 2 : 1;
 
   const body = (
     <>
       {left}
       <View style={styles.texts}>
         <View style={styles.titleLine}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          <Text style={styles.title} numberOfLines={lines}>{title}</Text>
           {dot && <View style={styles.dot} testID={testID ? `${testID}-dot` : undefined} />}
         </View>
-        {sub !== undefined && <Text style={styles.sub} numberOfLines={1}>{sub}</Text>}
+        {sub !== undefined && <Text style={styles.sub} numberOfLines={lines}>{sub}</Text>}
       </View>
-      {typeof right === 'string' ? <Text style={styles.value} numberOfLines={1}>{right}</Text> : right}
+      {typeof right === 'string' ? <Text style={styles.value} numberOfLines={lines}>{right}</Text> : right}
       {chevron && <ChevronRight size={size.icon.sm} color={colors.text.muted} strokeWidth={1.8} />}
     </>
   );
@@ -69,6 +70,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
   title:     { ...typography.body, color: colors.text.primary, flexShrink: 1 },
   sub:       { ...typography.label, fontWeight: typography.body.fontWeight, fontFamily: typography.body.fontFamily, color: colors.text.muted },
-  value:     { ...typography.caption, color: colors.text.muted, maxWidth: '50%' },
+  value:     { ...typography.caption, color: colors.text.muted, maxWidth: '60%', textAlign: 'right' },
   dot:       { width: size.dot, height: size.dot, borderRadius: radius.pill, backgroundColor: colors.accent.primary },
 });
