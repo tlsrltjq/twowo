@@ -2,8 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 
 import { PasswordInput } from '../../components/form/PasswordInput';
 import { LinkText } from '../../components/settings/LinkText';
@@ -13,10 +12,13 @@ import { changePassword, sendPasswordReset } from '../../core/auth';
 import { authMessage, isWrongPassword } from '../../core/auth/errors';
 import { PASSWORD_MIN, PasswordInput as Values, passwordSchema } from '../../core/auth/schema';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { showAlert } from '../../core/utils/alert';
 import { useOffline } from '../../core/utils/useOffline';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { FormScroll } from '../../design-system/FormScroll';
 import { HeaderButton } from '../../design-system/HeaderButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -35,22 +37,22 @@ export default function PasswordScreen() {
   const busy = change.busy || mail.busy;
   const close = useCloseWhenDone();
 
-  const submit = handleSubmit(({ current, next }) => { mail.clear(); void change.submit(() => changePassword(current, next), () => { Alert.alert(CHANGED); close(); }); });
+  const submit = handleSubmit(({ current, next }) => { mail.clear(); void change.submit(() => changePassword(current, next), () => { showAlert(CHANGED); close(); }); });
   const forgot = () => {
     if (!email) return;
     change.clear();
-    void mail.submit(() => sendPasswordReset(email), () => Alert.alert('메일을 보냈어요', '메일함을 확인해 주세요. 메일의 링크에서 새 비밀번호를 정하면 돼요.'));
+    void mail.submit(() => sendPasswordReset(email), () => showAlert('메일을 보냈어요', '메일함을 확인해 주세요. 메일의 링크에서 새 비밀번호를 정하면 돼요.'));
   };
   const why = change.why ?? mail.why;
   const message = isWrongPassword(why) ? '지금 비밀번호가 맞지 않아요' : why ? authMessage(why) : null;
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']} testID="screen-password">
+    <SafeArea style={styles.screen} edges={['top']} testID="screen-password">
       <ScreenHeader
         title="비밀번호 바꾸기" onBack={busy ? undefined : () => router.back()}
         right={<HeaderButton testID="btn-password-save" label="저장" onPress={() => { void submit(); }} busy={change.busy} disabled={offline || busy || !watch('current') || !watch('next')} />}
       />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FormScroll contentStyle={styles.body}>
           {message !== null && <SaveFailed message={message} />}
           <View>
@@ -59,8 +61,8 @@ export default function PasswordScreen() {
           </View>
           <LinkText testID="btn-forgot" label="지금 비밀번호를 잊었어요" onPress={forgot} disabled={offline || busy} />
         </FormScroll>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

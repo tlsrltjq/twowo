@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { History } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SkeletonBlock } from '../../design-system/Skeleton';
 import { useColors } from '../../design-system/ThemeContext';
@@ -47,7 +47,7 @@ export default function DateDecisionScreen() {
   const ready = list !== undefined && open.data !== undefined && (last.data !== undefined || last.failed);
 
   return (
-    <SafeAreaView testID="screen-date-decision" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-date-decision" style={styles.screen} edges={['top']}>
       <ScreenHeader
         title="어디 갈까" onBack={() => router.back()}
         right={last.data && !open.data ? <IconButton icon={History} label="지난 결과" onPress={() => setPast(true)} testID="btn-past-results" /> : undefined}
@@ -58,7 +58,7 @@ export default function DateDecisionScreen() {
         : open.data ? <Choosing key={open.data.id} round={open.data} candidates={list} />
         : <CandidateList candidates={list} draft={draft} onDraft={setDraft} last={last.data ?? null} onOpenLast={() => setViewing(last.data!.id)} />}
       <PastResults visible={past} onClose={() => setPast(false)} candidates={list ?? []} />
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

@@ -1,7 +1,13 @@
 import { render, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { Text } from '../Text';
 import { textScale } from '../tokens';
+
+/** 낱말 안의 글자 사이에 넣는 보이지 않는 이음표를 눈에 보이게 바꾼다 */
+const shown = (node: { children: unknown[] }) => node.children.map(child => (typeof child === 'string' ? child.replace(/\u2060/g, '·') : child)).join('');
+
+afterEach(() => { jest.restoreAllMocks(); });
 
 describe('글자', () => {
   it('한국어를 낱말 가운데서 끊지 않고, 휴대폰의 글자 크기를 두 배까지 따라간다', async () => {
@@ -13,5 +19,38 @@ describe('글자', () => {
     await render(<Text tight>오늘의 밥</Text>);
     expect(screen.getByText('오늘의 밥').props.maxFontSizeMultiplier).toBe(textScale.tight);
     expect(textScale.tight).toBeLessThan(textScale.body);
+  });
+
+  describe('Android', () => {
+    beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'android'); });
+
+    it('낱말 안의 글자를 이어 두고, 소리로는 원래 글을 읽는다', async () => {
+      const name = '워터파크';
+      await render(<Text testID="t">{name}에서 {12}월 PC방, OK!</Text>);
+      const text = screen.getByTestId('t');
+      expect(shown(text)).toBe('워·터·파·크·에·서 12·월 PC·방, OK!');
+      expect(text.props.accessibilityLabel).toBe('워터파크에서 12월 PC방, OK!');
+    });
+
+    it('[regression] 글이 바뀌거나 비면 읽을 이름도 함께 바뀐다. 이름을 빼기만 하면 Android 는 앞의 이름을 계속 읽는다', async () => {
+      const view = await render(<Text testID="t">한강 피크닉</Text>);
+      await view.rerender(<Text testID="t">{''}</Text>);
+      expect(screen.getByTestId('t').props.accessibilityLabel).toBe('');
+      await view.rerender(<Text testID="t">12:30</Text>);
+      expect(screen.getByTestId('t').props.accessibilityLabel).toBe('12:30');
+    });
+
+    it('이을 것이 없는 글과 따로 준 이름은 그대로 둔다', async () => {
+      await render(<><Text testID="plain">ABC 123</Text><Text testID="named" accessibilityLabel="함께한 날">사귄 날</Text></>);
+      expect(shown(screen.getByTestId('plain'))).toBe('ABC 123');
+      expect(screen.getByTestId('plain').props.accessibilityLabel).toBe('ABC 123');
+      expect(screen.getByTestId('named').props.accessibilityLabel).toBe('함께한 날');
+    });
+
+    it('글 안에 다른 모양의 글이 섞여 있어도 저마다 잇는다', async () => {
+      await render(<Text testID="outer">내일 <Text testID="inner">오늘</Text></Text>);
+      expect(shown(screen.getByTestId('inner'))).toBe('오·늘');
+      expect(screen.getByTestId('outer').children[0]).toBe('내\u2060일 ');
+    });
   });
 });

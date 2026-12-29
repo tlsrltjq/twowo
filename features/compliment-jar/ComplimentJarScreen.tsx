@@ -1,9 +1,8 @@
 import { router, useIsFocused } from 'expo-router';
 import { Shuffle } from 'lucide-react-native';
 import { ReactNode, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
 import { useGrowing, useLive } from '../../core/firestore-hooks';
@@ -12,9 +11,11 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { formatDay, toKSTYMD } from '../../core/utils/date';
 import { iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Composer } from '../../design-system/Composer';
 import { haptic } from '../../design-system/haptics';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Segment } from '../../design-system/Segment';
 import { SkeletonBlock } from '../../design-system/Skeleton';
@@ -64,9 +65,9 @@ export default function ComplimentJarScreen() {
   const drawOne = () => { haptic.light(); void draw.submit(async () => { const found = await drawCompliment(coupleId!, me.uid, top.item?.id ?? null); if (found) top.show(found); }); };
 
   return (
-    <SafeAreaView testID="screen-compliment-jar" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-compliment-jar" style={styles.screen} edges={['top']}>
       <ScreenHeader title="칭찬 저금통" onBack={() => router.back()} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FlatList
           data={rows ?? []} keyExtractor={c => c.id} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
           onEndReached={list.loadMore} onEndReachedThreshold={0.5}
@@ -120,8 +121,8 @@ export default function ComplimentJarScreen() {
           busy={send.busy} failed={send.failed ? '넣지 못했어요. 다시 눌러 주세요' : null}
           above={lists.sent.data?.length === 0 ? <Text style={styles.notice} testID="notice">넣으면 꺼낼 수 없어요</Text> : undefined}
         />
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

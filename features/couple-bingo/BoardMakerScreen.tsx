@@ -2,8 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { Eraser, Shuffle } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { useClose } from '../../components/useCloseWhenDone';
 import { useModalOffset } from '../../components/useModalOffset';
@@ -11,16 +10,20 @@ import { useSubmit } from '../../components/useSubmit';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { showAlert } from '../../core/utils/alert';
 import { iGa } from '../../core/utils/josa';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { haptic } from '../../design-system/haptics';
 import { HeaderButton } from '../../design-system/HeaderButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SheetAction } from '../../design-system/SheetAction';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { hairline, radius, size, space, textScale, typography } from '../../design-system/tokens';
+import { useBottomInset } from '../../design-system/useBottomInset';
 import { Board, EMPTY_ITEMS } from './Board';
 import { Boards, DEFAULT_BINGO_ITEMS, ITEM_MAX, newBoardId, startBoard, subscribeBoards } from './index';
 
@@ -32,7 +35,7 @@ const nextBlank = (items: string[], from: number) => [...items.keys()].map(i => 
 export default function BoardMakerScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset(space[2]);
   const { onLayout, keyboardVerticalOffset } = useModalOffset();
   const { width } = useWindowDimensions();
   const navigation = useNavigation();
@@ -57,7 +60,7 @@ export default function BoardMakerScreen() {
   useClose(over ? 1 : 0);
   usePreventRemove(!over && items.some((text, i) => text !== DEFAULT_BINGO_ITEMS[i]), ({ data }) => {
     if (busy) return;
-    Alert.alert('만들던 판을 버릴까요?', undefined, [
+    showAlert('만들던 판을 버릴까요?', undefined, [
       { text: '계속 만들기', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ]);
@@ -68,14 +71,14 @@ export default function BoardMakerScreen() {
     const now = boards.data?.current?.id ?? null;
     const go = () => { void submit(() => startBoard(coupleId!, items, now ?? previous, id), () => setStarted(true)); };
     if (now === null || now === previous || now === id) { go(); return; }
-    Alert.alert(`${iGa(partner.name)} 먼저 새 판을 시작했어요`, '이 판으로 시작하면 그 판은 지난 판으로 넘어가요', [{ text: '그만두기', style: 'cancel' }, { text: '이 판으로 시작', onPress: go }]);
+    showAlert(`${iGa(partner.name)} 먼저 새 판을 시작했어요`, '이 판으로 시작하면 그 판은 지난 판으로 넘어가요', [{ text: '그만두기', style: 'cancel' }, { text: '이 판으로 시작', onPress: go }]);
   };
   const pick = (index: number | null) => {
     setSelected(index);
     if (index === null) Keyboard.dismiss();
   };
   const write = (text: string) => setItems(all => all.map((old, i) => (i === selected ? text : old)));
-  const clear = () => Alert.alert('스물다섯 칸을 모두 비울까요?', undefined, [
+  const clear = () => showAlert('스물다섯 칸을 모두 비울까요?', undefined, [
     { text: '그만두기', style: 'cancel' },
     { text: '비우기', style: 'destructive', onPress: () => { setItems(EMPTY_ITEMS); setSelected(0); } },
   ]);
@@ -84,12 +87,12 @@ export default function BoardMakerScreen() {
   useEffect(reveal, [selected]);
 
   return (
-    <SafeAreaView testID="screen-bingo-new" style={styles.screen} edges={['top']} onLayout={onLayout}>
+    <SafeArea testID="screen-bingo-new" style={styles.screen} edges={['top']} onLayout={onLayout}>
       <ScreenHeader
         title="판 만들기" close onBack={() => { if (!busy) router.back(); }}
         right={<HeaderButton label="시작" onPress={start} busy={busy} disabled={blanks > 0 || boards.data === undefined || busy} testID="btn-start" />}
       />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={keyboardVerticalOffset}>
+      <AboveKeyboard style={styles.fill} offset={keyboardVerticalOffset}>
         <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" onLayout={e => { heights.current.view = e.nativeEvent.layout.height; reveal(); }}>
           {failed && <SaveFailed />}
           <View onLayout={e => { heights.current.board = e.nativeEvent.layout.height; }}>
@@ -102,7 +105,7 @@ export default function BoardMakerScreen() {
           </View>
         </ScrollView>
         {selected !== null && (
-          <View style={[styles.bar, { paddingBottom: Platform.OS === 'ios' ? space[2] : Math.max(insets.bottom, space[2]) }]}>
+          <View style={[styles.bar, { paddingBottom: Platform.OS === 'ios' ? space[2] : bottom }]}>
             <TextInput
               maxFontSizeMultiplier={textScale.body} testID="input-cell" value={items[selected]!} onChangeText={write} maxLength={ITEM_MAX} autoFocus placeholder="함께 해 볼 것" placeholderTextColor={colors.text.muted} accessibilityLabel={`${selected + 1}번째 칸`}
               returnKeyType={nextBlank(items, selected) === null ? 'done' : 'next'} submitBehavior="submit" onSubmitEditing={() => pick(nextBlank(items, selected))} style={styles.input}
@@ -111,8 +114,8 @@ export default function BoardMakerScreen() {
             <HeaderButton label="완료" onPress={() => pick(null)} testID="btn-cell-done" />
           </View>
         )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

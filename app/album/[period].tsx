@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PhotoViewer } from '../../components/PhotoViewer';
 import { AlbumThumb } from '../../components/us/AlbumThumb';
@@ -15,6 +14,7 @@ import { steadily } from '../../core/utils/firestore';
 import { useTodayKST } from '../../core/utils/useToday';
 import { EmptyState } from '../../design-system/EmptyState';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
@@ -73,7 +73,7 @@ export default function AlbumScreen() {
   };
 
   return (
-    <SafeAreaView testID="screen-album" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-album" style={styles.screen} edges={['top']}>
       <ScreenHeader title={period?.label ?? '사진'} onBack={() => router.back()} />
       {pages.loading ? (
         <View style={styles.waiting}>{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} width={side} height={side} />)}</View>
@@ -99,7 +99,7 @@ export default function AlbumScreen() {
         photos={entries.map(e => ({ id: e.id, source: e.ref, thumb: e.thumb, by: e.by, at: e.createdAt }))} startId={viewing} onClose={() => setViewing(null)} total={counted - removed.size} onNearEnd={pages.loadMore}
         onDelete={photo => remove(photo.id)}
       />
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

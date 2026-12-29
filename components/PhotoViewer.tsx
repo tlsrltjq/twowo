@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { Download, Star, Trash2, X } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { readyPhotoUri, resolvePhotoUri } from '../core/photos';
 import { usePhoto } from '../core/photos/PhotoImage';
 import { askToOpenSettings } from '../core/photos/pick';
 import { saveToDevice } from '../core/photos/save';
+import { showAlert } from '../core/utils/alert';
 import { formatClock, toKSTTime, toKSTYMD } from '../core/utils/date';
 import { haptic } from '../design-system/haptics';
 import { IconButton, LucideIcon } from '../design-system/IconButton';
@@ -19,6 +20,7 @@ import { Text } from '../design-system/Text';
 import { black, radius, scrim, size, space, typography, white } from '../design-system/tokens';
 import { useAttempt } from './useAttempt';
 import { useNote } from './useNote';
+import { useStayOnPage } from './useStayOnPage';
 
 export interface ViewerPhoto {
   id: string;
@@ -90,6 +92,8 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
   const drag = useSharedValue(0);
   const at = Math.min(index, photos.length - 1);
   const photo = photos[at];
+  const list = useRef<FlatList<ViewerPhoto>>(null);
+  useStayOnPage(list, index, photos.length, width);
 
   // 마지막 한 장을 지웠거나 상대가 지워 볼 사진이 없으면 닫는다.
   useEffect(() => { if (photos.length === 0) onClose(); }, [photos.length, onClose]);
@@ -110,7 +114,7 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
     return '사진 보관함에 저장했어요';
   }, '저장하지 못했어요');
 
-  const confirmDelete = (target: ViewerPhoto) => Alert.alert('이 사진을 지울까요?', '두 사람 모두에게서 지워져요', [
+  const confirmDelete = (target: ViewerPhoto) => showAlert('이 사진을 지울까요?', '두 사람 모두에게서 지워져요', [
     { text: '그만두기', style: 'cancel' },
     { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void run('delete', async () => { await attempt(() => onDelete!(target)); return null; }, '지우지 못했어요', () => {}); } },
   ]);
@@ -128,6 +132,7 @@ function Pages({ photos: given, startId, onClose, onDelete, coverId, onMakeCover
     <View style={styles.fill} testID="photo-viewer" accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdrop]} />
       <FlatList
+        ref={list}
         testID="viewer-pages"
         data={photos}
         keyExtractor={p => p.id}

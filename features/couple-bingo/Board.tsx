@@ -95,7 +95,8 @@ type Styles = ReturnType<typeof makeStyles>;
 const makeStyles = (colors: Colors) => StyleSheet.create({
   board:      { gap: GAP, alignSelf: 'center' },
   row:        { flexDirection: 'row', gap: GAP },
-  square:     { borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg.subtle },
+  // borderWidth 0: 점선이 사라진 칸을 Android 가 통째로 잘라 내지 않게 한다(FRONTEND_RULES).
+  square:     { borderRadius: radius.md, borderWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg.subtle },
   blank:      { backgroundColor: colors.bg.base, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border.strong },
   pressed:    { opacity: 0.6 },
   done:       { backgroundColor: colors.border.strong },

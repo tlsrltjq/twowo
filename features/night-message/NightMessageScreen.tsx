@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useDailyText } from '../../components/useDailyText';
 import { useLive, usePages } from '../../core/firestore-hooks';
@@ -11,10 +10,12 @@ import { formatClock, formatDayLong, toKSTTime } from '../../core/utils/date';
 import { eunNeun } from '../../core/utils/josa';
 import { useOffline } from '../../core/utils/useOffline';
 import { useHourKST, useTodayKST } from '../../core/utils/useToday';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Avatar } from '../../design-system/Avatar';
 import { Chip } from '../../design-system/Chip';
 import { Composer } from '../../design-system/Composer';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton, SkeletonBlock } from '../../design-system/Skeleton';
@@ -72,9 +73,9 @@ export default function NightMessageScreen() {
   const write = (text: string) => { setPicked(type); setDraft(text); };
 
   return (
-    <SafeAreaView testID="screen-night-message" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-night-message" style={styles.screen} edges={['top']}>
       <ScreenHeader title="자기 전 한 마디" onBack={() => router.back()} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FlatList
           data={days}
           keyExtractor={d => d.date}
@@ -133,8 +134,8 @@ export default function NightMessageScreen() {
             }
           />
         )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

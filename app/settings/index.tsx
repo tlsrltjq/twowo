@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { ReactNode, useMemo } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccentPicker } from '../../components/settings/AccentPicker';
 import { LinkText } from '../../components/settings/LinkText';
@@ -17,6 +16,7 @@ import { formatYMD } from '../../core/utils/date';
 import { useOffline } from '../../core/utils/useOffline';
 import { Avatar } from '../../design-system/Avatar';
 import { Row } from '../../design-system/Row';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Segment } from '../../design-system/Segment';
@@ -46,7 +46,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView testID="screen-settings" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-settings" style={styles.screen} edges={['top']}>
       <ScreenHeader title="설정" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.body}>
         <Pressable testID="btn-profile" onPress={() => router.push('/settings/profile')} accessibilityRole="button" accessibilityLabel={`내 프로필 고치기, ${me.name}`} style={({ pressed }) => [styles.me, pressed && styles.pressed]}>
@@ -107,7 +107,7 @@ export default function SettingsScreen() {
           <LinkText testID="btn-delete-account" label="계정 삭제" onPress={() => router.push('/settings/delete-account')} />
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

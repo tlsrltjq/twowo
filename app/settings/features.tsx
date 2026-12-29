@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getRegistry, setFeatureEnabled } from '../../core/features';
 import { useFeatures } from '../../core/features/useFeatures';
@@ -10,6 +9,7 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { useOffline } from '../../core/utils/useOffline';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Text } from '../../design-system/Text';
@@ -47,7 +47,7 @@ export default function FeaturesScreen() {
   };
 
   return (
-    <SafeAreaView testID="screen-features" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-features" style={styles.screen} edges={['top']}>
       <ScreenHeader title="쓰는 기능" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.lead}>{partner.name}에게도 함께 적용돼요</Text>
@@ -67,7 +67,7 @@ export default function FeaturesScreen() {
           );
         })}
       </ScrollView>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

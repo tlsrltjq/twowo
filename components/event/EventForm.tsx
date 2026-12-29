@@ -4,15 +4,16 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { AlignLeft, CalendarDays, Clock, MapPin, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Keyboard, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { EventForm as Values, eventFormSchema, EventType, Reminder } from '../../core/calendar/schema';
 import { reminderMoment } from '../../core/calendar/when';
 import { useNotificationsAllowed } from '../../core/notifications/useAllowed';
 import { useDeviceStore } from '../../core/stores/device.store';
+import { showAlert } from '../../core/utils/alert';
 import { eventDateFromYMD, formatClock, formatDayLong, formatHour, relativeDay } from '../../core/utils/date';
 import { useTodayKST } from '../../core/utils/useToday';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Chip } from '../../design-system/Chip';
 import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
@@ -20,6 +21,7 @@ import { HeaderButton } from '../../design-system/HeaderButton';
 import { IconButton } from '../../design-system/IconButton';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
@@ -76,14 +78,14 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
   useClose(leaving);
   usePreventRemove(leaving === 0 && changedKeys(values, initial).length > 0, ({ data }) => {
     if (busy) return;
-    Alert.alert('쓰던 내용을 버릴까요?', undefined, [
+    showAlert('쓰던 내용을 버릴까요?', undefined, [
       { text: '계속 쓰기', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ]);
   });
 
   const submit = handleSubmit(checked => { const keys = tried(changedKeys(checked, initial)); void save.submit(() => onSave(checked, keys), () => setLeaving(1)); });
-  const confirmDelete = () => Alert.alert('이 일정을 지울까요?', photoCount > 0 ? `사진 ${photoCount}장도 함께 지워져요` : undefined, [
+  const confirmDelete = () => showAlert('이 일정을 지울까요?', photoCount > 0 ? `사진 ${photoCount}장도 함께 지워져요` : undefined, [
     { text: '그만두기', style: 'cancel' },
     { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void erase.submit(onDelete!, () => setLeaving(2)); } },
   ]);
@@ -108,12 +110,12 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
     : !eventReminder.on ? { text: '이 휴대폰은 일정 알림이 꺼져 있어요', label: '켜기', fix: () => useDeviceStore.setState({ eventReminder: { ...eventReminder, on: true } }) } : null;
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']} onLayout={onLayout} testID="screen-event-form">
+    <SafeArea style={styles.screen} edges={['top']} onLayout={onLayout} testID="screen-event-form">
       <ScreenHeader
         title={heading} close onBack={() => { if (!busy) router.back(); }}
         right={<HeaderButton testID="btn-event-save" label="저장" onPress={() => { void submit(); }} busy={save.busy} disabled={title.trim() === '' || busy} />}
       />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={keyboardVerticalOffset}>
+      <AboveKeyboard style={styles.fill} offset={keyboardVerticalOffset}>
         <FormScroll contentStyle={styles.body}>
           {save.failed && <SaveFailed />}
           <LineInput control={control} name="title" label="제목" placeholder="무슨 일정이에요?" big maxLength={100} disabled={busy} autoFocus={initial.title === ''} testID="input-event-title" />
@@ -161,8 +163,8 @@ export function EventForm({ heading, initial, onSave, onDelete, photoCount = 0 }
             </View>
           )}
         </FormScroll>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

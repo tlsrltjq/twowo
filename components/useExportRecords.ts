@@ -1,16 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Platform } from 'react-native';
 
 import { buildCoupleExport } from '../core/export/coupleExport';
 import { ExportError } from '../core/export/error';
 import { shareCoupleExport } from '../core/export/shareExport';
 import { useAuthStore } from '../core/stores/auth.store';
+import { showAlert } from '../core/utils/alert';
 
 const ask = (title: string, message: string, yes: string) => new Promise<boolean>(resolve => {
-  Alert.alert(title, message, [
+  showAlert(title, message, [
     { text: '그만두기', style: 'cancel', onPress: () => resolve(false) },
     { text: yes, onPress: () => resolve(true) },
-  ], { cancelable: false });
+  ]);
 });
 
 /** 두 사람의 기록을 파일 하나로 모아 저장할 곳을 고르게 한다(record-export BR-1~4). 설정과 연결 끊기·계정 삭제 화면이 함께 쓴다. */
@@ -31,10 +32,12 @@ export function useExportRecords(): { exporting: boolean; exportRecords: () => P
         const lost = [missing > 0 && `찾을 수 없는 사진 ${missing}장`, outside > 0 && `예전 저장소나 바깥에 있는 사진 ${outside}장`].filter(Boolean).join(', ');
         if (!await ask('사진 몇 장은 원본이 빠져요', `${lost}이에요. 파일에는 그 목록과 주소를 남겨요.`, '그대로 만들기')) return;
       }
-      await shareCoupleExport(backup);
+      const saved = await shareCoupleExport(backup);
+      // iPhone 은 공유 창이 알려 준다. Android 는 폴더를 고르면 말없이 끝난다.
+      if (saved && Platform.OS === 'android') showAlert('파일로 저장했어요', '고른 폴더에 twowo-records로 시작하는 파일이 있어요');
     } catch (error) {
       console.error('[export] 기록을 내보내지 못했어요', error);
-      Alert.alert('내보내지 못했어요', error instanceof ExportError ? error.message : '인터넷 연결과 저장 공간을 확인하고 다시 해 주세요');
+      showAlert('내보내지 못했어요', error instanceof ExportError ? error.message : '인터넷 연결과 저장 공간을 확인하고 다시 해 주세요');
     } finally {
       running.current = false;
       setExporting(false);

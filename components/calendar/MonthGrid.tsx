@@ -67,9 +67,9 @@ const Day = memo(function Day({ day, cell, today, picked, events, photo, loading
       accessibilityLabel={[formatDayLong(day), today && '오늘', events > 0 && `일정 ${events}개`, photo && '사진 있음'].filter(Boolean).join(', ')}
     >
       <View style={[styles.box, box, picked && !photo && styles.filled, photo && picked && styles.photoPicked, today && styles.today]} testID={`day-${day}-box`}>
-        {photo && <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} testID={`day-${day}-photo`} />}
+        {photo && <Image source={{ uri: photo }} style={styles.cover} testID={`day-${day}-photo`} />}
         {/* 사진이 밝든 어둡든 숫자가 읽히도록 어두운 막을 덧댄다 */}
-        {photo && <View style={[StyleSheet.absoluteFill, { backgroundColor: picked ? scrim.strong : scrim.soft }]} />}
+        {photo && <View style={[styles.cover, { backgroundColor: picked ? scrim.strong : scrim.soft }]} />}
         <Text tight style={[styles.number, (today || picked) && styles.strong, picked && !photo && styles.numberPicked, photo && styles.numberOnPhoto]}>{Number(day.slice(8))}</Text>
         {loading ? <View style={styles.bar} /> : events > 0 && <View style={styles.dot} testID={`day-${day}-dot`} />}
       </View>
@@ -84,7 +84,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   week:          { flexDirection: 'row' },
   weekday:       { ...typography.tiny, color: colors.text.muted, textAlign: 'center', paddingBottom: space[1] },
   cell:          { alignItems: 'center', justifyContent: 'center' },
-  box:           { borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // borderWidth 0: 테두리를 두르다 만 칸을 Android 가 통째로 잘라 내지 않게 한다(FRONTEND_RULES).
+  box:           { borderRadius: radius.lg, borderWidth: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // 한 칸 넘치게 깔고 잘라 낸다. 꼭 맞게 깔면 Android 에서 테두리와 사진 사이에 흰 금이 보인다.
+  cover:         { position: 'absolute', top: 0, left: 0, right: -1, bottom: -1 },
   filled:        { backgroundColor: colors.text.primary },
   photoPicked:   { borderWidth: 2, borderColor: colors.text.primary },
   today:         { borderWidth: 2, borderColor: colors.accent.primary },

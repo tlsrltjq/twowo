@@ -7,6 +7,7 @@ import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
 import { radius, scrim, space, typography, white } from '../../design-system/tokens';
 import { LargePhoto } from '../LargePhoto';
+import { useStayOnPage } from '../useStayOnPage';
 
 /** 상세 맨 위의 큰 사진(4:3). 옆으로 넘기고, 누르면 사진 보기로 간다. photos 는 대표 사진부터. */
 export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (id: string) => void }) {
@@ -18,6 +19,7 @@ export function EventCover({ photos, onOpen }: { photos: EventPhoto[]; onOpen: (
   const list = useRef<FlatList<EventPhoto>>(null);
   const first = photos[0]?.id;
 
+  useStayOnPage(list, index, photos.length, width);
   // 대표 사진을 바꾸면 그 사진으로 돌아간다.
   useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); setIndex(0); }, [first]);
 

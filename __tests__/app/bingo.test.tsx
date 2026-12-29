@@ -2,7 +2,7 @@ import '../../test-utils/mocks';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import { choosePhoto } from '../../core/photos/pick';
 import BingoHistoryScreen from '../../features/couple-bingo/BingoHistoryScreen';
@@ -160,6 +160,15 @@ describe('판 만들기', () => {
     expect(screen.getByLabelText('한강')).toBeTruthy();
     expect(screen.getByLabelText('산책')).toBeTruthy();
     expect(screen.getByTestId('maker-note')).toHaveTextContent('빈칸이 23개 남았어요');
+  });
+
+  it('[regression] 빈칸에 적으면 점선의 두께를 0 으로 적는다. 빼기만 하면 Android 에서 적은 글이 보이지 않는다', async () => {
+    await open();
+    await tap('btn-clear'); await answerAlert(alert, '비우기');
+    const border = () => StyleSheet.flatten(screen.getByTestId('cell-0').props.style).borderWidth;
+    expect(border()).toBe(1);
+    await fireEvent.changeText(input(), '한강');
+    expect(border()).toBe(0);
   });
 
   it('섞어도 항목은 그대로고, 고친 칸으로 시작하면 지금 판은 지난 판이 된다', async () => {

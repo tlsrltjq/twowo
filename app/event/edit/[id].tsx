@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventForm } from '../../../components/event/EventForm';
 import { CalendarEvent, CalendarEventInput, deleteEvent, eventDay, subscribeEvent, updateEvent } from '../../../core/calendar';
@@ -11,6 +10,7 @@ import { eventDateFromYMD } from '../../../core/utils/date';
 import { iGa } from '../../../core/utils/josa';
 import { EmptyState } from '../../../design-system/EmptyState';
 import { LoadFailed } from '../../../design-system/LoadFailed';
+import { SafeArea } from '../../../design-system/SafeArea';
 import { ScreenHeader } from '../../../design-system/ScreenHeader';
 import { SkeletonBlock } from '../../../design-system/Skeleton';
 import { useColors } from '../../../design-system/ThemeContext';
@@ -58,12 +58,12 @@ export default function EditEventScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
+    <SafeArea style={styles.screen} edges={['top']}>
       <ScreenHeader close onBack={() => router.back()} />
       {event.data === null ? <EmptyState title={start ? `${iGa(partner.name)} 이 일정을 지웠어요` : '지워진 일정이에요'} action={{ label: '닫기', onPress: () => router.back() }} />
         : event.failed ? <View style={styles.body}><LoadFailed onRetry={event.retry} /></View>
         : <View style={styles.body}><SkeletonBlock lines={4} /></View>}
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

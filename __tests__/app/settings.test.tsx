@@ -2,13 +2,14 @@ import '../../test-utils/mocks';
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 
 import AboutScreen from '../../app/settings/about';
 import SettingsScreen from '../../app/settings/index';
 import PasswordScreen from '../../app/settings/password';
 import { changePassword, sendPasswordReset, signOut } from '../../core/auth';
 import { useDeviceStore } from '../../core/stores/device.store';
+import { white } from '../../design-system/tokens';
 import { answerAlert, comeBack, pickOn, renderApp, resetApp, restoreApp, router, setClock, setOnline, tap } from '../../test-utils/app';
 
 jest.mock('../../core/auth', () => ({ signOut: jest.fn(async () => {}), changePassword: jest.fn(async () => {}), sendPasswordReset: jest.fn(async () => {}) }));
@@ -130,6 +131,14 @@ describe('알림', () => {
   });
 });
 
+it('[regression] Android 의 스위치 손잡이는 시스템 색으로 두지 않고 흰색으로 정한다', async () => {
+  const thumb = async () => { const view = await renderApp(<SettingsScreen />); const { props } = screen.getByTestId('toggle-event-reminder'); await view.unmount(); return props.thumbTintColor as string | undefined; };
+  expect(await thumb()).toBeUndefined();
+  const android = jest.replaceProperty(Platform, 'OS', 'android');
+  expect(await thumb()).toBe(white);
+  android.restore();
+});
+
 describe('[BR-PW1] 비밀번호 바꾸기', () => {
   const refuse = (code: string) => (changePassword as jest.Mock).mockRejectedValueOnce(Object.assign(new Error(code), { code }));
   const fill = async (current = 'old-secret', next = 'new-secret') => { await type('input-current-password', current); await type('input-new-password', next); };
@@ -164,6 +173,18 @@ describe('[BR-PW1] 비밀번호 바꾸기', () => {
     expect(screen.getByText('지금 비밀번호가 맞지 않아요')).toBeTruthy();
     expect(screen.getByTestId('input-new-password').props.value).toBe('new-secret');
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('[regression] Android 는 보이는 동안에만 비밀번호용 영문 자판을 쓴다. 가린 칸에 쓰면 적은 것이 드러난다', async () => {
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    await renderApp(<PasswordScreen />);
+    const field = () => { const { secureTextEntry, keyboardType } = screen.getByTestId('input-current-password').props; return { secureTextEntry, keyboardType }; };
+    expect(field()).toEqual({ secureTextEntry: true, keyboardType: 'default' });
+    await tap('input-current-password-show');
+    expect(field()).toEqual({ secureTextEntry: false, keyboardType: 'visible-password' });
+    await tap('input-current-password-show');
+    expect(field()).toEqual({ secureTextEntry: true, keyboardType: 'default' });
+    android.restore();
   });
 
   it('새 비밀번호가 짧으면 칸 아래에 알리고 보내지 않는다', async () => {

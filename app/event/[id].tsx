@@ -2,7 +2,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Bell, Camera, MapPin, Pencil } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventCover } from '../../components/event/EventCover';
 import { EventPhotos } from '../../components/event/EventPhotos';
@@ -18,12 +17,14 @@ import { choosePhotos } from '../../core/photos/pick';
 import { deletePhoto, MAX_PHOTOS } from '../../core/storage';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useDeviceStore } from '../../core/stores/device.store';
+import { showAlert } from '../../core/utils/alert';
 import { formatClock, formatDayLong, formatHour, relativeDay } from '../../core/utils/date';
 import { iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
 import { EmptyState } from '../../design-system/EmptyState';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton, SkeletonBlock } from '../../design-system/Skeleton';
@@ -37,7 +38,7 @@ const NONE: EventPhoto[] = [];
 /** 지도 앱에서 장소 이름으로 찾는다 */
 const openMap = (name: string) => {
   const q = encodeURIComponent(name);
-  void Linking.openURL(Platform.OS === 'ios' ? `https://maps.apple.com/?q=${q}` : `geo:0,0?q=${q}`);
+  Linking.openURL(Platform.OS === 'ios' ? `https://maps.apple.com/?q=${q}` : `geo:0,0?q=${q}`).catch(() => showAlert('지도 앱을 열지 못했어요'));
 };
 
 const reminderText = ({ reminders, time }: CalendarEvent, dayBeforeAt: string) =>
@@ -62,12 +63,12 @@ export default function EventDetailScreen() {
 
   if (!event) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
+      <SafeArea style={styles.screen} edges={['top']}>
         <ScreenHeader onBack={() => router.back()} />
         {live.data === null ? <EmptyState title="지워진 일정이에요" action={{ label: '뒤로', onPress: () => router.back() }} />
           : live.failed ? <View style={styles.body}><LoadFailed onRetry={live.retry} /></View>
           : <View style={styles.body}><SkeletonBlock lines={3} /></View>}
-      </SafeAreaView>
+      </SafeArea>
     );
   }
 
@@ -79,7 +80,7 @@ export default function EventDetailScreen() {
   const add = async () => uploads.add(await choosePhotos(MAX_PHOTOS - event.photoIds.length - uploads.pending.length));
 
   return (
-    <SafeAreaView testID="screen-event-detail" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-event-detail" style={styles.screen} edges={['top']}>
       <ScreenHeader onBack={() => router.back()} right={<IconButton icon={Pencil} label="고치기" onPress={() => router.push(`/event/edit/${id}`)} testID="btn-event-edit" />} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {photos.length > 0 ? <EventCover photos={photos} onOpen={setViewing} />
@@ -140,7 +141,7 @@ export default function EventDetailScreen() {
         photos={photos.map(p => ({ id: p.id, source: p.originalUrl, thumb: p.thumbUrl, by: p.by, at: p.createdAt }))} startId={viewing} onClose={() => setViewing(null)}
         coverId={coverOf(event)} onMakeCover={photo => setEventCover(id, photo.id)} onDelete={photo => deletePhoto(photo.id)}
       />
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

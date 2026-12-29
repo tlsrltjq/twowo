@@ -2,7 +2,7 @@ import '../../test-utils/mocks';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
-import { Alert, Linking } from 'react-native';
+import { Alert, Dimensions, FlatList, Linking, Platform } from 'react-native';
 
 import EventDetailScreen from '../../app/event/[id]';
 import { handPhotos } from '../../components/event/useEventUploads';
@@ -38,6 +38,16 @@ describe('일정 상세', () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     await tap('btn-event-place');
     expect(openURL).toHaveBeenCalledWith(`https://maps.apple.com/?q=${encodeURIComponent('성수동')}`);
+  });
+
+  it('[regression] Android 에서 지도 앱이 없으면 아무 일도 없는 대신 알려 준다', async () => {
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    await open({ placeName: '성수동' });
+    const openURL = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('No Activity found to handle Intent'));
+    await tap('btn-event-place');
+    expect(openURL).toHaveBeenCalledWith(`geo:0,0?q=${encodeURIComponent('성수동')}`);
+    expect(alert.mock.calls[0]?.[0]).toBe('지도 앱을 열지 못했어요');
+    android.restore();
   });
 
   it('시각이 없으면 날짜만, 다가오는 일정은 며칠 남았는지와 알림을 적는다', async () => {
@@ -82,6 +92,18 @@ describe('일정 사진', () => {
     await tap('btn-viewer-cover');
     await waitFor(() => expect(stored('calendarEvents/e1')!.coverPhotoId).toBe('p2'));
     expect(order()).toEqual(['p2', 'p1', 'p3']);
+  });
+
+  it('[regression] 큰 사진의 끝 장을 보는 사이에 그 사진이 지워지면 남은 끝 장으로 옮긴다', async () => {
+    ['p1', 'p2', 'p3'].forEach(id => photo(id));
+    await open({ photoIds: ['p1', 'p2', 'p3'] });
+    const { width } = Dimensions.get('window');
+    await fireEvent.scroll(screen.getByTestId('event-cover'), { nativeEvent: { contentOffset: { x: width * 2, y: 0 } } });
+    expect(screen.getByTestId('event-cover-count')).toHaveTextContent('3 / 3');
+    const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await erase('photos/p2');
+    expect(screen.getByTestId('event-cover-count')).toHaveTextContent('2 / 2');
+    expect(toOffset).toHaveBeenLastCalledWith({ offset: width, animated: false });
   });
 
   it('고른 사진이 올리는 중으로 먼저 나오고, 다 올리면 사진으로 바뀐다', async () => {

@@ -1,6 +1,6 @@
 import { Pencil, Trash2 } from 'lucide-react-native';
-import { Alert } from 'react-native';
 
+import { showAlert } from '../../core/utils/alert';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
 import { SheetAction } from '../../design-system/SheetAction';
@@ -19,7 +19,7 @@ interface RecordActionsProps {
 /** 시트 맨 아래의 고치기와 지우기 */
 export function RecordActions({ question, note, onEdit, onDelete, onDeleted }: RecordActionsProps) {
   const erase = useSubmit('record-delete', { quiet: true });
-  const confirm = () => Alert.alert(question, note, [
+  const confirm = () => showAlert(question, note, [
     { text: '그만두기', style: 'cancel' },
     { text: '지우기', style: 'destructive', onPress: () => { haptic.warning(); void erase.submit(onDelete!, onDeleted); } },
   ]);

@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProfileForm } from '../../components/profile/ProfileForm';
 import { WithMembers } from '../../components/profile/WithMembers';
 import { useCloseWhenDone } from '../../components/useCloseWhenDone';
 import { useMembers } from '../../core/members';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { useColors } from '../../design-system/ThemeContext';
 
@@ -14,7 +14,7 @@ export default function ProfileScreen() {
   const { me, partner } = useMembers();
   const close = useCloseWhenDone();
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.bg.base }]} testID="screen-profile">
+    <SafeArea style={[styles.screen, { backgroundColor: colors.bg.base }]} testID="screen-profile">
       <ScreenHeader title="프로필" onBack={() => router.back()} />
       <WithMembers padded>
         <ProfileForm
@@ -22,7 +22,7 @@ export default function ProfileScreen() {
           hint={`${partner.name}의 화면에 이 이름으로 보여요`} onSaved={close}
         />
       </WithMembers>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

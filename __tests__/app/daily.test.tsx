@@ -3,7 +3,7 @@ import '../../test-utils/mocks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Alert, Dimensions } from 'react-native';
+import { Alert, Dimensions, StyleSheet } from 'react-native';
 
 import DailyFoodScreen from '../../features/daily-food/DailyFoodScreen';
 import GratitudeScreen from '../../features/daily-gratitude/GratitudeScreen';
@@ -338,6 +338,15 @@ describe('오늘의 밥', () => {
     expect(screen.getAllByText('찍기')).toHaveLength(1);
     expect(screen.getByTestId('meal-dinner')).toHaveTextContent('찍기', { exact: false });
     expect(screen.getAllByText('아직')).toHaveLength(3);
+  });
+
+  it('[regression] 빈 칸에 사진이 들어오면 점선의 두께를 0 으로 적는다. 빼기만 하면 Android 에서 사진이 보이지 않는다', async () => {
+    await renderApp(<DailyFoodScreen />);
+    const border = () => StyleSheet.flatten(screen.getByTestId('slot-mine-dinner').props.style).borderWidth;
+    expect(border()).toBe(1);
+    await act(async () => { food('f1', 'u1', 'dinner'); });
+    await waitFor(() => expect(screen.getByLabelText('내 저녁 사진')).toBeTruthy());
+    expect(border()).toBe(0);
   });
 
   it('올리지 못한 사진은 자리에 남아, 다시 찍지 않고 다시 올릴 수 있다', async () => {

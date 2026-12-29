@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { goBack } from '../components/goBack';
 import { EmptyState } from '../design-system/EmptyState';
+import { SafeArea } from '../design-system/SafeArea';
 import { ScreenHeader } from '../design-system/ScreenHeader';
 import { useColors } from '../design-system/ThemeContext';
 import { Colors } from '../design-system/themes';
@@ -13,10 +13,10 @@ export default function NotFoundScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <SafeAreaView testID="screen-not-found" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-not-found" style={styles.screen} edges={['top']}>
       <ScreenHeader onBack={goBack} />
       <EmptyState title="앱에 없는 화면이에요" action={{ label: '돌아가기', onPress: goBack }} />
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

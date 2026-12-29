@@ -2,7 +2,6 @@ import { Href, router } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PhotoBundles } from '../../components/us/PhotoBundles';
 import { useRecords } from '../../components/us/useRecords';
@@ -16,6 +15,7 @@ import { AvatarPair } from '../../design-system/Avatar';
 import { IconButton } from '../../design-system/IconButton';
 import { OfflineStrip } from '../../design-system/OfflineStrip';
 import { Row } from '../../design-system/Row';
+import { SafeArea } from '../../design-system/SafeArea';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Text } from '../../design-system/Text';
@@ -41,7 +41,7 @@ export default function UsScreen() {
   const daily = DAILY.filter(d => isOn(d.id));
 
   return (
-    <SafeAreaView testID="screen-us" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-us" style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         <AvatarPair people={[partner, me]} size="md" />
         <View style={styles.names}>
@@ -76,7 +76,7 @@ export default function UsScreen() {
             </>
           )}
       </ScrollView>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

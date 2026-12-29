@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { AlignLeft, Bookmark, Check, ExternalLink, Gift, Link2, Plus, Undo2, Wallet } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Image, Linking, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Image, Linking, StyleSheet, View } from 'react-native';
 
 import { keepPhoto } from '../../components/form/PhotoSlot';
 import { RecordActions } from '../../components/records/RecordActions';
@@ -13,6 +12,7 @@ import { useSubmit } from '../../components/useSubmit';
 import { useLive } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { showAlert } from '../../core/utils/alert';
 import { addDaysYMD, daysBetween, getAnniversaryMarkers, toKSTYMD } from '../../core/utils/date';
 import { iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
@@ -21,6 +21,7 @@ import { haptic } from '../../design-system/haptics';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { Segment } from '../../design-system/Segment';
@@ -35,7 +36,7 @@ import { deleteWish, newWishId, saveWish, setHold, setReceived, subscribeHolds, 
 
 type Whose = 'partner' | 'me';
 const NONE: string[] = [];
-const openLink = (link: string) => { Linking.openURL(link).catch(() => Alert.alert('링크를 열지 못했어요')); };
+const openLink = (link: string) => { Linking.openURL(link).catch(() => showAlert('링크를 열지 못했어요')); };
 
 /** '11월에 받음'. 올해가 아니면 연도를 붙이고, 언제인지 모르면 '받음' */
 const receivedText = ({ receivedAt }: Wish, today: string) => {
@@ -84,7 +85,7 @@ export default function GiftWishlistScreen() {
   const next = untilNext(couple?.anniversaryDate ? since : null, today);
 
   return (
-    <SafeAreaView testID="screen-gift-wishlist" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-gift-wishlist" style={styles.screen} edges={['top']}>
       <ScreenHeader title="선물 위시리스트" onBack={() => router.back()} right={wishes && <IconButton icon={Plus} label="갖고 싶은 것 적기" onPress={() => { setWhose('me'); add(); }} testID="btn-add" />} />
       <View style={styles.top}>
         <Segment testID="whose" value={whose} onChange={setWhose} options={[{ id: 'partner', label: partner.name, name: `${partner.name}의 목록` }, { id: 'me', label: me.name, name: '내 목록' }]} />
@@ -147,7 +148,7 @@ export default function GiftWishlistScreen() {
           </>
         )}
       </Sheet>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

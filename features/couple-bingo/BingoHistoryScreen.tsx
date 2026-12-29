@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useLive, usePages } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
@@ -9,6 +8,7 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { formatDay, toKSTYMD } from '../../core/utils/date';
 import { useTodayKST } from '../../core/utils/useToday';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
@@ -47,7 +47,7 @@ export default function BingoHistoryScreen() {
   };
 
   return (
-    <SafeAreaView testID="screen-bingo-history" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-bingo-history" style={styles.screen} edges={['top']}>
       <ScreenHeader title="지난 판" onBack={() => router.back()} />
       <FlatList
         data={past.loading && past.items.length === 0 ? [] : boards} keyExtractor={b => b.id} contentContainerStyle={styles.list} onEndReached={past.loadMore} onEndReachedThreshold={0.5}
@@ -66,7 +66,7 @@ export default function BingoHistoryScreen() {
       <Sheet visible={open !== null} onClose={() => setOpen(null)} title={open ? when(open) : ''} testID="sheet-board">
         {open && <BigBoard key={open.id} board={open} about={about(open)} styles={styles} />}
       </Sheet>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

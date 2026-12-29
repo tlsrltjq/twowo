@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Facts } from '../../components/settings/Facts';
 import { LinkText } from '../../components/settings/LinkText';
@@ -11,10 +10,12 @@ import { useSubmit } from '../../components/useSubmit';
 import { leaveCouple } from '../../core/auth/session';
 import { useMembers } from '../../core/members';
 import { useOffline } from '../../core/utils/useOffline';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Button } from '../../design-system/Button';
 import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
@@ -38,9 +39,9 @@ export default function DisconnectScreen() {
   const leave = () => { haptic.warning(); void submit(leaveCouple); };
 
   return (
-    <SafeAreaView style={styles.screen} testID="screen-disconnect">
+    <SafeArea style={styles.screen} testID="screen-disconnect">
       <ScreenHeader title="연결 끊기" onBack={busy ? undefined : () => router.back()} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FormScroll style={styles.fill} contentStyle={styles.body}>
           <Facts items={[
             `${partner.name}의 앱에서도 바로 끊겨요`,
@@ -61,8 +62,8 @@ export default function DisconnectScreen() {
           {failed && <SaveFailed message="끊지 못했어요. 다시 눌러 주세요" />}
           <Button testID="btn-confirm-disconnect" label="연결 끊기" size="lg" variant="danger" onPress={leave} loading={busy} disabled={offline || !same(typed, partner.name)} />
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 
@@ -72,6 +73,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   body:   { padding: space[5], gap: space[5] },
   field:  { gap: space[1] },
   ask:    { ...typography.body, color: colors.text.primary },
-  input:  { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, borderBottomWidth: 1, borderBottomColor: colors.border.strong },
+  input:  { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingHorizontal: 0, borderBottomWidth: 1, borderBottomColor: colors.border.strong },
   footer: { padding: space[5], paddingTop: space[2], gap: space[3] },
 });

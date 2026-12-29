@@ -1,8 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { ArrowDown, Camera } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Keyboard, NativeScrollEvent, NativeSyntheticEvent, Pressable, StyleSheet, View } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
 import { useNote } from '../../components/useNote';
@@ -12,12 +11,14 @@ import { choosePhotos, PickedPhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useOffline } from '../../core/utils/useOffline';
 import { useTodayKST } from '../../core/utils/useToday';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Avatar } from '../../design-system/Avatar';
 import { Composer } from '../../design-system/Composer';
 import { haptic } from '../../design-system/haptics';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { OfflineStrip } from '../../design-system/OfflineStrip';
+import { SafeArea } from '../../design-system/SafeArea';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Spinner } from '../../design-system/Spinner';
 import { Text } from '../../design-system/Text';
@@ -151,7 +152,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
   ), [partner.name, offline, lit, openMenu, resend, drop]);
 
   return (
-    <SafeAreaView testID="screen-chat" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-chat" style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         {membersLoading ? <Skeleton width={size.avatar.md} height={size.avatar.md} style={styles.round} /> : <Avatar person={partner} />}
         <View style={styles.fill}>
@@ -162,7 +163,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
       <OfflineStrip />
       {pinned && <PinnedLine message={pinned} busy={going} onPress={() => { void goToPinned(pinned); }} onMenu={() => openMenu(pinned)} />}
 
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <View style={styles.fill}>
           {data.length > 0 ? (
             <FlatList
@@ -199,7 +200,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
           {note !== null && <View style={styles.note} pointerEvents="none"><Text style={styles.noteText} testID="chat-note">{note}</Text></View>}
         </View>
         <Say onText={say} onPhotos={showPhotos} />
-      </KeyboardAvoidingView>
+      </AboveKeyboard>
 
       <MessageSheet
         message={menu?.message ?? null} whole={menu?.whole ?? false} from={menu?.message.senderId === uid ? me.name : partner.name} today={today}
@@ -207,7 +208,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
         onClose={() => setMenu(null)} onHeart={heart} onCopy={copy} onPin={pin}
       />
       <PhotoViewer photos={photos} startId={viewing} onClose={() => setViewing(null)} total={chat.hasMore ? null : photos.length} />
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

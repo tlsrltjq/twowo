@@ -1,10 +1,11 @@
 import { Check } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
 import { Member, useMembers } from '../../core/members';
+import { showAlert } from '../../core/utils/alert';
 import { eulReul, euroRo } from '../../core/utils/josa';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
@@ -38,7 +39,7 @@ export function Choosing({ round, candidates }: { round: VoteSession; candidates
   const name = chosen && (chosen.title.length > SHORT ? '여기로' : euroRo(chosen.title));
 
   const confirm = () => { if (chosen) void vote.submit(() => castVote(round.id, me.uid, chosen, [me.uid, partner.uid]), () => setTouched(null)); };
-  const askToStop = () => Alert.alert('고르기를 그만둘까요?', '후보는 그대로 남아요', [
+  const askToStop = () => showAlert('고르기를 그만둘까요?', '후보는 그대로 남아요', [
     { text: '계속 고르기', style: 'cancel' },
     { text: '그만두기', style: 'destructive', onPress: () => { haptic.warning(); void stop.submit(() => cancelRound(round.id, me.uid)); } },
   ]);

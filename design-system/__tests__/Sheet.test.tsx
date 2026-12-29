@@ -1,7 +1,7 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { AppState, Platform, Text, TextInput } from 'react-native';
 
 import { Sheet } from '../Sheet';
 
@@ -71,5 +71,47 @@ describe('Sheet', () => {
     await view.rerender(closed);
     await act(async () => { jest.advanceTimersByTime(1000); });
     expect(screen.queryByText('안쪽')).toBeNull();
+  });
+
+  describe('글 칸을 고른 채로 열 때', () => {
+    const input = { blur: jest.fn(), focus: jest.fn(), measureLayout: jest.fn() };
+    let front: (() => void) | undefined;
+    beforeEach(() => {
+      jest.clearAllMocks(); front = undefined;
+      jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(input as never);
+      jest.spyOn(AppState, 'addEventListener').mockImplementation((type, listener) => { if (type === 'blur') front = listener as () => void; return { remove: jest.fn() } as never; });
+    });
+    afterEach(() => { jest.restoreAllMocks(); });
+    const withInput = (visible = true) => <Sheet visible={visible} onClose={onClose} testID="sheet"><TextInput testID="input" /></Sheet>;
+    /** 고른 것은 안쪽부터 바깥까지 차례로 전해진다. fireEvent 는 처음 만난 곳에서 멈춘다. */
+    const choose = () => act(async () => { for (let at: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('input'); at; at = at.parent) at.props.onFocus?.({ nativeEvent: {} }); });
+
+    it('[regression] Android 는 시트의 창이 앞에 나온 뒤 한 번 더 골라야 자판이 올라온다', async () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      const view = await render(withInput());
+      await choose();
+      expect(input.focus).not.toHaveBeenCalled();
+      await act(async () => { front!(); });
+      expect(input.blur).toHaveBeenCalledTimes(1);
+      expect(input.focus).toHaveBeenCalledTimes(1);
+      // 다시 고르면서 온 focus 에는 또 부르지 않는다
+      await choose();
+      expect(input.focus).toHaveBeenCalledTimes(1);
+
+      // 창이 먼저 나온 때도 같다
+      await view.rerender(withInput(false));
+      await view.rerender(withInput());
+      await act(async () => { front!(); });
+      expect(input.focus).toHaveBeenCalledTimes(1);
+      await choose();
+      expect(input.focus).toHaveBeenCalledTimes(2);
+    });
+
+    it('iOS 는 스스로 올라오므로 건드리지 않는다', async () => {
+      await render(withInput());
+      await choose();
+      expect(front).toBeUndefined();
+      expect(input.focus).not.toHaveBeenCalled();
+    });
   });
 });

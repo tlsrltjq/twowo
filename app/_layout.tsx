@@ -11,6 +11,7 @@ import { LogBox, Platform, Settings } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Crashed } from '../components/Crashed';
+import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { Reminders } from '../components/Reminders';
 import { useOpening, usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
@@ -112,6 +113,7 @@ function RootLayout() {
           <Stack.Screen name="+not-found" />
         </Stack>
         <Reminders />
+        {Platform.OS === 'android' && <PhotoSourceSheet />}
         </MealUploadsProvider>
         </MembersProvider>
       </GestureHandlerRootView>

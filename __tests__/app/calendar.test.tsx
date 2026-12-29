@@ -2,6 +2,7 @@ import '../../test-utils/mocks';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import CalendarScreen from '../../app/(tabs)/calendar';
 import { clearPhotoCache } from '../../core/photos';
@@ -91,6 +92,18 @@ describe('[BR-16] 달력 칸', () => {
     expect(screen.queryByTestId('day-2026-12-26-photo')).toBeNull();
     expect(screen.getByTestId('day-2026-12-24').props.accessibilityLabel).toBe('12월 24일 목요일, 일정 1개, 사진 있음');
     expect(screen.queryByTestId('day-2026-12-25-dot')).toBeNull();
+  });
+
+  it('[regression] 고른 날의 테두리가 사라질 때 두께를 0 으로 적는다. 빼기만 하면 Android 에서 그 칸이 사진과 숫자까지 비어 버린다', async () => {
+    seed('photos/p1', { coupleId: 'c1', thumbUrl: THUMB });
+    event('2026-12-24', '데이트', { photoIds: ['p1'] });
+    await renderApp(<CalendarScreen />);
+    await waitFor(() => expect(screen.getByTestId('day-2026-12-24-photo')).toBeTruthy());
+    const border = () => StyleSheet.flatten(screen.getByTestId('day-2026-12-24-box').props.style).borderWidth;
+    await tap('day-2026-12-24');
+    expect(border()).toBe(2);
+    await tap('day-2026-12-25');
+    expect(border()).toBe(0);
   });
 
   it('고른 날을 다시 누르면 그 달의 목록이 나온다', async () => {

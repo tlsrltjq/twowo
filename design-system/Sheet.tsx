@@ -1,14 +1,16 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AboveKeyboard } from './AboveKeyboard';
 import { FormScroll } from './FormScroll';
 import { Text } from './Text';
 import { useColors } from './ThemeContext';
 import { Colors } from './themes';
 import { radius, space, typography } from './tokens';
 import { useBottomInset } from './useBottomInset';
+import { useSheetKeyboard } from './useSheetKeyboard';
 
 interface SheetProps {
   visible: boolean;
@@ -34,6 +36,7 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const bottom = useBottomInset(space[5]);
+  const onFocus = useSheetKeyboard(visible);
   const { height } = useWindowDimensions();
   // 닫은 뒤에도 다 내려갈 때까지는 남겨 둔다.
   const [mounted, setMounted] = useState(visible);
@@ -76,7 +79,7 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, dim]}>
           <Pressable style={styles.fill} onPress={requestClose} accessibilityLabel="닫기" testID={testID ? `${testID}-backdrop` : undefined} />
         </Animated.View>
@@ -90,11 +93,11 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
             <View style={styles.handle} />
             {title !== undefined && <Text style={styles.title} accessibilityRole="header">{title}</Text>}
           </View>
-          <FormScroll bounces={false} contentStyle={styles.content}>
+          <FormScroll bounces={false} contentStyle={styles.content} {...(onFocus && { onFocus })}>
             {visible ? children : kept.current}
           </FormScroll>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </AboveKeyboard>
     </Modal>
   );
 }

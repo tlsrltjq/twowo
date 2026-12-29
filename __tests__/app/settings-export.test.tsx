@@ -1,7 +1,7 @@
 import '../../test-utils/mocks';
 
 import { screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import SettingsScreen from '../../app/settings/index';
 import { buildCoupleExport } from '../../core/export/coupleExport';
@@ -34,6 +34,20 @@ it('[BR-1] 무엇이 담기는지 묻고 나서 모으고, 저장할 곳을 고�
   expect(buildCoupleExport).toHaveBeenCalledWith('c1', 'u1');
   expect(shareCoupleExport).toHaveBeenCalledTimes(1);
   expect(screen.getByText('기록과 사진을 파일 하나로 저장해요')).toBeTruthy();
+});
+
+it('[BR-4] Android 는 폴더를 고르면 말없이 끝나므로 저장했다고 알린다. 그만두면 알리지 않는다', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  collected();
+  await renderApp(<SettingsScreen />);
+  (shareCoupleExport as jest.Mock).mockResolvedValueOnce(true);
+  await tap('btn-export-records');
+  await answerAlert(alert, '파일 만들기');
+  expect(lastAlert()[0]).toBe('파일로 저장했어요');
+  (shareCoupleExport as jest.Mock).mockResolvedValueOnce(false);
+  await tap('btn-export-records');
+  await answerAlert(alert, '파일 만들기');
+  expect(lastAlert()[0]).toBe('기록을 파일로 저장할까요?');
 });
 
 it('[BR-2/4] 사진 원본이 빠지면 몇 장인지 알리고, 그만두면 파일을 만들지 않는다', async () => {

@@ -1,8 +1,7 @@
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 
 import { PasswordInput } from '../../components/form/PasswordInput';
 import { goBack } from '../../components/goBack';
@@ -15,12 +14,15 @@ import { authCode, isWrongPassword } from '../../core/auth/errors';
 import { removeAccount } from '../../core/auth/session';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { showAlert } from '../../core/utils/alert';
 import { iGa, waGwa } from '../../core/utils/josa';
 import { useOffline } from '../../core/utils/useOffline';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Button } from '../../design-system/Button';
 import { FormScroll } from '../../design-system/FormScroll';
 import { haptic } from '../../design-system/haptics';
 import { SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
@@ -45,13 +47,13 @@ export default function DeleteAccountScreen() {
   const { submit, busy, why } = useSubmit('delete-account', { quiet: true, patient: true });
   usePreventRemove(busy, () => {});
 
-  const remove = () => { haptic.warning(); void submit(() => removeAccount(password), () => Alert.alert('계정을 지웠어요')); };
+  const remove = () => { haptic.warning(); void submit(() => removeAccount(password), () => showAlert('계정을 지웠어요')); };
   const them = connected ? partner.name : '상대';
 
   return (
-    <SafeAreaView style={styles.screen} testID="screen-delete-account">
+    <SafeArea style={styles.screen} testID="screen-delete-account">
       <ScreenHeader title="계정 삭제" onBack={busy || pending ? undefined : goBack} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FormScroll style={styles.fill} contentStyle={styles.body}>
           {pending ? (
             <View style={styles.texts}>
@@ -77,8 +79,8 @@ export default function DeleteAccountScreen() {
           <Button testID="btn-confirm-delete" label={pending ? '마저 지우기' : '계정 삭제'} size="lg" variant="danger" onPress={remove} loading={busy} disabled={offline || password === ''} />
           {pending && <Button testID="btn-signout" label="로그아웃하고 나중에 하기" variant="ghost" onPress={signOut} disabled={busy} />}
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 

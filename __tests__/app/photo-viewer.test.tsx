@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import { Heart } from 'lucide-react-native';
 import { ComponentProps, useState } from 'react';
-import { Alert, Dimensions } from 'react-native';
+import { Alert, Dimensions, FlatList } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
 import { clearPhotoCache } from '../../core/photos';
@@ -103,6 +103,22 @@ it('[BR-PV2] 지우지 못하면 알리고 사진은 그대로다. 마지막 한
   expect(close).not.toHaveBeenCalled();
   await screen.rerender(<PhotoViewer photos={[]} startId="a" onClose={close} />);
   expect(close).toHaveBeenCalled();
+});
+
+it('[regression] 보던 끝 사진이 없어지면 빈 자리에 남지 않고 남은 끝 사진으로 옮긴다', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+  function Live() {
+    const [photos, setPhotos] = useState(PHOTOS);
+    return <PhotoViewer photos={photos} startId="a" onClose={close} onDelete={async p => setPhotos(all => all.filter(x => x.id !== p.id))} />;
+  }
+  await renderApp(<Live />);
+  await tap('btn-viewer-delete'); await answerAlert(alert, '지우기');
+  expect(screen.getByTestId('viewer-count')).toHaveTextContent('1 / 2');
+  expect(toOffset).not.toHaveBeenCalled(); // 뒤에 사진이 있으면 그 사진이 제자리로 온다
+  await page(1);
+  await tap('btn-viewer-delete'); await answerAlert(alert, '지우기');
+  expect(toOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
 });
 
 it('[BR-PV3] 대표 사진은 지금 것이 아닐 때만 걸 수 있다', async () => {

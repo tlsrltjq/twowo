@@ -1,8 +1,9 @@
 import { act } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { ActionSheetIOS, Alert, Keyboard } from 'react-native';
+import { ActionSheetIOS, Alert, Keyboard, Platform } from 'react-native';
 
 import { choosePhoto, choosePhotos, pickPhotos } from '../pick';
+import { usePhotoSourceAsking } from '../source';
 
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn(),
@@ -76,4 +77,39 @@ it('카메라를 허용하지 않았으면 설정에서 켜는 방법을 알린�
   await expect(picking).resolves.toBeNull();
   expect(alert.mock.calls[0]![0]).toBe('설정에서 카메라를 허용해 주세요');
   expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
+});
+
+describe('Android', () => {
+  beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'android'); });
+  const asking = () => usePhotoSourceAsking.getState().asking;
+
+  it('[regression] 고를 것이 넷이어도 다 보이게 시스템 창 대신 앱의 시트로 묻는다. 시스템 창은 단추를 세 개까지만 보여 준다', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const picking = choosePhoto({ removable: true });
+    await act(async () => {});
+    expect(asking()?.sources).toEqual(['album', 'camera', 'remove']);
+    expect(sheet).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+    await act(async () => { asking()!.answer('remove'); });
+    await expect(picking).resolves.toBe('remove');
+    expect(asking()).toBeNull();
+  });
+
+  it('묻는 사이 다른 자리에서 또 물으면 앞의 것은 그만둔 것으로 친다', async () => {
+    const first = choosePhotos(10);
+    await act(async () => {});
+    const second = choosePhoto();
+    await act(async () => {});
+    await expect(first).resolves.toEqual([]);
+    await act(async () => { asking()!.answer(null); });
+    await expect(second).resolves.toBeNull();
+  });
+
+  it('고른 사진을 받지 못한 까닭에 iCloud 를 말하지 않는다', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    (ImagePicker.launchImageLibraryAsync as jest.Mock).mockRejectedValue(new Error('no such file'));
+    await expect(pickPhotos()).resolves.toEqual([]);
+    expect(alert).toHaveBeenCalledWith('사진을 가져오지 못했어요', expect.stringContaining('Google 포토'), expect.anything(), expect.anything());
+  });
 });

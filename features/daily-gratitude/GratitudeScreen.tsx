@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { Lock } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useDailyText } from '../../components/useDailyText';
 import { useLive, usePages } from '../../core/firestore-hooks';
@@ -11,9 +10,11 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { formatDayLong } from '../../core/utils/date';
 import { eulReul, iGa } from '../../core/utils/josa';
 import { useTodayKST } from '../../core/utils/useToday';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { SectionHeader } from '../../design-system/SectionHeader';
 import { SkeletonBlock } from '../../design-system/Skeleton';
@@ -47,9 +48,9 @@ export default function GratitudeScreen() {
   const readFailed = membersFailed || mine.failed || theirs.failed;
 
   return (
-    <SafeAreaView testID="screen-daily-gratitude" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-daily-gratitude" style={styles.screen} edges={['top']}>
       <ScreenHeader title="오늘의 고마움" onBack={() => router.back()} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AboveKeyboard style={styles.fill}>
         <FlatList
           data={history.items}
           keyExtractor={d => d.date}
@@ -107,8 +108,8 @@ export default function GratitudeScreen() {
               : history.loading || history.more ? <View style={styles.more}><SkeletonBlock lines={2} /></View> : null
           }
         />
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </AboveKeyboard>
+    </SafeArea>
   );
 }
 
@@ -147,7 +148,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   body:     { paddingHorizontal: space[5], paddingBottom: space[8] },
   today:    { gap: space[5], paddingTop: space[2] },
   form:     { gap: space[2] },
-  input:    { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.touch * 2, textAlignVertical: 'top', borderBottomWidth: 1, borderBottomColor: colors.border.strong, paddingVertical: space[2] },
+  input:    { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.touch * 2, textAlignVertical: 'top', borderBottomWidth: 1, borderBottomColor: colors.border.strong, paddingVertical: space[2], paddingHorizontal: 0 },
   count:    { ...typography.tiny, color: colors.text.muted, alignSelf: 'flex-end' },
   entry:    { gap: space[2] },
   hidden:   { backgroundColor: colors.bg.subtle, borderRadius: radius.lg, padding: space[4], gap: space[3] },

@@ -1,11 +1,12 @@
 import { Camera, Pencil, Undo2 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { RecordBy } from '../../components/records/RecordBy';
 import { RecordPhoto } from '../../components/records/RecordPhoto';
 import { useSubmit } from '../../components/useSubmit';
 import { choosePhoto, PickedPhoto } from '../../core/photos/pick';
+import { showAlert } from '../../core/utils/alert';
 import { formatDay, toKSTYMD } from '../../core/utils/date';
 import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
@@ -57,7 +58,7 @@ export function CellSheet({ board, index, cell, onCheck, onUncheck, onClose }: C
   const undo = () => { onUncheck(); onClose(); };
   const askUndo = () => {
     if (!cell.photo) { undo(); return; }
-    Alert.alert('되돌릴까요?', '붙인 사진도 함께 지워져요', [{ text: '그만두기', style: 'cancel' }, { text: '되돌리기', style: 'destructive', onPress: undo }]);
+    showAlert('되돌릴까요?', '붙인 사진도 함께 지워져요', [{ text: '그만두기', style: 'cancel' }, { text: '되돌리기', style: 'destructive', onPress: undo }]);
   };
 
   // 고치는 사이 상대가 그 칸을 했으면 고칠 수 없다. 한 칸의 모습으로 바뀐다.
@@ -103,7 +104,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   texts: { gap: space[1] },
   name:  { ...typography.title2, color: colors.text.primary },
   hint:  { ...typography.caption, color: colors.text.secondary },
-  input: { ...typography.title2, lineHeight: undefined, minHeight: size.row, color: colors.text.primary, borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
+  input: { ...typography.title2, lineHeight: undefined, minHeight: size.row, paddingHorizontal: 0, color: colors.text.primary, borderBottomWidth: hairline, borderBottomColor: colors.border.strong },
   count: { ...typography.tiny, color: colors.text.muted, alignSelf: 'flex-end', paddingTop: space[1] },
   over:  { color: colors.status.danger },
 });

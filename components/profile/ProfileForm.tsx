@@ -1,10 +1,11 @@
 import { Camera } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { NAME_MAX, saveProfile } from '../../core/couple/profile';
 import { choosePhoto } from '../../core/photos/pick';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { FormScroll } from '../../design-system/FormScroll';
@@ -46,7 +47,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
   const save = () => { if (uid && ready) void submit(() => saveProfile(uid, { name, ...(photoUri === undefined ? {} : { photoUri }) }), onSaved); };
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <AboveKeyboard style={styles.fill}>
       <FormScroll contentStyle={styles.body} showRest>
         {heading !== undefined && <Text style={styles.heading} accessibilityRole="header">{heading}</Text>}
         <Pressable testID="btn-profile-photo" onPress={changePhoto} disabled={saving} accessibilityRole="button" accessibilityLabel="프로필 사진 바꾸기" style={styles.photo}>
@@ -74,7 +75,7 @@ export function ProfileForm({ initialName, initialPhoto, hint, heading, submitLa
         {failed && <SaveFailed />}
         <Button testID="btn-profile-save" label={submitLabel} size="lg" onPress={save} loading={saving} disabled={!ready} />
       </View>
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 

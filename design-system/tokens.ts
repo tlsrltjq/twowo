@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export const colors = {
   bg: {
     base: '#FFFFFF',
@@ -29,12 +31,18 @@ export const colors = {
   overlay: 'rgba(17,17,17,0.4)',
 } as const;
 
+/**
+ * 굵기는 글꼴 파일이 이미 가지고 있다(Pretendard-Bold). Android 는 700 부터 '글꼴이름_bold' 라는 다른 글꼴을 찾다가,
+ * 없으면 휴대폰의 기본 글꼴로 그린다. 그 아래로 적으면 이 파일 그대로 그린다.
+ */
+const BOLD = Platform.OS === 'android' ? '600' as const : '700' as const;
+
 /** 크기 기준은 docs/specs/redesign.md 의 "크기" 표. 화면에서는 숫자를 직접 쓰지 않는다. */
 export const typography = {
   /** 함께한 일수, 초대 코드 같은 큰 숫자. 화면당 한 번만. */
-  display:  { fontSize: 34, lineHeight: 42, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
+  display:  { fontSize: 34, lineHeight: 42, fontWeight: BOLD, fontFamily: 'Pretendard-Bold' },
   /** 화면 제목 */
-  title1:   { fontSize: 22, lineHeight: 30, fontWeight: '700' as const, fontFamily: 'Pretendard-Bold' },
+  title1:   { fontSize: 22, lineHeight: 30, fontWeight: BOLD, fontFamily: 'Pretendard-Bold' },
   /** 화면의 주인공 문장, 상세 제목 */
   title2:   { fontSize: 20, lineHeight: 28, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
   /** 크게 쓰는 한 줄 입력, 머리말 이름 */
@@ -59,6 +67,8 @@ export const size = {
   row:   54,
   /** 목록의 사진 썸네일 */
   thumb: 40,
+  /** 아래 탭 막대. 시스템 자리(홈 막대나 단추)는 따로 더한다. */
+  tabBar: 49,
   /** 오늘 탭 커버 사진 높이 */
   cover: 216,
   /** 채팅 사진의 가로. 세로는 4:3 */

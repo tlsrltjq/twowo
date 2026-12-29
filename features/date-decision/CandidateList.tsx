@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { useAttempt } from '../../components/useAttempt';
 import { useSubmit } from '../../components/useSubmit';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { Chip } from '../../design-system/Chip';
@@ -64,7 +65,7 @@ export function CandidateList({ candidates, draft, onDraft, last, onOpenLast }: 
   };
 
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <AboveKeyboard style={styles.fill}>
       <FlatList
         testID="candidate-list" data={candidates} keyExtractor={c => c.id} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
@@ -97,7 +98,7 @@ export function CandidateList({ candidates, draft, onDraft, last, onOpenLast }: 
           </View>
         )}
       />
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 

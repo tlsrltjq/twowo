@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+
+import { showAlert } from '../../core/utils/alert';
 
 export interface RecordSheet<P> {
   mode: 'view' | 'form' | null;
@@ -34,7 +35,7 @@ export function useRecordSheet<P = never>(ids: string[] | undefined): RecordShee
     if (asking.current) return;
     asking.current = true;
     const answered = (then?: () => void) => () => { asking.current = false; then?.(); };
-    Alert.alert('쓰던 내용을 버릴까요?', undefined, [
+    showAlert('쓰던 내용을 버릴까요?', undefined, [
       { text: '계속 쓰기', style: 'cancel', onPress: answered() },
       { text: '버리기', style: 'destructive', onPress: answered(close) },
     ]);

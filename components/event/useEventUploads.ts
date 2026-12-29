@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 
 import { CalendarEvent } from '../../core/calendar';
 import { PickedPhoto } from '../../core/photos/pick';
 import { newPhotoId, uploadPhoto } from '../../core/storage';
+import { showAlert } from '../../core/utils/alert';
 import { RecordError } from '../../core/utils/putDoc';
 import { haptic } from '../../design-system/haptics';
 
@@ -30,7 +30,7 @@ const takeHanded = (eventId: string): HandedPhoto[] => {
 type Target = Pick<CalendarEvent, 'id' | 'coupleId' | 'title'>;
 
 /** 상세를 떠난 뒤의 실패는 그 자리에 표시할 수 없어 창으로 알린다. 다시 올리기는 일정을 열어 그 사진들을 넘긴다. */
-const askToRetry = (to: Target, lost: PendingPhoto[]) => Alert.alert(lost.length > 1 ? `사진 ${lost.length}장을 올리지 못했어요` : '사진을 올리지 못했어요', to.title, [
+const askToRetry = (to: Target, lost: PendingPhoto[]) => showAlert(lost.length > 1 ? `사진 ${lost.length}장을 올리지 못했어요` : '사진을 올리지 못했어요', to.title, [
   { text: '닫기', style: 'cancel' },
   { text: '다시 올리기', onPress: () => { handPhotos(to.id, lost); router.push(`/event/${to.id}`); } },
 ]);

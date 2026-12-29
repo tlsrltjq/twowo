@@ -58,9 +58,9 @@ export function LineInput<T extends FieldValues>({ control, name, label, placeho
 const makeStyles = (colors: Colors) => StyleSheet.create({
   line:  { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], minHeight: size.row, borderBottomWidth: hairline, borderBottomColor: colors.border.subtle },
   fill:  { flex: 1 },
-  big:   { ...typography.title2, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingVertical: space[2] },
-  input: { ...typography.body, lineHeight: undefined, minHeight: size.row, color: colors.text.primary, paddingVertical: space[4] },
-  tall:  { minHeight: size.row * 2 },
+  big:   { ...typography.title2, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingVertical: space[2], paddingHorizontal: 0 },
+  input: { ...typography.body, lineHeight: undefined, minHeight: size.row, color: colors.text.primary, paddingVertical: space[4], paddingHorizontal: 0 },
+  tall:  { minHeight: size.row * 2, textAlignVertical: 'top' },
   error: { ...typography.caption, color: colors.status.danger, paddingBottom: space[3] },
   hint:  { ...typography.caption, color: colors.text.muted, paddingBottom: space[3] },
 });

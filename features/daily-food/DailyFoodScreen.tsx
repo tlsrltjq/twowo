@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { Camera, Heart, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer, ViewerAction, ViewerPhoto } from '../../components/PhotoViewer';
@@ -17,6 +16,7 @@ import { Avatar } from '../../design-system/Avatar';
 import { Chip } from '../../design-system/Chip';
 import { haptic } from '../../design-system/haptics';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Skeleton } from '../../design-system/Skeleton';
 import { Text } from '../../design-system/Text';
@@ -91,7 +91,7 @@ export default function DailyFoodScreen() {
   };
 
   return (
-    <SafeAreaView testID="screen-daily-food" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-daily-food" style={styles.screen} edges={['top']}>
       <ScreenHeader title="오늘의 밥" onBack={() => router.back()} />
       <View>
         <FlatList
@@ -148,7 +148,7 @@ export default function DailyFoodScreen() {
 
       <PhotoViewer photos={photos} startId={viewing} onClose={() => setViewing(null)} actions={actions} {...(isToday ? { onDelete: (p: ViewerPhoto) => deleteFood(p.id) } : {})} />
       {camera.element}
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 
@@ -235,7 +235,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   person:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2] },
   name:        { ...typography.caption, color: colors.text.secondary, flexShrink: 1 },
   skeleton:    { flex: 1, height: undefined, aspectRatio: 4 / 3, borderRadius: radius.lg },
-  cell:        { flex: 1, aspectRatio: 4 / 3, borderRadius: radius.lg, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: space[1] },
+  // borderWidth 0: 점선이 사라진 칸을 Android 가 통째로 잘라 내지 않게 한다(FRONTEND_RULES).
+  cell:        { flex: 1, aspectRatio: 4 / 3, borderRadius: radius.lg, borderWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: space[1] },
   empty:       { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border.strong },
   now:         { borderColor: colors.accent.primary },
   hint:        { ...typography.caption, color: colors.text.muted },

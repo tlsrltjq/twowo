@@ -31,7 +31,7 @@ interface ComposerProps {
   testID?: string;
 }
 
-/** 화면 아래에 고정하는 한 줄 입력. 화면은 이 위를 KeyboardAvoidingView 로 감싼다. */
+/** 화면 아래에 고정하는 한 줄 입력. 화면은 이 위를 AboveKeyboard 로 감싼다. */
 export function Composer({ value, onChange, onSubmit, placeholder, maxLength, submitLabel, busy = false, failed, onCancel, above, left, overTabs = false, autoFocus = false, testID = 'composer' }: ComposerProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);

@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { AlignLeft, Clock, Link2, Music, Plus, UserRound } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Linking, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Linking, StyleSheet, View } from 'react-native';
 
 import { RecordActions } from '../../components/records/RecordActions';
 import { RecordBy } from '../../components/records/RecordBy';
@@ -11,6 +10,7 @@ import { useRecordSheet } from '../../components/records/useRecordSheet';
 import { useGrowing } from '../../core/firestore-hooks';
 import { useMembers } from '../../core/members';
 import { useAuthStore } from '../../core/stores/auth.store';
+import { showAlert } from '../../core/utils/alert';
 import { iGa } from '../../core/utils/josa';
 import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
@@ -18,6 +18,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
 import { Row } from '../../design-system/Row';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
@@ -28,7 +29,7 @@ import { hairline, radius, size, space, typography } from '../../design-system/t
 import { countSongs, deleteSong, listenAt, newSongId, saveSong, Song, songSchema, subscribeSongs } from './index';
 
 const STEP = 60;
-const openSong = (song: Song) => { Linking.openURL(listenAt(song)).catch(() => Alert.alert('열지 못했어요')); };
+const openSong = (song: Song) => { Linking.openURL(listenAt(song)).catch(() => showAlert('열지 못했어요')); };
 
 /** 플레이리스트. 나중에 넣은 노래가 위에 오고, 맨 위의 노래만 메모를 펼쳐 둔다. */
 export default function OurPlaylistScreen() {
@@ -42,7 +43,7 @@ export default function OurPlaylistScreen() {
   const shown = songs?.find(s => s.id === id);
 
   return (
-    <SafeAreaView testID="screen-playlist" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-playlist" style={styles.screen} edges={['top']}>
       <ScreenHeader
         title="플레이리스트" {...(list.total ? { sub: `${list.total}곡` } : {})} onBack={() => router.back()}
         right={songs && <IconButton icon={Plus} label="노래 넣기" onPress={() => add()} testID="btn-add" />}
@@ -85,7 +86,7 @@ export default function OurPlaylistScreen() {
           </>
         )}
       </Sheet>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

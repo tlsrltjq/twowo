@@ -111,7 +111,7 @@ function WeekDots({ person, days, moods, styles }: { person: Member; days: strin
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  memo:     { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, borderBottomWidth: 1, borderBottomColor: colors.border.strong },
+  memo:     { ...typography.title3, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingHorizontal: 0, borderBottomWidth: 1, borderBottomColor: colors.border.strong },
   count:    { ...typography.tiny, color: colors.text.muted, alignSelf: 'flex-end', marginTop: space[1] },
   chips:    { flexDirection: 'row', gap: space[2] },
   meet:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: size.touch },

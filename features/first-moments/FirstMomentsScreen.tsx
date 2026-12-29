@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LargePhoto } from '../../components/LargePhoto';
 import { RecordActions } from '../../components/records/RecordActions';
@@ -18,6 +17,7 @@ import { useTodayKST } from '../../core/utils/useToday';
 import { Button } from '../../design-system/Button';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { SkeletonBlock } from '../../design-system/Skeleton';
@@ -49,7 +49,7 @@ export default function FirstMomentsScreen() {
   const when = (date: string, from: string) => [formatDayLong(date, from), dayOfUs(date, base)].filter(Boolean).join(' · ');
 
   return (
-    <SafeAreaView testID="screen-first-moments" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-first-moments" style={styles.screen} edges={['top']}>
       <ScreenHeader title="처음 한 것들" onBack={() => router.back()} right={items && <IconButton icon={Plus} label="처음 남기기" onPress={() => add()} testID="btn-add" />} />
       {list.failed ? <View style={styles.pad}><LoadFailed onRetry={list.retry} /></View>
         : !items ? <View style={styles.pad}><SkeletonBlock lines={5} /></View>
@@ -95,7 +95,7 @@ export default function FirstMomentsScreen() {
           </>
         )}
       </Sheet>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

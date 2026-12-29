@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { History } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSubmit } from '../../components/useSubmit';
 import { useLive } from '../../core/firestore-hooks';
@@ -11,6 +10,7 @@ import { useAuthStore } from '../../core/stores/auth.store';
 import { Button } from '../../design-system/Button';
 import { IconButton } from '../../design-system/IconButton';
 import { LoadFailed, SaveFailed } from '../../design-system/LoadFailed';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Sheet } from '../../design-system/Sheet';
 import { Skeleton } from '../../design-system/Skeleton';
@@ -35,7 +35,7 @@ export default function BingoScreen() {
   const current = boards.data?.current;
 
   return (
-    <SafeAreaView testID="screen-bingo" style={styles.screen} edges={['top']}>
+    <SafeArea testID="screen-bingo" style={styles.screen} edges={['top']}>
       <ScreenHeader title="데이트 빙고" onBack={() => router.back()} right={<IconButton icon={History} label="지난 판" onPress={() => router.push('/(features)/bingo-history')} testID="btn-history" />} />
       <ScrollView contentContainerStyle={styles.body}>
         {boards.failed ? <LoadFailed onRetry={boards.retry} />
@@ -43,7 +43,7 @@ export default function BingoScreen() {
           : current === null ? <NoBoard width={width} styles={styles} />
           : <Playing key={current.id} board={current} width={width} styles={styles} />}
       </ScrollView>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

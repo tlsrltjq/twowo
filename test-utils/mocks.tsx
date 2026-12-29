@@ -34,7 +34,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   const { Text, View } = require('react-native');
-  const Tabs = ({ children }: { children: ReactNode }) => <View>{children}</View>;
+  const Tabs = ({ children, screenOptions }: { children: ReactNode; screenOptions: { tabBarStyle: object } }) => <View testID="tab-bar" style={screenOptions.tabBarStyle}>{children}</View>;
   Tabs.Screen = function Screen({ options }: { options: { tabBarAccessibilityLabel: string; tabBarButton: (p: object) => ReactNode; tabBarIcon: (p: object) => ReactNode } }) {
     return <View>{options.tabBarButton({ children: options.tabBarIcon({ color: 'black' }), accessibilityLabel: options.tabBarAccessibilityLabel })}</View>;
   };

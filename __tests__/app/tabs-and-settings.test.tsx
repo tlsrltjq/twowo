@@ -1,12 +1,13 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import TabsLayout from '../../app/(tabs)/_layout';
 import FeaturesScreen from '../../app/settings/features';
 import SinceScreen from '../../app/settings/since';
 import { setSince } from '../../core/couple/since';
+import { size, typography } from '../../design-system/tokens';
 import { answerWrites, cover, failNextWrite, holdWrites, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); });
@@ -18,6 +19,20 @@ describe('탭', () => {
   it('[BR-TB1] 네 탭이 정해진 순서로 있다', async () => {
     await renderApp(<TabsLayout />);
     expect(['today', 'chat', 'calendar', 'us'].map(id => screen.getByTestId(`tab-${id}`).props.accessibilityLabel)).toEqual(['오늘', '채팅', '캘린더', '우리']);
+  });
+
+  it('[regression] Android 에서 글자를 키우면 탭 이름이 아래 시스템 단추에 가려지지 않게 막대도 높아진다', async () => {
+    const height = () => StyleSheet.flatten(screen.getByTestId('tab-bar').props.style).height;
+    const text = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
+    await renderApp(<TabsLayout />);
+    expect(height()).toBeUndefined(); // iOS 는 기본 높이 그대로
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    await screen.rerender(<TabsLayout key="android" />);
+    expect(height()).toBe(size.tabBar + typography.tiny.lineHeight);
+    text.mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 1 });
+    await screen.rerender(<TabsLayout key="android-1" />);
+    expect(height()).toBe(size.tabBar);
+    android.restore();
   });
 
   it('[BR-TB2] 읽지 않은 말이 있으면 채팅에 점이 붙고, 소리로도 알 수 있다', async () => {
@@ -103,6 +118,24 @@ describe('사귄 날', () => {
     expect(router.back).not.toHaveBeenCalled();
     await refocus();
     expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('[regression] Android 의 달력은 창이라, 닫은 뒤에도 고른 날이 보이고 그것을 눌러 다시 연다', async () => {
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    await renderApp(<SinceScreen />);
+    expect(screen.getByLabelText('날짜 2026년 1월 15일')).toBeTruthy();
+    expect(screen.queryByTestId('picker-since')).toBeNull(); // 들어오자마자 창이 뜨지 않는다
+    await tap('input-since');
+    await fireEvent(screen.getByTestId('picker-since'), 'dismiss');
+    expect(screen.queryByTestId('picker-since')).toBeNull();
+    await tap('input-since');
+    await pickOn('picker-since', 2026, 12, 1);
+    expect(screen.queryByTestId('picker-since')).toBeNull();
+    expect(screen.getByLabelText('날짜 2026년 12월 1일')).toBeTruthy();
+    expect(screen.getByLabelText('28일째')).toBeTruthy();
+    await tap('btn-since-save', 2);
+    expect(router.back).toHaveBeenCalledTimes(1);
+    android.restore();
   });
 
   it('[BR-AN1] 아직 오지 않은 날은 정할 수 없다', async () => {

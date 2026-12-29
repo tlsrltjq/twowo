@@ -1,7 +1,8 @@
 import { Tabs, usePathname } from 'expo-router';
 import { Calendar, Home, MessageCircle, Users } from 'lucide-react-native';
 import { ComponentProps, useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Crashed } from '../../components/Crashed';
 import { useAuthStore } from '../../core/stores/auth.store';
@@ -13,6 +14,17 @@ import { useUnreadChat } from '../../features/chat/useUnreadChat';
 
 type TabOptions = NonNullable<ComponentProps<typeof Tabs.Screen>['options']>;
 
+/**
+ * Android 에서 글자를 키우면 커진 만큼 탭 막대도 높인다.
+ * 아래에 시스템 단추 세 개가 놓인 휴대폰에서는 탭 이름이 그 밑으로 들어가 가려진다.
+ */
+function useBarHeight(): { height?: number } {
+  const { fontScale } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
+  if (Platform.OS !== 'android') return {};
+  return { height: size.tabBar + Math.ceil(typography.tiny.lineHeight * Math.max(fontScale - 1, 0)) + bottom };
+}
+
 export { Crashed as ErrorBoundary };
 
 export default function TabsLayout() {
@@ -20,6 +32,7 @@ export default function TabsLayout() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, coupleId } = useAuthStore();
   const pathname = usePathname();
+  const barHeight = useBarHeight();
   const unread = useUnreadChat(coupleId, user?.uid ?? null, pathname === '/chat') > 0;
 
   const tab = (id: string, title: string, Icon: LucideIcon, dot = false): TabOptions => ({
@@ -40,7 +53,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.text.primary,
         tabBarInactiveTintColor: colors.text.muted,
-        tabBarStyle: { backgroundColor: colors.bg.base, borderTopColor: colors.border.subtle, borderTopWidth: hairline },
+        tabBarStyle: { backgroundColor: colors.bg.base, borderTopColor: colors.border.subtle, borderTopWidth: hairline, ...barHeight },
         tabBarLabelStyle: typography.tiny,
         sceneStyle: { backgroundColor: colors.bg.base },
       }}

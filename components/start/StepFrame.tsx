@@ -1,8 +1,10 @@
-import { ReactNode, useMemo } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { ReactNode, useCallback, useMemo } from 'react';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
+import { AboveKeyboard } from '../../design-system/AboveKeyboard';
 import { FormScroll } from '../../design-system/FormScroll';
+import { SafeArea } from '../../design-system/SafeArea';
 import { ScreenHeader } from '../../design-system/ScreenHeader';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
@@ -21,12 +23,22 @@ interface StepFrameProps {
   testID: string;
 }
 
+/** Android 의 뒤로 가기도 머리말의 뒤로와 같은 일을 하게 한다. 그대로 두면 화면 안의 앞 단계로 가지 않고 화면째 닫힌다. */
+function useBackKey(onBack: (() => void) | undefined) {
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || !onBack) return;
+    const key = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
+    return () => key.remove();
+  }, [onBack]));
+}
+
 /** 시작 흐름 화면의 틀: 머리말, 진행 막대, 그 아래 내용 */
 export function StepFrame({ step, title, onBack, right, children, testID }: StepFrameProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  useBackKey(onBack);
   return (
-    <SafeAreaView style={styles.screen} testID={testID}>
+    <SafeArea style={styles.screen} testID={testID}>
       <ScreenHeader title={title} onBack={onBack} right={right} />
       {step !== undefined && (
         <View style={styles.bar} accessible accessibilityRole="progressbar" accessibilityLabel={`${STEPS}단계 가운데 ${step}단계`} testID="start-steps">
@@ -34,7 +46,7 @@ export function StepFrame({ step, title, onBack, right, children, testID }: Step
         </View>
       )}
       {children}
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 
@@ -51,7 +63,7 @@ export function StepBody({ heading, sub, children, footer }: StepBodyProps) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <AboveKeyboard style={styles.fill}>
       <FormScroll style={styles.fill} contentStyle={styles.body} showRest>
         <View style={styles.texts}>
           <Text style={styles.heading} accessibilityRole="header">{heading}</Text>
@@ -60,7 +72,7 @@ export function StepBody({ heading, sub, children, footer }: StepBodyProps) {
         {children}
       </FormScroll>
       {footer !== undefined && <View style={styles.footer}>{footer}</View>}
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 

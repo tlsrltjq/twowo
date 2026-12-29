@@ -3,7 +3,7 @@ import '../../test-utils/mocks';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { runTransaction } from 'firebase/firestore';
-import { Share, StyleSheet } from 'react-native';
+import { BackHandler, Platform, Share, StyleSheet } from 'react-native';
 
 import CoupleConnectScreen from '../../app/(auth)/couple-connect';
 import { joinByCode } from '../../core/couple';
@@ -159,6 +159,28 @@ describe('받은 코드 넣기', () => {
     await act(async () => { answer(); });
     expect(screen.getByTestId('save-failed')).toBeTruthy();
     expect(screen.getByTestId('btn-join-again')).toBeTruthy();
+  });
+
+  it.each([['ios', 'ascii-capable'], ['android', 'visible-password']] as const)('[regression] %s 에서도 한글 자판이 아니라 영문 자판이 나온다', async (os, keyboard) => {
+    const phone = jest.replaceProperty(Platform, 'OS', os);
+    await open();
+    expect(screen.getByTestId('input-code').props.keyboardType).toBe(keyboard);
+    expect(screen.getByTestId('input-code').props.secureTextEntry).toBeFalsy();
+    // 칸 위에 덮인 글자는 보이지 않는다. Android 는 투명한 글자색을 무시한다.
+    expect(StyleSheet.flatten(screen.getByTestId('input-code').props.style)).toMatchObject(os === 'ios' ? { color: 'transparent' } : { opacity: 0.01 });
+    phone.restore();
+  });
+
+  it('[regression] Android 의 뒤로 가기도 머리말의 뒤로처럼 앞 단계로 가고, 앞 단계가 없으면 시스템에 맡긴다', async () => {
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    const keys = new Set<() => boolean | null | undefined>();
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, key) => { keys.add(key); return { remove: () => { keys.delete(key); } }; });
+    await open();
+    expect(keys.size).toBe(1);
+    await act(async () => { expect([...keys][0]!()).toBe(true); });
+    expect(screen.getByTestId('btn-have-code')).toBeTruthy();
+    expect(keys.size).toBe(0);
+    listen.mockRestore(); android.restore();
   });
 
   it('[BR-SU3] 받은 메시지를 통째로 붙여 넣어도 코드만 남는다', () => {

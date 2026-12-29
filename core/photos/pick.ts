@@ -1,7 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
-import { ActionSheetIOS, Alert, Keyboard, Linking, Platform } from 'react-native';
+import { ActionSheetIOS, Keyboard, Linking, Platform } from 'react-native';
 
+import { showAlert } from '../utils/alert';
 import { eulReul } from '../utils/josa';
+import { askPhotoSource, PHOTO_SOURCE_LABEL as LABEL, PhotoSource } from './source';
 
 export interface PickedPhoto { uri: string; width: number; height: number }
 
@@ -23,14 +25,14 @@ export async function pickPhotos({ limit = 1, square = false }: { limit?: number
     return result.canceled ? [] : toPicked(result.assets).slice(0, limit);
   } catch (error) {
     console.error('[photos] 고른 사진을 받지 못했어요', error);
-    Alert.alert('사진을 가져오지 못했어요', 'iCloud에 있는 사진이면 인터넷에 연결한 뒤 다시 골라 주세요');
+    showAlert('사진을 가져오지 못했어요', `${Platform.OS === 'ios' ? 'iCloud' : 'Google 포토'}에 있는 사진이면 인터넷에 연결한 뒤 다시 골라 주세요`);
     return [];
   }
 }
 
 /** 설정에서 권한을 켜는 방법을 알린다. 거부한 권한을 앱이 다시 물을 수는 없다. */
 export function askToOpenSettings(what: '카메라' | '사진'): void {
-  Alert.alert(`설정에서 ${eulReul(what)} 허용해 주세요`, undefined, [
+  showAlert(`설정에서 ${eulReul(what)} 허용해 주세요`, undefined, [
     { text: '닫기', style: 'cancel' },
     { text: '설정 열기', onPress: () => { void Linking.openSettings(); } },
   ]);
@@ -45,13 +47,10 @@ async function takePhoto({ square = false }: { square?: boolean } = {}): Promise
     return result.canceled ? null : toPicked(result.assets)[0] ?? null;
   } catch (error) {
     console.error('[photos] 카메라를 열지 못했어요', error);
-    Alert.alert('카메라를 열지 못했어요');
+    showAlert('카메라를 열지 못했어요');
     return null;
   }
 }
-
-type Source = 'album' | 'camera' | 'remove';
-const LABEL: Record<Source, string> = { album: '앨범에서 고르기', camera: '사진 찍기', remove: '사진 빼기' };
 
 /** 자판을 내리고 이어 간다. 떠 있는 채로 시스템 창을 열면 그 창이 닫힐 때 자판이 다시 올라온다. */
 function hideKeyboard(): Promise<void> {
@@ -64,20 +63,14 @@ function hideKeyboard(): Promise<void> {
   });
 }
 
-async function chooseSource(sources: Source[]): Promise<Source | null> {
+async function chooseSource(sources: PhotoSource[]): Promise<PhotoSource | null> {
   await hideKeyboard();
+  if (Platform.OS !== 'ios') return askPhotoSource(sources);
   return new Promise(resolve => {
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions({
-        options: [...sources.map(s => LABEL[s]), '그만두기'], cancelButtonIndex: sources.length,
-        ...(sources.includes('remove') ? { destructiveButtonIndex: sources.indexOf('remove') } : {}),
-      }, index => resolve(sources[index] ?? null));
-    } else {
-      Alert.alert('사진', undefined, [
-        ...sources.map(s => ({ text: LABEL[s], onPress: () => resolve(s) })),
-        { text: '그만두기', style: 'cancel' as const, onPress: () => resolve(null) },
-      ], { onDismiss: () => resolve(null) });
-    }
+    ActionSheetIOS.showActionSheetWithOptions({
+      options: [...sources.map(s => LABEL[s]), '그만두기'], cancelButtonIndex: sources.length,
+      ...(sources.includes('remove') ? { destructiveButtonIndex: sources.indexOf('remove') } : {}),
+    }, index => resolve(sources[index] ?? null));
   });
 }
 

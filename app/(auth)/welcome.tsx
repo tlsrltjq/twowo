@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../design-system/Button';
+import { SafeArea } from '../../design-system/SafeArea';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -13,7 +13,7 @@ export default function WelcomeScreen() {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
-    <SafeAreaView style={styles.screen} testID="screen-welcome">
+    <SafeArea style={styles.screen} testID="screen-welcome">
       <View style={styles.center}>
         <Text style={styles.name} accessibilityRole="header">둘다좋아</Text>
         <Text style={styles.about}>우리 둘의 달력과 기록</Text>
@@ -22,7 +22,7 @@ export default function WelcomeScreen() {
         <Button testID="btn-start" label="시작하기" size="lg" onPress={() => router.push('/signup')} />
         <Button testID="btn-have-account" label="이미 계정이 있어요" size="lg" variant="secondary" onPress={() => router.push('/login')} />
       </View>
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 

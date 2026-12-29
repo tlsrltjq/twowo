@@ -30,7 +30,7 @@
 ## 폼
 - `react-hook-form` + `zod` 강제 (ADR-012). 스키마는 `core/{도메인}/schema.ts`.
 - BR-* 의 길이/포맷 제한은 zod 로 이중 강제.
-- 키보드: 폼은 `design-system/FormScroll`에 담는다(누른 칸이 가려지지 않게 올리고, 끌면 키보드가 내려간다). `Sheet`에는 들어 있다. 모달로 뜨는 화면의 `KeyboardAvoidingView`는 `components/useModalOffset`을 함께 쓴다(모달은 창보다 낮아 그만큼 덜 올라간다). 키보드 위의 아래쪽 여백은 `useBottomInset`이 뺀다.
+- 키보드: 폼은 `design-system/FormScroll`에 담는다(누른 칸이 가려지지 않게 올리고, 끌면 키보드가 내려간다). `Sheet`에는 들어 있다. 글 칸이 있는 화면은 `design-system/AboveKeyboard`로 감싼다(린트가 `KeyboardAvoidingView`를 막는다). 모달로 뜨는 화면은 `offset`에 `components/useModalOffset`을 준다(모달은 창보다 낮아 그만큼 덜 올라간다). 키보드 위의 아래쪽 여백은 `useBottomInset`이 뺀다.
 - 쌓는 기록처럼 목록에서 시트로 보고 고치는 화면은 `components/records`의 부품을 쓴다.
 - 저장·보내기 버튼은 `components/useSubmit.ts`로 만든다. 두 번 눌러도 한 번만 저장하고, 실패하면 입력을 지우지 않고 알리며, 햅틱을 함께 낸다.
 - "저장하지 못했어요"라고 한 저장도 나중에 서버에 닿을 수 있다. 그래서 켜고 끄는 버튼은 실패한 뒤 다시 누르면 지금 값을 뒤집지 않고 하려던 값을 다시 보낸다. 고치는 폼은 `components/form/useTried.ts`로 앞에서 저장하려 했던 칸도 함께 적는다.
@@ -57,6 +57,22 @@
 - 애니메이션: 마이크로(≤200ms) = Reanimated. 입력 막는 애니메이션 금지. 자리를 옮기는 것에 React Native의 `Animated`(네이티브 드라이버)를 쓰지 않는다. 움직이는 사이에 다시 그리면 화면 밖에 남는 일이 있었다(`design-system/Sheet.tsx`).
 - `Modal` 안에서 끌기를 받는 것은 누르는 순간 나선다(`onStartShouldSetPanResponder`). `Modal`이 누름을 먼저 차지하므로 움직인 뒤에 나서면 차례가 오지 않는다.
   → 낙관적/햅틱/애니메이션 상세 표: **`docs/_archive/frontend.md` · `docs/_archive/design-system.md`**
+
+## Android (ADR-048)
+두 휴대폰이 같은 코드를 쓴다. 다르게 해야 하면 `Platform.OS`로 가르고 iOS 쪽 값은 그대로 둔다. 테스트는 `jest.replaceProperty(Platform, 'OS', 'android')`로 한다.
+- 화면의 맨 바깥은 `design-system/SafeArea`로 감싼다(린트가 `SafeAreaView`를 막는다). 라이브러리의 것은 Android에서 한 번 그린 뒤에 자리를 비워 머리말이 튄다.
+- 알림창은 `core/utils/alert.ts`의 `showAlert`로 띄운다(린트가 `Alert`를 막는다). 단추는 셋까지만 나온다. 셋이 넘으면 `Sheet`를 쓴다.
+- 앞 단계로 돌아가는 머리말의 뒤로는 휴대폰의 뒤로 가기로도 되어야 한다. 가입 흐름은 `StepFrame`이, 시트와 사진 보기는 `Modal`의 `onRequestClose`가 한다.
+- 날짜와 시각은 줄을 눌러 연다. Android의 고르기는 화면 위에 뜨는 창이라, 펼쳐 둔 채 그리면 들어가자마자 열린다.
+- 글을 적는 칸에는 `paddingHorizontal`을 적는다. 적지 않으면 Android가 4dp쯤 넣어 옆의 글과 어긋난다.
+- 테두리가 생겼다 없어지는 칸은 처음 모양에 `borderWidth: 0`을 적는다. 적지 않으면 Android에서 테두리가 없어질 때 `overflow: 'hidden'` 안의 그림이 함께 사라진다.
+- 테두리 있는 칸에 사진을 꽉 채울 때는 오른쪽과 아래로 1씩 넘겨 자르게 한다. 딱 맞추면 Android에서 흰 실선이 보인다.
+- 글자색을 `transparent`로 두어 숨기지 않는다. Android는 검게 그린다.
+- `accessibilityLabel`을 주었다가 빼지 않는다. Android는 앞의 말을 계속 읽는다.
+- 영문만 받는 칸의 `keyboardType`은 iOS에서 `ascii-capable`, Android에서 `visible-password`다. Android에서 `secureTextEntry`와 같은 순간에 바꾸면 둘 다 풀린다(`components/form/PasswordInput.tsx`).
+- 옆으로 한 장씩 넘기는 목록에는 `components/useStayOnPage.ts`를 함께 쓴다. Android의 가로 목록은 끝 장이 없어져도 빈 자리에 머문다.
+- Android로 그린 한국어는 테스트에서 `getByText`가 아니라 `getByLabelText`로 찾는다. `Text`가 낱말 안에 보이지 않는 이음표를 넣는다.
+- 달력·시계·확인 창과 커서의 색은 `app.json`의 `withAndroidSystemColors`에 있다. `text.primary`를 바꾸면 함께 바꾼다(테스트가 잡는다).
 
 ## 권한 / 오프라인 / 텍스트 / 로그
 - 권한: 시스템 다이얼로그 직행 금지 → rationale 먼저 설명. 거부 시 자동 재요청 X, "설정 열기" CTA 1회.
