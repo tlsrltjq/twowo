@@ -25,6 +25,12 @@ function useBarHeight(): { height?: number } {
   return { height: size.tabBar + Math.ceil(typography.tiny.lineHeight * Math.max(fontScale - 1, 0)) + bottom };
 }
 
+/**
+ * 탭을 길게 눌러서 하는 일은 없다. 그래도 넘겨받은 onLongPress 를 달아 두면 0.5초 넘게 누른 것은 탭을 바꾸지 않고 사라진다.
+ * Android 에서는 화면이 잠깐 멈춘 사이의 짧은 누름도 그렇게 사라져서 떼어 낸다.
+ */
+const pressOnly = (props: object) => (Platform.OS === 'android' ? { ...props, onLongPress: undefined } : props);
+
 export { Crashed as ErrorBoundary };
 
 export default function TabsLayout() {
@@ -38,7 +44,7 @@ export default function TabsLayout() {
   const tab = (id: string, title: string, Icon: LucideIcon, dot = false): TabOptions => ({
     title,
     tabBarAccessibilityLabel: dot ? `${title}, 새로 온 말이 있어요` : title,
-    tabBarButton: props => <Pressable {...(props as object)} testID={`tab-${id}`} />,
+    tabBarButton: props => <Pressable {...pressOnly(props)} testID={`tab-${id}`} />,
     tabBarIcon: ({ color }) => (
       <View>
         <Icon size={size.icon.md} color={color as string} strokeWidth={1.8} />

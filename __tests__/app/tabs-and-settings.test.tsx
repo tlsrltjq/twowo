@@ -1,6 +1,6 @@
 import '../../test-utils/mocks';
 
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, userEvent } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 
 import TabsLayout from '../../app/(tabs)/_layout';
@@ -8,7 +8,7 @@ import FeaturesScreen from '../../app/settings/features';
 import SinceScreen from '../../app/settings/since';
 import { setSince } from '../../core/couple/since';
 import { size, typography } from '../../design-system/tokens';
-import { answerWrites, cover, failNextWrite, holdWrites, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tap } from '../../test-utils/app';
+import { answerWrites, cover, failNextWrite, holdWrites, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, stored, tabPressed, tap } from '../../test-utils/app';
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); });
 afterEach(restoreApp);
@@ -32,6 +32,14 @@ describe('탭', () => {
     text.mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 1 });
     await screen.rerender(<TabsLayout key="android-1" />);
     expect(height()).toBe(size.tabBar);
+    android.restore();
+  });
+
+  it('[regression] Android 에서 탭을 천천히 눌러도 바뀐다', async () => {
+    const android = jest.replaceProperty(Platform, 'OS', 'android');
+    await renderApp(<TabsLayout />);
+    await userEvent.longPress(screen.getByTestId('tab-chat'), { duration: 800 });
+    expect(tabPressed()).toBe(true);
     android.restore();
   });
 

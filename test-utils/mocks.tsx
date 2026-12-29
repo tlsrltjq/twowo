@@ -16,6 +16,8 @@ export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => 
 export const mockFocus = new Set<() => void>();
 /** 이 화면 위에 다른 화면이 떠 있는지. 가려진 동안에는 useFocusEffect 가 부르지 않는다. */
 export const mockCover = { on: false };
+/** 탭 막대가 탭 단추에 넘기는 것 */
+export const mockTab = { onPress: jest.fn(), onLongPress: jest.fn() };
 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
@@ -36,7 +38,7 @@ jest.mock('expo-router', () => {
   const { Text, View } = require('react-native');
   const Tabs = ({ children, screenOptions }: { children: ReactNode; screenOptions: { tabBarStyle: object } }) => <View testID="tab-bar" style={screenOptions.tabBarStyle}>{children}</View>;
   Tabs.Screen = function Screen({ options }: { options: { tabBarAccessibilityLabel: string; tabBarButton: (p: object) => ReactNode; tabBarIcon: (p: object) => ReactNode } }) {
-    return <View>{options.tabBarButton({ children: options.tabBarIcon({ color: 'black' }), accessibilityLabel: options.tabBarAccessibilityLabel })}</View>;
+    return <View>{options.tabBarButton({ children: options.tabBarIcon({ color: 'black' }), accessibilityLabel: options.tabBarAccessibilityLabel, ...mockTab })}</View>;
   };
   // 묶음의 guard 가 켜진 화면의 이름만 그린다
   const Stack = ({ children }: { children: ReactNode }) => <View>{children}</View>;

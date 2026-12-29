@@ -7,7 +7,7 @@ import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';
 import { MealUploadsProvider } from '../features/daily-food/useMealUploads';
-import { mockCover, mockFocus, mockLeave, mockNet, mockPickers } from './mocks';
+import { mockCover, mockFocus, mockLeave, mockNet, mockPickers, mockTab } from './mocks';
 
 const fake = require('../__mocks__/firebase');
 export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
@@ -35,11 +35,12 @@ export function failReads(match: string): () => void {
   });
   return () => { onSnapshot.mockImplementation(normal.onSnapshot); };
 }
-/** field 로 거르는 구독이 아직 답하지 않은 상태로 둔다. 돌려받은 함수를 부르면 답한다. */
-export function holdReads(field: string): () => Promise<void> {
+/** match 로 거르거나 경로에 match 가 든 구독이 아직 답하지 않은 상태로 둔다. 돌려받은 함수를 부르면 답한다. */
+export function holdReads(match: string): () => Promise<void> {
   const waiting: (() => void)[] = [];
-  onSnapshot.mockImplementation((ref: { __filters?: unknown[] }, ...args: unknown[]) => {
-    if (!ref.__filters?.some(f => Array.isArray(f) && f[0] === field)) return normal.onSnapshot(ref, ...args);
+  onSnapshot.mockImplementation((ref: { path?: string; __collection?: string; __filters?: unknown[] }, ...args: unknown[]) => {
+    const held = (ref.path ?? ref.__collection ?? '').includes(match) || ref.__filters?.some(f => Array.isArray(f) && f[0] === match);
+    if (!held) return normal.onSnapshot(ref, ...args);
     let stop: (() => void) | null = () => {};
     waiting.push(() => { if (stop) stop = normal.onSnapshot(ref, ...args); });
     return () => { stop?.(); stop = null; };
@@ -72,6 +73,8 @@ export const tryToLeave = async (): Promise<boolean> => {
   return !mockLeave.blocked;
 };
 export const left = () => mockLeave.dispatch.mock.calls.length > 0;
+/** 탭 단추를 누른 것으로 쳤는지 */
+export const tabPressed = () => mockTab.onPress.mock.calls.length > 0;
 
 const REAL_TIME = [
   'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
