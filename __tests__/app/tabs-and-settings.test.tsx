@@ -146,6 +146,17 @@ describe('사귄 날', () => {
     android.restore();
   });
 
+  it('[regression] Android 에서는 날짜 줄과 며칠째를 넉넉히 띄운다. 좁히는 것은 달력이 펼쳐진 iPhone 뿐이다', async () => {
+    const gapOn = async (os: 'ios' | 'android') => {
+      const phone = jest.replaceProperty(Platform, 'OS', os);
+      const view = await renderApp(<SinceScreen />);
+      const { gap } = StyleSheet.flatten(screen.getByTestId('since-days').parent!.parent!.props.contentContainerStyle);
+      await view.unmount(); phone.restore();
+      return gap as number;
+    };
+    expect(await gapOn('android')).toBeGreaterThan(await gapOn('ios'));
+  });
+
   it('[BR-AN1] 아직 오지 않은 날은 정할 수 없다', async () => {
     await expect(setSince('c1', '2026-12-29')).rejects.toThrow('오늘까지만');
     await expect(setSince('c1', '2026/12/01')).rejects.toThrow('오늘까지만');
