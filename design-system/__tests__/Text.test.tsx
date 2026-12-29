@@ -47,6 +47,15 @@ describe('글자', () => {
       expect(screen.getByTestId('named').props.accessibilityLabel).toBe('함께한 날');
     });
 
+    it('[regression] 작은 제목의 글자 사이를 띄우지 않는다. 띄우면 폭을 모자라게 재서 자리가 있어도 두 줄로 나뉜다', () => {
+      jest.isolateModules(() => {
+        // 토큰의 값은 파일을 처음 읽을 때 정해진다
+        jest.replaceProperty(jest.requireActual<typeof import('react-native')>('react-native').Platform, 'OS', 'android');
+        const { typography } = jest.requireActual<typeof import('../tokens')>('../tokens');
+        expect(typography.label).not.toHaveProperty('letterSpacing');
+      });
+    });
+
     it('글 안에 다른 모양의 글이 섞여 있어도 저마다 잇는다', async () => {
       await render(<Text testID="outer">내일 <Text testID="inner">오늘</Text></Text>);
       expect(shown(screen.getByTestId('inner'))).toBe('오·늘');

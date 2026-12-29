@@ -37,6 +37,9 @@ export const colors = {
  */
 const BOLD = Platform.OS === 'android' ? '600' as const : '700' as const;
 
+/** Android 는 글자 사이를 띄운 글의 폭을 모자라게 잴 때가 있다. 자리가 넉넉해도 마지막 낱말이 다음 줄로 떨어져 띄우지 않는다. */
+const SPACED = Platform.OS === 'android' ? {} : { letterSpacing: 0.2 };
+
 /** 크기 기준은 docs/specs/redesign.md 의 "크기" 표. 화면에서는 숫자를 직접 쓰지 않는다. */
 export const typography = {
   /** 함께한 일수, 초대 코드 같은 큰 숫자. 화면당 한 번만. */
@@ -53,7 +56,7 @@ export const typography = {
   tiny:     { fontSize: 11, lineHeight: 15, fontWeight: '500' as const, fontFamily: 'Pretendard-Medium' },
   button:   { fontSize: 15, lineHeight: 20, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold' },
   /** 섹션 머리말. 카드 대신 이 라벨 + 구분선으로 영역을 나눈다. */
-  label:    { fontSize: 12, lineHeight: 17, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold', letterSpacing: 0.2 },
+  label:    { fontSize: 12, lineHeight: 17, fontWeight: '600' as const, fontFamily: 'Pretendard-SemiBold', ...SPACED },
 } as const;
 
 /** 휴대폰의 글자 크기를 몇 배까지 따라갈지. 자리가 정해진 글자(머리말, 알약, 달력 칸)는 덜 커진다. */

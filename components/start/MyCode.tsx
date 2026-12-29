@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Platform, Share, StyleSheet, View } from 'react-native';
 
 import type { Invite } from '../../core/couple';
 import { timeLeft } from '../../core/couple/timeLeft';
@@ -57,7 +57,11 @@ export function MyCode({ invite }: { invite: Invite | null }) {
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   box:     { alignItems: 'center', gap: space[2], paddingTop: space[6] },
-  code:    { ...typography.display, color: colors.text.primary, letterSpacing: space[2], marginRight: -space[2] },
+  code: {
+    ...typography.display, color: colors.text.primary, letterSpacing: space[2],
+    // Android 는 글자 사이를 띄운 글의 폭을 모자라게 잴 때가 있다. 폭을 글에 맞추면 마지막 글자가 다음 줄로 떨어져, 줄 전체를 준다.
+    ...(Platform.OS === 'android' ? { alignSelf: 'stretch', textAlign: 'center' } : { marginRight: -space[2] }),
+  },
   expired: { color: colors.text.muted, opacity: 0.5 },
   left:    { ...typography.caption, color: colors.text.muted },
   soon:    { color: colors.accent.ink },
