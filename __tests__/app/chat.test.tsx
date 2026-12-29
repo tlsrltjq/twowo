@@ -34,7 +34,14 @@ const pickPhotos = async (...names: string[]) => {
   await tap('btn-chat-photo');
   await settle();
 };
-const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('chat-list'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 4000 }, layoutMeasurement: { width: 390, height: 600 } } });
+/** 목록이 이 자리들을 차례로 지나간다 */
+const slide = async (...places: number[]) => {
+  for (const y of places) await fireEvent.scroll(screen.getByTestId('chat-list'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 4000 }, layoutMeasurement: { width: 390, height: 600 } } });
+};
+/** 손으로 잡아 옮긴다 */
+const scrollTo = async (y: number) => { await fireEvent(screen.getByTestId('chat-list'), 'scrollBeginDrag'); await slide(y / 2, y); };
+/** 새 줄이 오면 목록이 스스로 맨 아래로 내려가는, 가장 많이 올라간 자리 */
+const followsFrom = () => screen.getByTestId('chat-list').props.maintainVisibleContentPosition.autoscrollToTopThreshold;
 
 let toIndex: jest.SpyInstance;
 let toOffset: jest.SpyInstance;
@@ -217,6 +224,50 @@ describe('[regression] [BR-5] 이전 대화 이어 보기', () => {
     await scrollTo(0);
     expect(screen.queryByTestId('btn-latest')).toBeNull();
   });
+
+  it('[regression] [BR-16] 맨 아래에 있으면 사진이 잇달아 와도 끝까지 내려가고, 그사이 단추가 번쩍이지 않는다', async () => {
+    many(20);
+    await show();
+    const photo = { text: '', imageUrl: PHOTO, thumb: THUMB };
+    await later(() => say('a', 'u2', '28 12:00', photo));
+    await slide(225, 180); // 사진이 끼어들면 목록이 그 높이만큼 밀렸다가 내려간다
+    expect(screen.queryByTestId('btn-latest')).toBeNull();
+    expect(followsFrom()).toBeGreaterThan(1000);
+    await later(() => say('b', 'u2', '28 12:01', photo)); // 다 내려가기 전에 또 왔다
+    await slide(405, 300);
+    expect(screen.queryByTestId('btn-latest')).toBeNull();
+    expect(followsFrom()).toBeGreaterThan(1000);
+    await slide(150, 0);
+    await scrollTo(400);
+    expect(screen.getByTestId('btn-latest').props.accessibilityLabel).toBe('맨 아래로');
+    expect(followsFrom()).toBeLessThan(200); // 올려 보는 중에는 자리를 지킨다
+  });
+
+  it('[regression] [BR-16] "새 메시지"를 눌러 내려가는 사이에 또 와도 끝까지 내려간다', async () => {
+    many(20);
+    await show();
+    await scrollTo(900);
+    await later(() => say('a', 'u2', '28 12:00'));
+    await tap('btn-latest');
+    await slide(700, 500);
+    await later(() => say('b', 'u2', '28 12:01'));
+    expect(followsFrom()).toBeGreaterThan(1000);
+    await slide(560, 300);
+    expect(screen.queryByTestId('btn-latest')).toBeNull();
+  });
+
+  it('[BR-16] 내려가는 중에 손으로 잡아 올리거나, 손을 대지 않고 올려도(화면 읽기) 올려 보는 것으로 친다', async () => {
+    many(20);
+    await show();
+    await later(() => say('a', 'u2', '28 12:00'));
+    await scrollTo(400);
+    expect(screen.getByTestId('btn-latest')).toBeTruthy();
+    await tap('btn-latest');
+    await slide(0);
+    setClock('2026-12-28 14:01');
+    await slide(400);
+    expect(screen.getByTestId('btn-latest')).toBeTruthy();
+  });
 });
 
 describe('[regression] [BR-9] 말 보내기', () => {
@@ -254,6 +305,8 @@ describe('[regression] [BR-9] 말 보내기', () => {
     await write('위에서 보낸 말'); await settle();
     expect(rows).toEqual([2]); // 먼저 옮기면 새 줄이 끼어들면서 그만큼 밀려 반쯤 가려진다
     expect(toOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
+    await scrollTo(0);
+    await scrollTo(400);
     await pickPhotos('a', 'b');
     expect(rows).toEqual([2, 4]);
   });

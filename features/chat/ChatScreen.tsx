@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { ArrowDown, Camera } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, NativeScrollEvent, NativeSyntheticEvent, Pressable, StyleSheet, View } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
@@ -37,6 +37,10 @@ import { Outgoing, useOutbox } from './useOutbox';
 const PHOTOS_AT_ONCE = 10;
 /** 이만큼 올려 보고 있으면 맨 아래에 있지 않은 것으로 본다 */
 const AWAY = 120;
+/** 얼마나 올라가 있든 (네이티브가 int 로 받아 더 큰 수는 쓸 수 없다) */
+const ANYWHERE = 1_000_000;
+/** 목록이 맨 아래로 내려가는 데 0.3초쯤 걸린다. 느린 폰까지 넉넉하게 */
+const GLIDE_MS = 600;
 const LIT_MS = 1600;
 
 type Item = { key: string; row: ChatRow } | { key: string; outgoing: Outgoing; first: boolean; last: boolean };
@@ -74,20 +78,35 @@ export default function ChatScreen({ status = null }: { status?: string | null }
   // ── 맨 아래에 있지 않을 때 ──
   const [away, setAway] = useState(false);
   const [fresh, setFresh] = useState(false);
+  // 맨 아래로 내려가기 시작한 때. 새 줄이 끼어들면 목록은 그 높이만큼 밀렸다가 내려가는데,
+  // 그동안은 위에 있어도 올려 보는 것이 아니다. 손으로 잡으면 거기서 끝난다.
+  const glide = useRef(0);
+  const onGrab = useCallback(() => { glide.current = 0; }, []);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const up = e.nativeEvent.contentOffset.y > AWAY;
-    setAway(up);
-    if (!up) setFresh(false);
+    const { y } = e.nativeEvent.contentOffset;
+    setAway(y > AWAY && Date.now() - glide.current >= GLIDE_MS);
+    if (y <= AWAY) setFresh(false);
   }, []);
-  const toLatest = useCallback(() => { list.current?.scrollToOffset({ offset: 0, animated: true }); }, []);
+  const goDown = useCallback((animated: boolean) => {
+    glide.current = Date.now();
+    setAway(false);
+    list.current?.scrollToOffset({ offset: 0, animated });
+  }, []);
+  const bottom = data[0]?.key;
+  const lastBottom = useRef(bottom);
+  useLayoutEffect(() => {
+    if (bottom === lastBottom.current) return;
+    lastBottom.current = bottom;
+    if (!away) glide.current = Date.now();
+  }, [bottom, away]);
   // 올려 보다가 보내면 그 말이 목록에 오른 뒤에 맨 아래로 바로 옮긴다. 맨 아래에 있었으면 목록이 스스로 내려간다.
   // 먼저 옮기거나 미끄러져 가면, 가는 사이에 끼어든 줄의 높이만큼 모자라게 멈춰 보낸 말이 반쯤 가려진다.
   const follow = useRef<string | null>(null);
   useEffect(() => {
     if (follow.current === null || !data.some(item => item.key === follow.current)) return;
     follow.current = null;
-    if (away) list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [data, away]);
+    if (away) goDown(false);
+  }, [data, away, goDown]);
   const newest = chat.messages[0];
   const seen = useRef<string | null>(null);
   useEffect(() => {
@@ -101,7 +120,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
   const [target, setTarget] = useState<string | null>(null);
   const [lit, setLit] = useState<string | null>(null);
   const tries = useRef(0);
-  const jump = useCallback((index: number, animated: boolean) => { list.current?.scrollToIndex({ index, viewPosition: 0.5, animated }); }, []);
+  const jump = useCallback((index: number, animated: boolean) => { glide.current = 0; list.current?.scrollToIndex({ index, viewPosition: 0.5, animated }); }, []);
   useEffect(() => {
     const index = target === null ? -1 : data.findIndex(item => item.key === target);
     if (index < 0) return;
@@ -170,9 +189,10 @@ export default function ChatScreen({ status = null }: { status?: string | null }
               ref={list} testID="chat-list" data={data} renderItem={renderItem} inverted
               contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
-              onScroll={onScroll} scrollEventThrottle={32} onScrollToIndexFailed={onFar}
+              onScroll={onScroll} scrollEventThrottle={32} onScrollBeginDrag={onGrab} onScrollToIndexFailed={onFar}
               // 올려 보는 동안 새 말이 와도 보던 자리를 지킨다. 맨 아래에 있었으면 새 말로 내려간다.
-              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: AWAY }}
+              // 사진이 잇달아 와서 다 내려가기 전에 또 밀려도, 얼마나 밀렸든 끝까지 내려간다.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: away ? AWAY : ANYWHERE }}
               onEndReached={chat.loadOlder} onEndReachedThreshold={0.5}
               ListFooterComponent={chat.partial && offline ? <Text style={styles.partial} testID="chat-partial">인터넷에 연결되면 이전 대화를 불러올게요</Text>
                 : chat.partial || chat.older === 'loading' ? <View style={styles.older}><Spinner /></View>
@@ -192,7 +212,7 @@ export default function ChatScreen({ status = null }: { status?: string | null }
           )}
 
           {away && (
-            <Pressable testID="btn-latest" onPress={toLatest} accessibilityRole="button" accessibilityLabel={fresh ? '새 메시지 보기' : '맨 아래로'} style={[styles.latest, fresh ? styles.latestNew : styles.latestQuiet]}>
+            <Pressable testID="btn-latest" onPress={() => goDown(true)} accessibilityRole="button" accessibilityLabel={fresh ? '새 메시지 보기' : '맨 아래로'} style={[styles.latest, fresh ? styles.latestNew : styles.latestQuiet]}>
               {fresh && <Text style={styles.latestText}>새 메시지</Text>}
               <ArrowDown size={size.icon.sm} color={fresh ? colors.text.inverse : colors.text.primary} strokeWidth={2} />
             </Pressable>
