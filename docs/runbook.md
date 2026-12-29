@@ -195,6 +195,7 @@ npx expo run:ios --device --configuration Release
 - `app.json`을 고쳤으면 먼저 `npx expo prebuild -p ios --no-install`로 `ios/`에 옮긴다. `ios/`는 git에 없어서 옮기지 않으면 예전 설정으로 빌드된다. 2026-12-28~30에 바뀐 것: 화면 밝기(기기 설정 따라가기), 카메라·사진 권한 문구, 앱의 언어(한국어. 공유 창과 복사·붙여넣기 같은 시스템 메뉴가 한국어로 나온다), 새 패키지 두 개, 앱의 개인정보 파일에 적는 까닭.
 - 서명 오류가 푸시 권한 때문이면 무료 설치용으로만 `ios/app/app.entitlements` 의 `aps-environment` 를 빼고 빌드한다(`ios/` 는 git 무시 대상, prebuild 시 다시 생성됨).
 - Sentry 소스맵 업로드 단계가 실패하면 `SENTRY_DISABLE_AUTO_UPLOAD=true` 로 빌드한다.
+- `pod install`이 `Unicode Normalization not appropriate`로 멈추면 명령 앞에 `LANG=en_US.UTF-8`을 붙인다. 터미널의 글자 설정이 비어 있을 때 난다.
 - 7일마다: 기기를 연결하고 위 설치 명령을 다시 실행한다.
 
 
@@ -245,5 +246,5 @@ npm run start:emulator    # 3) 에뮬레이터에 붙는 개발 서버
 - 가짜 계정의 이메일과 비밀번호는 `scripts/seed-emulator.mjs` 위쪽에 있다.
 - 사진은 그때그때 그린 그림이다. 사진다운 화면이 필요하면 `npm run emulator:seed -- --photos <JPG 폴더>`를 쓰고, 그 사진은 저장소에 넣지 않는다.
 - 통합 테스트는 자기 에뮬레이터를 비우므로 포트가 다르다: 앱 9098·8085·9198, 테스트 9099·8080·9199.
-- 화면 흐름을 되풀이해 볼 때는 [Maestro](https://docs.maestro.dev)로 `.maestro/`의 흐름을 돌린다. 위 세 가지를 켜고 개발 빌드를 시뮬레이터에 올린 뒤 `npm run e2e -- --device <시뮬레이터 UDID>`. 시작할 때 데이터를 비우고 다시 채운다. 흐름은 에뮬레이터의 가짜 계정만 쓴다. 눌러서 되는지만 보므로 모양은 눈으로 본다. iOS 27에서는 암호를 저장할지 묻는 카드가 글자로 찾아지지 않아 흐름이 멈추므로, 시뮬레이터 설정에서 암호 자동 완성을 끄고 돌린다.
+- 화면 흐름을 되풀이해 볼 때는 [Maestro](https://docs.maestro.dev)로 `.maestro/`의 흐름을 돌린다. 위 세 가지를 켜고 개발 빌드를 시뮬레이터에 올린 뒤 `npm run e2e -- --device <시뮬레이터 UDID>`. 시작할 때 데이터를 비우고 다시 채운다. 흐름은 에뮬레이터의 가짜 계정만 쓴다. 눌러서 되는지만 보므로 모양은 눈으로 본다. iOS 27에서는 암호를 저장할지 묻는 카드가 글자로 찾아지지 않아 흐름이 멈추므로, 시뮬레이터 설정에서 암호 자동 완성을 끄고 돌린다. `App crashed or stopped`로 실패했는데 `~/Library/Logs/DiagnosticReports`에 이 앱의 기록이 없으면, 앱이 뜨기 전에 도구가 먼저 물은 것이다. 그 흐름만 다시 돌린다.
 - 실제 아이폰으로 볼 때는 `firebase.emulator.json`의 세 `host`를 `0.0.0.0`으로 잠시 바꾸고 변수에 이 Mac의 와이파이 주소를 넣는다. 같은 와이파이의 다른 기기도 붙을 수 있으니 확인이 끝나면 되돌린다.
