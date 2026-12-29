@@ -5,6 +5,12 @@ import { join } from 'path';
 
 let currentDb: ReturnType<ReturnType<RulesTestEnvironment['authenticatedContext']>['firestore']>;
 jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; } }));
+// 기록 열두 가지를 한꺼번에 물으면 에뮬레이터가 어긋난 답을 보내곤 한다(fixtures/retry.ts). 무엇이 지워지는지만 보므로 하나씩 묻는다.
+jest.mock('firebase/firestore', () => {
+  const real = jest.requireActual('firebase/firestore');
+  let before: Promise<unknown> = Promise.resolve();
+  return { ...real, getDocsFromServer: (asked: unknown) => { const ask = () => real.getDocsFromServer(asked); before = before.then(ask, ask); return before; } };
+});
 import { prepareAccountDeletion } from '../../core/auth/accountDeletion';
 import { eraseMine } from '../../core/auth/eraseMine';
 import { clearAll } from './fixtures/live';
