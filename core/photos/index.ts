@@ -6,6 +6,7 @@ import { collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'fir
 
 import { db } from '../config/firebase';
 import { steadily } from '../utils/firestore';
+import { deletePhotoFile, readPhotoFile, writePhotoFile } from './files';
 import { PHOTO_REF_PREFIX } from './ref';
 
 /** Firestore 문서 한도(1MiB) 안에 들어가도록 잡은 base64 글자 수 상한. */
@@ -56,8 +57,10 @@ export async function encodeJpeg(uri: string, opts: EncodeOptions): Promise<Enco
   throw new Error('photo too large to store in Firestore');
 }
 
+const JPEG = 'data:image/jpeg;base64,';
+
 export function toDataUrl(base64: string): string {
-  return `data:image/jpeg;base64,${base64}`;
+  return JPEG + base64;
 }
 
 export function isPhotoRef(value: string | null | undefined): value is string {
@@ -79,9 +82,26 @@ export function photoDataRefForCouple(value: string | undefined, coupleId: strin
   return doc(db, `couples/${coupleId}/photoData`, parts[1]);
 }
 
-/** 지우거나 바꾼 사진 하나를 메모리에서 뺀다. 읽고 있던 다른 사진은 건드리지 않는다. */
+/** 휴대폰에 남길 이름: 큰 사진은 사진 ID, 달력 칸의 작은 사진은 thumb-{photos 문서 ID} */
+const nameOf = (ref: string) => ref.slice(ref.indexOf('/') + 1);
+const thumbNameOf = (photoId: string) => `thumb-${photoId}`;
+
+/** 지우거나 바꾼 사진 하나를 메모리와 휴대폰에서 뺀다. 읽고 있던 다른 사진은 건드리지 않는다. */
 export function forgetPhoto(value: string | undefined): void {
-  if (value) resolved.delete(value);
+  if (!value) return;
+  resolved.delete(value);
+  forget(nameOf(value));
+}
+
+/** 지운 일정 사진의 작은 사진(달력 칸)을 뺀다. */
+export function forgetThumb(photoId: string): void {
+  thumbCache.delete(photoId);
+  forget(thumbNameOf(photoId));
+}
+
+function forget(name: string): void {
+  forgotten.add(name);
+  deletePhotoFile(name);
 }
 
 /** 원본은 부모 기록과 같은 트랜잭션에 넣는다. 이 함수 자체는 서버에 쓰지 않는다. */
@@ -106,31 +126,35 @@ export async function savePhotoData(coupleId: string, uid: string, photo: Encode
   return `${PHOTO_REF_PREFIX}${coupleId}/${ref.id}`;
 }
 
-// 같은 사진을 여러 화면에서 다시 읽지 않도록 메모리에 둔다(앱 실행 동안만).
+// 같은 사진을 여러 화면에서 다시 읽지 않도록 메모리에 두고, 앱을 다시 켜도 다시 받지 않도록 휴대폰에도 남긴다(files.ts).
 const resolved = new Map<string, string>();
 /** 달력 칸에 쓰는 일정 사진의 썸네일. 같은 사진은 바뀌지 않으므로 달을 오갈 때 다시 읽지 않는다. */
 export const thumbCache = new Map<string, string>();
+/** 이번에 지운 것. 지우기 전에 시작한 읽기가 늦게 끝나도 다시 남기지 않는다. */
+const forgotten = new Set<string>();
 let cacheGeneration = 0;
 
-/** 계정·커플 경계가 바뀌면 이전 사진과 진행 중인 읽기의 결과를 버린다. */
+/** 계정·커플 경계가 바뀌면 이전 사진과 진행 중인 읽기의 결과를 버린다. 휴대폰에 남긴 것은 누구인지 확인한 뒤에 지운다(sessionCache.ts). */
 export function clearPhotoCache(): void {
   cacheGeneration++;
   resolved.clear();
   thumbCache.clear();
+  forgotten.clear();
 }
 
-/** 기다리지 않고 바로 그릴 수 있는 주소. 이미 읽은 사진을 다시 여는 화면이 빈 칸부터 보이지 않게 한다. */
+/** 기다리지 않고 바로 그릴 수 있는 주소. 이미 읽었거나 휴대폰에 남은 사진을 여는 화면이 빈 칸부터 보이지 않게 한다. */
 export function readyPhotoUri(value: string | null | undefined): string | null {
   if (!value) return null;
-  return isPhotoRef(value) ? resolved.get(value) ?? null : value;
+  if (!isPhotoRef(value)) return value;
+  const kept = resolved.has(value) ? null : readPhotoFile(nameOf(value));
+  if (kept) resolved.set(value, toDataUrl(kept));
+  return resolved.get(value) ?? null;
 }
 
 /** 참조는 data URL 로 풀고, data URL·http URL 은 그대로 돌려준다. 없는 참조는 null. */
 export async function resolvePhotoUri(value: string | null | undefined): Promise<string | null> {
-  if (!value) return null;
-  if (!isPhotoRef(value)) return value;
-  const cached = resolved.get(value);
-  if (cached) return cached;
+  const ready = readyPhotoUri(value);
+  if (ready || !isPhotoRef(value)) return ready;
   const path = photoDataPath(value);
   if (!path) return null;
   const [col, id] = [path.slice(0, path.lastIndexOf('/')), path.slice(path.lastIndexOf('/') + 1)];
@@ -140,8 +164,22 @@ export async function resolvePhotoUri(value: string | null | undefined): Promise
   const data = snap.exists() ? (snap.data()?.data as string | undefined) : undefined;
   if (!data) return null;
   const uri = toDataUrl(data);
+  if (forgotten.has(nameOf(value))) return uri;
   resolved.set(value, uri);
+  writePhotoFile(nameOf(value), data);
   return uri;
+}
+
+/** 일정 사진의 작은 사진을 thumbCache 에 채운다. 휴대폰에 남아 있으면 서버에 묻지 않는다. */
+export async function loadThumb(photoId: string): Promise<void> {
+  const name = thumbNameOf(photoId);
+  const kept = readPhotoFile(name);
+  if (kept) { thumbCache.set(photoId, toDataUrl(kept)); return; }
+  const generation = cacheGeneration;
+  const thumb = (await steadily(() => getDoc(doc(db, 'photos', photoId)))).data()?.thumbUrl as string | undefined;
+  if (!thumb || generation !== cacheGeneration || forgotten.has(name)) return;
+  thumbCache.set(photoId, thumb);
+  if (thumb.startsWith(JPEG)) writePhotoFile(name, thumb.slice(JPEG.length));
 }
 
 /** 참조가 가리키는 photoData 문서를 지운다. 참조가 아니면(구 Storage URL 등) 아무것도 하지 않는다. */

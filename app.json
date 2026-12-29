@@ -98,6 +98,7 @@
       "./plugins/withIosSceneLifecycle",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidShrinking",
+      "./plugins/withAndroidNoHttpCache",
       ["./plugins/withAndroidSystemColors", { "light": "#111111", "dark": "#F2F2F2" }]
     ],
     "experiments": {

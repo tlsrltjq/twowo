@@ -205,12 +205,16 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 - users/userTokens/invitations/Auth는 제외. 외부 사진 파일·참조 없는 고아 원본은 제외한다. 현재 파일은 암호화·자동 복원·동일 시점 스냅샷을 제공하지 않는다.
 
 
-## 이 휴대폰에만 남기는 것 (AsyncStorage)
+## 이 휴대폰에만 남기는 것
+
+`/`로 끝나는 것은 캐시 폴더의 파일이고 나머지는 AsyncStorage다. 둘 다 앱만 읽을 수 있다. 서버의 답을 통째로 적어 두는 안드로이드의 `http-cache/`는 꺼 두었다(`plugins/withAndroidNoHttpCache.js`).
 
 | 이름 | 내용 | 지우는 때 |
 |----|------|----------|
 | `last-couple:{uid}` | 마지막으로 확인한 연결. 인터넷 없이 켤 때 쓴다 (auth-couple BR-12) | 연결이 끊기거나 계정을 지울 때 |
 | `members:{uid}` | 두 사람의 이름·사진·사귄 날·작은 커버. 켜자마자 그린다 (profile-cover BR-CV3) | 계정을 지울 때 |
+| `photos/{uid}_{coupleId}/` | 한 번 본 큰 사진과 달력 칸의 작은 사진 (ADR-049, photo-viewer BR-PV6) | 로그아웃, 연결이 끊기거나 바뀔 때, 계정을 지울 때. 지우거나 바꾼 사진은 그때. 200MB를 넘거나 30일 동안 안 보면 |
+| `ImagePicker/`, `ImageManipulator/`, `Camera/` | 사진을 올릴 때 고르고 찍고 줄이는 부품이 만든 사본 (ADR-049) | 앱을 켤 때, 로그아웃, 연결이 끊기거나 바뀔 때, 계정을 지울 때 |
 | `setup:{uid}` | 시작 흐름에서 마친 걸음 (ADR-042) | 걸음을 다 지나거나 계정을 지울 때 |
 | `theme-settings` | 포인트 색, 화면 모드, 알림을 켰는지와 시각 | 앱을 지울 때 |
 | `vote-seen:{uid}`, `album-backfill:{coupleId}` | 본 투표 결과, 옛 사진 목록을 채웠는지 | 앱을 지울 때 |

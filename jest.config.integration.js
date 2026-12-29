@@ -16,7 +16,7 @@ module.exports = {
     '^core/(.*)$': '<rootDir>/core/$1',
     '^design-system/(.*)$': '<rootDir>/design-system/$1',
   },
-  setupFilesAfterEnv: ['<rootDir>/__tests__/integration/fixtures/retry.ts'],
+  setupFilesAfterEnv: ['<rootDir>/__tests__/integration/fixtures/retry.ts', '<rootDir>/__tests__/integration/fixtures/phone.ts'],
   testTimeout: 30000,
   // 공유 Firestore 에뮬레이터에 대한 clearFirestore 경합 방지: 테스트 파일 직렬 실행
   maxWorkers: 1,

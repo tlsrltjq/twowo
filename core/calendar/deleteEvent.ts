@@ -3,7 +3,7 @@ import { deleteObject, ref } from 'firebase/storage';
 
 import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
-import { forgetPhoto, photoDataRefForCouple } from '../photos';
+import { forgetPhoto, forgetThumb, photoDataRefForCouple } from '../photos';
 import { transact } from '../utils/transact';
 
 // BR-8: 이벤트 삭제 시 photos 메타와 사진 데이터 모두 정리
@@ -19,6 +19,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (photosSnap.size > 200) throw new Error('사진이 많아 한 번에 삭제하지 못했습니다');
   const legacyPaths: string[] = [];
   const originals: (string | undefined)[] = [];
+  let photoIds: string[] = [];
   await transact(async tx => {
     legacyPaths.length = 0; originals.length = 0;
     const eventRef = doc(db, 'calendarEvents', eventId);
@@ -28,6 +29,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
     // 조회 뒤 추가된 사진도 최신 일정 참조에서 읽는다. 업로드와 동일한 일정 문서로 충돌을 감지한다.
     const ids = [...new Set([...photosSnap.docs.map(p => p.id), ...(fresh.data().photoIds ?? []) as string[]])];
     if (ids.length > 200) throw new Error('사진이 많아 한 번에 삭제하지 못했습니다');
+    photoIds = ids;
     const refs = ids.map(id => doc(db, 'photos', id));
     const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
     for (let i = 0; i < snapshots.length; i++) {
@@ -44,6 +46,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
     }
     await tx.delete(eventRef);
   });
-  originals.forEach(forgetPhoto);
+  originals.forEach(url => forgetPhoto(url));
+  photoIds.forEach(id => forgetThumb(id));
   await Promise.allSettled(legacyPaths.map(path => deleteObject(ref(storage, path))));
 }
