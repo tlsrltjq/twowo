@@ -3,10 +3,11 @@ import '../../test-utils/mocks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import { onSnapshot } from 'firebase/firestore';
 
 import TodayScreen from '../../app/(tabs)/index';
 import { useDeviceStore } from '../../core/stores/device.store';
-import { comeBack, failReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, settle, stored, tap } from '../../test-utils/app';
+import { comeBack, failReads, holdReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, settle, stored, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
@@ -15,6 +16,7 @@ const mood = (uid: string, date: string, more: object = {}) => seed(`moodChecks/
 const event = (id: string, title: string, date: string, more: object = {}) => seed(`calendarEvents/${id}`, {
   coupleId: 'c1', createdBy: 'u1', type: 'date', title, date: new Date(`${date}T00:00:00Z`), endDate: null, photoIds: [], createdAt: new Date(), updatedAt: new Date(), ...more,
 });
+const reading = (path: string) => (onSnapshot as jest.Mock).mock.calls.some(([ref]) => ref.path === path);
 const todoIds = () => screen.queryAllByTestId(/^todo-(?!done|failed)[a-z]+$/).map(n => n.props.testID.slice(5));
 
 beforeEach(() => { resetApp(); setClock('2026-12-28 21:00'); mockOpen.mockReset(); });
@@ -110,6 +112,16 @@ describe('오늘 할 것', () => {
     expect(todoIds()).toEqual(['gratitude', 'night']);
     await fireEvent.press(screen.getByTestId('todo-night'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/(features)/night-message', params: { type: 'night' } });
+  });
+
+  it('[BR-TD3] 무엇을 껐는지 읽는 동안에도 오늘 것을 함께 읽고, 꺼 둔 것이 잠깐 비치지 않는다', async () => {
+    seed('featureSettings/a', { coupleId: 'c1', featureId: 'daily-food', enabled: false });
+    const answer = holdReads('featureSettings');
+    await renderApp(<TodayScreen />);
+    expect(todoIds()).toEqual([]);
+    expect(reading('gratitudeEntries/c1_u1_2026-12-28')).toBe(true);
+    await answer();
+    expect(todoIds()).toEqual(['gratitude', 'night']);
   });
 
   it('[BR-TD4] 다 끝내면 "오늘은 여기까지"와 내일 아침에 나올 것을 보여 준다', async () => {

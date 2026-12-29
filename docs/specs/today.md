@@ -54,7 +54,7 @@
 |----|------|------|--------|
 | BR-TD1 | 단위 | features/home/\_\_tests\_\_/todo.test.ts | 시간대 경계, 시간대마다 정해진 것 |
 | BR-TD2 | 단위·화면 | todo.test.ts, \_\_tests\_\_/app/today.test.tsx | 순서와 코랄, 투표와 칭찬이 앞에 옴 |
-| BR-TD3 | 단위·화면 | todo.test.ts, today.test.tsx | 끝낸 것과 꺼 둔 기능 |
+| BR-TD3 | 단위·화면 | todo.test.ts, today.test.tsx | 끝낸 것과 꺼 둔 기능, 무엇을 껐는지 읽는 동안 |
 | BR-TD4 | 단위·화면 | todo.test.ts, today.test.tsx | 다음에 나올 것, 오늘은 여기까지 |
 | BR-TD5 | 단위·화면·통합 | core/calendar/\_\_tests\_\_/when.test.ts, today.test.tsx, \_\_tests\_\_/integration/daily-rules.test.ts | 오늘·며칠 뒤, 끝나는 날까지, 이미 끝난 일정, 일정 없음 |
 | BR-TD6 | 화면 | today.test.tsx, \_\_tests\_\_/app/us.test.tsx | 있을 때만 나옴, 2월 29일, 끊긴 채 켠 뒤 |

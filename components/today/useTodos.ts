@@ -42,8 +42,8 @@ export function useTodos(): TodosState {
   const today = useTodayKST();
   const hour = useHourKST();
   const band = bandAt(hour);
-  const id = coupleId && me.uid && partner.uid && ready ? coupleId : null;
-  /** 켜 둔 기능만 구독한다 */
+  const id = coupleId && me.uid && partner.uid ? coupleId : null;
+  /** 켜 둔 기능만 구독한다. 무엇을 껐는지 읽는 동안에는 모두 함께 읽기 시작한다. 그것을 기다렸다 읽으면 앱을 켤 때마다 그만큼 늦게 보인다. */
   const key = (featureId: string, name: string) => (id && isOn(featureId) ? `today:${id}:${name}` : null);
 
   const myMood = useLive<MoodCheck | null>(id && `today:${id}:mood:${me.uid}:${today}`, (next, fail) => subscribeMood(id!, me.uid, today, next, fail));
@@ -66,7 +66,7 @@ export function useTodos(): TodosState {
     ...(isOn('compliment-jar') ? [unread] : []),
   ];
   const failed = membersFailed || needed.some(l => l.failed);
-  const loading = membersLoading || (!membersFailed && (!id || needed.some(l => l.data === undefined && !l.failed)));
+  const loading = membersLoading || (!membersFailed && (!id || !ready || needed.some(l => l.data === undefined && !l.failed)));
 
   const input = useMemo((): TodoInput | null => {
     if (loading || membersFailed) return null;
