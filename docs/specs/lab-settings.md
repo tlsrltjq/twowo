@@ -92,7 +92,7 @@
 - **BR-ST3**: 일정 알림은 휴대폰마다 켜고 끈다(처음에는 켜짐). 전날 알림의 시각도 휴대폰마다 고른다(처음에는 저녁 9시). 어느 일정을 알릴지는 일정에서 고르고 두 사람이 함께 쓴다([calendar.md](./calendar.md) BR-14).
 - **BR-ST4**: 오늘 할 것 알림은 처음에 꺼져 있다. 켜면 고른 시각(처음에는 저녁 8시)에 하루 한 번 알린다. 오늘 할 것을 다 했으면 그날 것은 걸지 않는다. 앞으로 14일 치를 미리 걸어 두므로 그 뒤로 앱을 열지 않으면 멈춘다. 누르면 오늘 탭으로 간다.
 - **BR-ST5**: 알림 권한은 알림을 처음 켤 때 묻는다. 허락하지 않으면 켜지지 않고, 기기 설정으로 가는 줄을 둔다. 창을 띄우거나 스스로 다시 묻지 않는다.
-- **BR-PW1**: 비밀번호를 바꾸려면 지금 비밀번호가 맞아야 한다. 새 비밀번호는 6자 이상. 두 칸을 다 적기 전에는 저장할 수 없다. 지금 비밀번호를 잊었으면 재설정 메일을 보낸다(BR-PW2, [auth-couple.md](./auth-couple.md)). 바꾸는 사이 밀어서 나가면 끝났을 때 결과만 알리고, 그 앞의 화면은 닫지 않는다(프로필과 사귄 날도 같다).
+- **BR-PW1**: 비밀번호를 바꾸려면 지금 비밀번호가 맞아야 한다. 새 비밀번호는 6자 이상. 두 칸을 다 적기 전에는 저장할 수 없다. 지금 비밀번호를 잊었으면 재설정 메일을 보낸다(BR-PW2, [auth-couple.md](./auth-couple.md)). 바뀌었는데 답만 끊긴 뒤 다시 누르면 틀렸다고 하지 않고 바꾼 것으로 친다. 바꾸는 사이 밀어서 나가면 끝났을 때 결과만 알리고, 그 앞의 화면은 닫지 않는다(프로필과 사귄 날도 같다).
 - **BR-S1**: 이름은 `users/{uid}.displayName`. 본인만 고친다. 자세한 규칙은 [profile-cover.md](./profile-cover.md) BR-PF1.
 - **BR-S2**: 로그아웃하면 이 앱이 들고 있던 계정·커플 상태와 사진, 아직 끝나지 않은 읽기 결과를 모두 버린다. 앞 계정의 요청이 늦게 끝나도 새 계정의 상태와 화면을 바꾸지 않는다.
 
@@ -146,7 +146,7 @@
 | BR-ST3 | 단위·화면 | core/notifications/\_\_tests\_\_/events.test.ts, settings.test.tsx, reminders.test.tsx | 고른 시각에 울림, 켜져 있을 때만 시각을 고름, 끄면 예약을 지움 |
 | BR-ST4 | 단위·화면 | core/notifications/\_\_tests\_\_/todos.test.ts, today.test.tsx, reminders.test.tsx, settings.test.tsx | 두 주 치, 다 했거나 시각이 지나면 내일부터, 누르면 오늘 탭 |
 | BR-ST5 | 화면 | settings.test.tsx, reminders.test.tsx | 켤 때 처음 물음, 거절하면 켜지지 않음, 설정에서 켜고 돌아오면 예약 |
-| BR-PW1 | 단위·화면 | core/auth/deleteAccount.test.ts, settings.test.tsx | 지금 비밀번호가 맞아야 함, 틀리면 적은 것을 지킴, 짧은 비밀번호, 인터넷 끊김, 바꾸는 사이 나감 |
+| BR-PW1 | 단위·화면 | core/auth/deleteAccount.test.ts, settings.test.tsx | 지금 비밀번호가 맞아야 함, 틀리면 적은 것을 지킴, 짧은 비밀번호, 인터넷 끊김, 답만 끊김, 바꾸는 사이 나감 |
 | BR-S1 | 통합 | \_\_tests\_\_/integration/profile-cover-rules.test.ts | 상대의 프로필은 고칠 수 없음 |
 | BR-S2 | 단위·화면 | core/auth/signOut.test.ts, core/auth/session.test.ts, core/photos/\_\_tests\_\_/sessionCache.test.ts, settings.test.tsx | 늦게 끝난 앞 계정의 결과를 버림, 사진 캐시, 한 번 묻기 |
 | BR-L1 | 단위 | core/features/\_\_tests\_\_/getRegistry.test.ts | experimental만 목록에 |

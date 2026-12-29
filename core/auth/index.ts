@@ -16,7 +16,7 @@ import { auth } from '../config/firebase';
 import { steadily } from '../utils/firestore';
 import { prepareAccountDeletion } from './accountDeletion';
 import { eraseMine } from './eraseMine';
-import { authCode } from './errors';
+import { authCode, isWrongPassword } from './errors';
 
 /** 연결과 프로필은 정리됐는데 끝까지 지우지 못했다. 다시 하면 남은 것부터 지운다. */
 export class AccountDeletionPendingError extends Error {
@@ -58,7 +58,13 @@ async function confirmMe(password: string): Promise<User> {
 }
 
 export async function changePassword(current: string, next: string): Promise<void> {
-  await updatePassword(await confirmMe(current), next);
+  try {
+    await updatePassword(await confirmMe(current), next);
+  } catch (error) {
+    if (!isWrongPassword(error)) throw error;
+    // 앞에서 바꿨는데 답만 끊겼으면 이미 새 비밀번호다. 틀렸다고 하기 전에 그것부터 본다.
+    await confirmMe(next).catch(() => { throw error; });
+  }
 }
 
 /**

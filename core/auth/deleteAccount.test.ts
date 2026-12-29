@@ -13,22 +13,27 @@ function mockStep(name: string) {
   };
 }
 const mockUser = { uid: 'alice', email: 'alice@example.test' };
+/** 서버의 비밀번호. null 이면 무엇이든 맞다. */
+let mockPassword: string | null = null;
 const refused = (code: string) => Object.assign(new Error(code), { code });
 
 jest.mock('../config/firebase', () => ({ auth: { get currentUser() { return mockUser; } }, db: {} }));
 jest.mock('firebase/auth', () => ({
   EmailAuthProvider: { credential: (_email: string, password: string) => password },
-  reauthenticateWithCredential: mockStep('확인'),
+  reauthenticateWithCredential: async (_user: unknown, given: string) => {
+    await mockStep('확인')();
+    if (mockPassword !== null && given !== mockPassword) throw Object.assign(new Error('틀린 비밀번호'), { code: 'auth/invalid-credential' });
+  },
   getIdToken: mockStep('토큰'),
   deleteUser: mockStep('계정'),
-  updatePassword: mockStep('비밀번호'),
+  updatePassword: async (_user: unknown, next: string) => { await mockStep('비밀번호')(); mockPassword = next; await mockStep('바꿨다는 답')(); },
   sendPasswordResetEmail: mockStep('메일'),
   createUserWithEmailAndPassword: async () => { mockCalls.push('가입'); return { user: mockUser }; },
 }));
 jest.mock('./accountDeletion', () => ({ prepareAccountDeletion: mockStep('정리') }));
 jest.mock('./eraseMine', () => ({ eraseMine: mockStep('기록') }));
 
-beforeEach(() => { mockCalls.length = 0; mockFails.clear(); });
+beforeEach(() => { mockCalls.length = 0; mockFails.clear(); mockPassword = null; });
 
 describe('계정 삭제', () => {
   it('[regression] [BR-A1] 비밀번호가 틀리면 연결도 기록도 건드리지 않는다', async () => {
@@ -69,11 +74,19 @@ describe('가입과 비밀번호', () => {
   });
 
   it('[BR-PW1] 지금 비밀번호가 맞아야 새 비밀번호로 바꾼다', async () => {
-    mockFails.set('확인', refused('auth/wrong-password'));
-    await expect(changePassword('wrong', '654321')).rejects.toMatchObject({ code: 'auth/wrong-password' });
-    expect(mockCalls).toEqual(['확인']);
+    mockPassword = '123456';
+    await expect(changePassword('wrong', '654321')).rejects.toMatchObject({ code: 'auth/invalid-credential' });
+    expect(mockPassword).toBe('123456');
     await changePassword('123456', '654321');
-    expect(mockCalls).toEqual(['확인', '확인', '비밀번호']);
+    expect(mockPassword).toBe('654321');
+  });
+
+  it('[regression] [BR-PW1] 바꿨는데 답만 끊겼으면, 다시 눌렀을 때 지금 비밀번호가 틀렸다고 하지 않는다', async () => {
+    mockPassword = '123456';
+    mockFails.set('바꿨다는 답', refused('auth/network-request-failed'));
+    await expect(changePassword('123456', '654321')).rejects.toMatchObject({ code: 'auth/network-request-failed' });
+    await expect(changePassword('123456', '654321')).resolves.toBeUndefined();
+    expect(mockPassword).toBe('654321');
   });
 
   it('[BR-PW2] 가입하지 않은 이메일이어도 메일을 보낸 것처럼 끝낸다', async () => {
