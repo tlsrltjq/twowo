@@ -68,7 +68,7 @@ export function SinceForm({ heading, submitLabel = '저장', onPick, onSaved }: 
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   fill:    { flex: 1 },
-  body:    { padding: space[5], paddingTop: space[4], gap: space[4] },
+  body:    { paddingHorizontal: space[5], paddingVertical: space[2], gap: space[2] }, // 가장 작은 화면(iPhone SE)에서도 며칠째인지까지 한 번에 보인다
   heading: { ...typography.title2, color: colors.text.primary },
   day:     { flex: 1, minHeight: size.row, justifyContent: 'center' },
   text:    { ...typography.body, color: colors.text.primary },
