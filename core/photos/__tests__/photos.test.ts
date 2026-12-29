@@ -35,7 +35,7 @@ describe('encodeJpeg', () => {
     const out = await encodeJpeg('file://a.jpg', { maxSide: 1280, quality: 0.7, width: 4000, height: 3000 });
     expect(mockManipulate).toHaveBeenCalledWith(
       'file://a.jpg',
-      [{ resize: { width: 1280 } }],
+      [{ resize: { width: 1280, height: 960 } }],
       { compress: 0.7, format: 'jpeg', base64: true },
     );
     expect(out).toEqual({ base64: b64(1000), width: 1280, height: 960 });
@@ -44,7 +44,25 @@ describe('encodeJpeg', () => {
   it('세로 사진은 높이를 기준으로 줄인다', async () => {
     mockManipulate.mockResolvedValue({ base64: b64(10), width: 960, height: 1280 });
     await encodeJpeg('file://a.jpg', { maxSide: 1280, quality: 0.7, width: 3000, height: 4000 });
-    expect(mockManipulate.mock.calls[0]![1]).toEqual([{ resize: { height: 1280 } }]);
+    expect(mockManipulate.mock.calls[0]![1]).toEqual([{ resize: { width: 960, height: 1280 } }]);
+  });
+
+  // 한 변만 주면 iOS 는 다른 변을 소수(850.1)로 둔 채 그려, 덜 칠해진 마지막 줄이 흰 줄로 남는다.
+  it.each([
+    ['가로', { width: 4288, height: 2848 }, { width: 1280, height: 850 }],
+    ['세로', { width: 1170, height: 2532 }, { width: 591, height: 1280 }],
+    ['아주 긴', { width: 9000, height: 2 }, { width: 1280, height: 1 }],
+  ])('[regression] [BR-6] 딱 떨어지지 않는 %s 사진도 두 변을 정수로 줄여, 끝에 흰 줄이 남지 않는다', async (_, size, resize) => {
+    mockManipulate.mockResolvedValue({ base64: b64(10), ...resize });
+    await encodeJpeg('file://a.jpg', { maxSide: 1280, quality: 0.7, ...size });
+    expect(mockManipulate.mock.calls[0]![1]).toEqual([{ resize }]);
+  });
+
+  it('크기를 모르거나 0으로 알려 온 사진은 너비만 정해 줄인다', async () => {
+    mockManipulate.mockResolvedValue({ base64: b64(10), width: 1280, height: 850 });
+    await encodeJpeg('file://a.jpg', { maxSide: 1280, quality: 0.7 });
+    await encodeJpeg('file://a.jpg', { maxSide: 1280, quality: 0.7, width: 0, height: 0 });
+    expect(mockManipulate.mock.calls.map(call => call[1])).toEqual([[{ resize: { width: 1280 } }], [{ resize: { width: 1280 } }]]);
   });
 
   it('원본이 더 작으면 키우지 않는다', async () => {

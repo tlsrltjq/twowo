@@ -22,10 +22,16 @@ type EncodeOptions = {
   height?: number | undefined;
 };
 
+/**
+ * 두 변을 모두 정수로 준다. 한 변만 주면 iOS 는 다른 변을 소수로 둔 채 그려,
+ * 덜 칠해진 맨 끝 한 줄이 JPEG 에 흰 줄로 남는다.
+ */
 function resizeOps(maxSide: number, width?: number, height?: number) {
-  if (width === undefined || height === undefined) return [{ resize: { width: maxSide } }];
-  if (Math.max(width, height) <= maxSide) return [];
-  return height > width ? [{ resize: { height: maxSide } }] : [{ resize: { width: maxSide } }];
+  if (!width || !height) return [{ resize: { width: maxSide } }];
+  const scale = maxSide / Math.max(width, height);
+  if (scale >= 1) return [];
+  const side = (length: number) => Math.max(1, Math.round(length * scale));
+  return [{ resize: { width: side(width), height: side(height) } }];
 }
 
 /** 긴 변을 maxSide 이하로 줄여 JPEG base64 로 인코딩. 상한을 넘으면 품질 → 크기 순으로 낮춰 다시 시도한다. */

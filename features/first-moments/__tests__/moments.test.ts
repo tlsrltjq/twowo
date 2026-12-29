@@ -107,7 +107,7 @@ describe('[BR-FM8] 사진', () => {
   it('[BR-FM9] 일정 사진은 베껴 오고, 이미 묶음에 있으므로 또 넣지 않는다', async () => {
     seed('couples/c1/photoData/ev', { data: 'RVZFTlQ=', width: 900, height: 1200 });
     await saveMoment('c1', 'u1', 'm', input, { borrow: 'fsphoto:c1/ev' }, { eventId: 'e1' });
-    expect(manipulateAsync).toHaveBeenCalledWith('data:image/jpeg;base64,RVZFTlQ=', [{ resize: { height: 800 } }], expect.anything());
+    expect(manipulateAsync).toHaveBeenCalledWith('data:image/jpeg;base64,RVZFTlQ=', [{ resize: { width: 600, height: 800 } }], expect.anything());
     expect(photoId()).not.toBe('ev');
     expect(stored('couples/c1/photoData/ev')).toBeDefined();
     expect(storedUnder('couples/c1/album/')).toHaveLength(0);
