@@ -19,13 +19,24 @@
     },
     "android": {
       "package": "com.shingiseop.twowo",
+      "versionCode": 1,
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
-        "backgroundColor": "#FFFFFF"
+        "monochromeImage": "./assets/android-icon-monochrome.png",
+        "backgroundColor": "#F2603A"
       },
       "permissions": [
         "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -60,7 +71,10 @@
         "savePhotosPermission": "보고 있는 사진을 내 사진 보관함에 저장합니다.",
         "granularPermissions": ["photo"]
       }],
-      "expo-notifications",
+      ["expo-notifications", {
+        "icon": "./assets/notification-icon.png",
+        "color": "#F2603A"
+      }],
       [
         "expo-splash-screen",
         {
@@ -74,7 +88,10 @@
         }
       ],
       "./plugins/withPodsMinDeploymentTarget",
-      "./plugins/withIosSceneLifecycle"
+      "./plugins/withIosSceneLifecycle",
+      "./plugins/withAndroidReleaseSigning",
+      "./plugins/withAndroidShrinking",
+      ["./plugins/withAndroidSystemColors", { "light": "#111111", "dark": "#F2F2F2" }]
     ],
     "experiments": {
       "typedRoutes": true
