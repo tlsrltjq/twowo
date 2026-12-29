@@ -26,6 +26,8 @@ const OPEN_MS = 220;
 const CLOSE_MS = 160;
 /** 이만큼 끌어내리면 닫는다 */
 const DRAG_TO_CLOSE = 90;
+/** 시트가 화면을 채워도 위로 이만큼은 비운다. 맨 위에서 40pt 안쪽을 끌면 iPhone 이 알림 센터를 내려, 손잡이가 듣지 않는다. */
+const ABOVE = 44;
 
 /**
  * 아래에서 올라오는 시트. 바깥을 누르거나 손잡이를 끌어내리면 닫힌다.
@@ -87,13 +89,13 @@ export function Sheet({ visible, onClose, title, locked = false, children, testI
           testID={testID}
           accessibilityViewIsModal
           onAccessibilityEscape={requestClose}
-          style={[styles.panel, { maxHeight: height * 0.9, marginTop: insets.top, paddingBottom: bottom }, place]}
+          style={[styles.panel, { maxHeight: height * 0.9, marginTop: Math.max(insets.top, ABOVE) }, place]}
         >
           <View {...pan.panHandlers} style={styles.grip} testID={testID ? `${testID}-grip` : undefined}>
             <View style={styles.handle} />
             {title !== undefined && <Text style={styles.title} accessibilityRole="header">{title}</Text>}
           </View>
-          <FormScroll bounces={false} contentStyle={styles.content} {...(onFocus && { onFocus })}>
+          <FormScroll bounces={false} contentStyle={[styles.content, { paddingBottom: bottom }]} {...(onFocus && { onFocus })}>
             {visible ? children : kept.current}
           </FormScroll>
         </Animated.View>

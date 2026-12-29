@@ -1,6 +1,6 @@
 import { ReactNode, useMemo } from 'react';
 import { Control, Controller, FieldPath, FieldValues } from 'react-hook-form';
-import { StyleSheet, TextInput, TextInputProps, View } from 'react-native';
+import { StyleSheet, TextInput, TextInputProps, useWindowDimensions, View } from 'react-native';
 
 import { LucideIcon } from '../../design-system/IconButton';
 import { Text } from '../../design-system/Text';
@@ -32,10 +32,14 @@ interface LineInputProps<T extends FieldValues> extends Pick<TextInputProps, 'pl
   testID: string;
 }
 
+/** 이보다 낮은 폰(iPhone SE 는 667)에서는 여러 줄 칸을 덜 높게 둔다. 자판이 떠도 그 아래의 저장 단추가 보인다. */
+const SMALL_PHONE = 700;
+
 /** 폼 안의 글 한 칸. 확인에서 걸리면 아래에 까닭을 적는다. */
 export function LineInput<T extends FieldValues>({ control, name, label, placeholder = label, disabled = false, big = false, multiline = false, hint, testID, ...rest }: LineInputProps<T>) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const small = useWindowDimensions().height < SMALL_PHONE;
   return (
     <Controller
       control={control} name={name}
@@ -45,7 +49,7 @@ export function LineInput<T extends FieldValues>({ control, name, label, placeho
             {...rest} maxFontSizeMultiplier={textScale.body} testID={testID} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} editable={!disabled}
             placeholder={placeholder} placeholderTextColor={colors.text.muted} accessibilityLabel={label}
             {...(multiline ? { multiline: true, scrollEnabled: false } : { returnKeyType: 'done' as const })}
-            style={[big ? styles.big : styles.input, multiline && styles.tall]}
+            style={[big ? styles.big : styles.input, multiline && (small ? styles.tallSmall : styles.tall)]}
           />
           {fieldState.error?.message ? <Text style={styles.error} accessibilityLiveRegion="polite" testID={`${testID}-error`}>{fieldState.error.message}</Text>
             : hint !== undefined ? <Text style={styles.hint}>{hint}</Text> : null}
@@ -61,6 +65,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   big:   { ...typography.title2, lineHeight: undefined, color: colors.text.primary, minHeight: size.row, paddingVertical: space[2], paddingHorizontal: 0 },
   input: { ...typography.body, lineHeight: undefined, minHeight: size.row, color: colors.text.primary, paddingVertical: space[4], paddingHorizontal: 0 },
   tall:  { minHeight: size.row * 2, textAlignVertical: 'top' },
+  tallSmall: { minHeight: size.row * 1.5, textAlignVertical: 'top' },
   error: { ...typography.caption, color: colors.status.danger, paddingBottom: space[3] },
   hint:  { ...typography.caption, color: colors.text.muted, paddingBottom: space[3] },
 });

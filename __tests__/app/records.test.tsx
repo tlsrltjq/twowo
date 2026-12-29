@@ -1,7 +1,7 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, StyleSheet } from 'react-native';
 
 import { useRecordSheet } from '../../components/records/useRecordSheet';
 import { choosePhoto } from '../../core/photos/pick';
@@ -70,6 +70,19 @@ describe('처음 한 것들', () => {
     await tap('btn-save', 2);
     await closed('sheet-moment');
     expect(storedUnder('firstMoments/').map(([, m]) => m)).toEqual([expect.objectContaining({ title: '처음 만난 날', date: '2026-01-15', addedBy: 'u1' })]);
+  });
+
+  it('[regression] 작은 폰에서는 메모 칸을 덜 높게 두어, 자판이 떠도 저장 단추가 보인다', async () => {
+    const memoOn = async (height: number) => {
+      const phone = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 375, height, scale: 2, fontScale: 1 });
+      const view = await open();
+      await tap('btn-add');
+      const { minHeight } = StyleSheet.flatten(screen.getByTestId('input-memo').props.style);
+      await view.unmount(); phone.mockRestore();
+      return minHeight as number;
+    };
+    // iPhone SE(667)에서 저장 단추의 아래 끝은 395, 자판의 위 끝은 407 이다. 27 을 줄이지 않으면 단추가 자판에 잘린다.
+    expect(await memoOn(844) - await memoOn(667)).toBeGreaterThanOrEqual(27);
   });
 
   it('[BR-FM5/7] 상대가 적은 것도 고칠 수 있지만 지우기는 없다', async () => {

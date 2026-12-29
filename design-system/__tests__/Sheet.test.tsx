@@ -1,7 +1,8 @@
 import '../../test-utils/mocks';
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, Platform, Text, TextInput } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, TextInput } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { Sheet } from '../Sheet';
 
@@ -47,6 +48,21 @@ describe('Sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await drag(60, 20);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('[regression] 시트가 화면을 채워도 손잡이를 알림 센터가 내려오는 맨 위에 두지 않는다', async () => {
+    const on = (clock: number) => <SafeAreaInsetsContext.Provider value={{ top: clock, right: 0, bottom: 0, left: 0 }}>{open()}</SafeAreaInsetsContext.Provider>;
+    const above = () => StyleSheet.flatten(screen.getByTestId('sheet').props.style).marginTop;
+    const view = await render(on(20)); // iPhone SE. 맨 위에서 40pt 까지를 끌면 알림 센터가 내려온다
+    expect(above()).toBeGreaterThan(40);
+    await view.rerender(on(62)); // 시계 자리가 넓은 iPhone 은 그 아래면 된다
+    expect(above()).toBe(62);
+  });
+
+  it('[regression] 자판이 떠 자리가 모자랄 때 버리는 곳이 없게, 아래 여백은 스크롤 안쪽에 둔다', async () => {
+    await render(open());
+    expect(StyleSheet.flatten(screen.getByTestId('sheet').props.style).paddingBottom).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByText('안쪽').parent!.props.style).paddingBottom).toBeGreaterThan(0);
   });
 
   it('바깥을 누르거나 화면 읽기의 닫는 손짓으로 닫는다. 저장하는 동안에는 닫히지 않는다', async () => {
