@@ -192,7 +192,7 @@ xcrun devicectl list devices
 # 무료 팀으로 서명해 Release 빌드 설치 (기기 선택·서명 팀은 Xcode 계정 기준)
 npx expo run:ios --device --configuration Release
 ```
-- `app.json`을 고쳤으면 먼저 `npx expo prebuild -p ios --no-install`로 `ios/`에 옮긴다. `ios/`는 git에 없어서 옮기지 않으면 예전 설정으로 빌드된다. 2026-12-28~29에 바뀐 것: 화면 밝기(기기 설정 따라가기), 카메라·사진 권한 문구, 앱의 언어(한국어. 공유 창과 복사·붙여넣기 같은 시스템 메뉴가 한국어로 나온다), 새 패키지 두 개.
+- `app.json`을 고쳤으면 먼저 `npx expo prebuild -p ios --no-install`로 `ios/`에 옮긴다. `ios/`는 git에 없어서 옮기지 않으면 예전 설정으로 빌드된다. 2026-12-28~30에 바뀐 것: 화면 밝기(기기 설정 따라가기), 카메라·사진 권한 문구, 앱의 언어(한국어. 공유 창과 복사·붙여넣기 같은 시스템 메뉴가 한국어로 나온다), 새 패키지 두 개, 앱의 개인정보 파일에 적는 까닭.
 - 서명 오류가 푸시 권한 때문이면 무료 설치용으로만 `ios/app/app.entitlements` 의 `aps-environment` 를 빼고 빌드한다(`ios/` 는 git 무시 대상, prebuild 시 다시 생성됨).
 - Sentry 소스맵 업로드 단계가 실패하면 `SENTRY_DISABLE_AUTO_UPLOAD=true` 로 빌드한다.
 - 7일마다: 기기를 연결하고 위 설치 명령을 다시 실행한다.
