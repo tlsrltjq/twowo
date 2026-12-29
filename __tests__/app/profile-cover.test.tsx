@@ -11,6 +11,7 @@ const mockSave = jest.fn();
 const mockSetCover = jest.fn();
 const mockClearCover = jest.fn();
 jest.mock('expo-router', () => ({ router: { back: () => mockBack() }, useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]) }));
+jest.mock('firebase/firestore', () => require('../../__mocks__/firebase'));
 jest.mock('../../core/config/firebase', () => ({ db: {}, auth: {} }));
 jest.mock('../../core/couple/profile', () => ({ NAME_MAX: 20, saveProfile: (...args: unknown[]) => mockSave(...args) }));
 jest.mock('../../core/couple/cover', () => ({

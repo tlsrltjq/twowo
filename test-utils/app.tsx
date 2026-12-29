@@ -21,7 +21,7 @@ export const setPath = (path: string) => { require('expo-router').usePathname.mo
 /** 지금 있는 경로 조각. 앱을 막 열어 어디로 갈지 정하는 중이면 빈 배열이다. */
 export const setSegments = (segments: string[]) => { require('expo-router').useSegments.mockReturnValue(segments); };
 
-const { onSnapshot, setDoc, updateDoc, getDocsFromServer } = fake;
+const { onSnapshot, setDoc, updateDoc, getDocsFromServer, runTransaction } = fake;
 const normal = {
   onSnapshot: onSnapshot.getMockImplementation(), setDoc: setDoc.getMockImplementation(), updateDoc: updateDoc.getMockImplementation(), getDocsFromServer: getDocsFromServer.getMockImplementation(),
 };
@@ -48,6 +48,13 @@ export function holdReads(field: string): () => Promise<void> {
 }
 /** 다음 저장 하나를 실패시킨다. 이미 있는 문서를 고치는 저장은 'update' */
 export const failNextWrite = (kind: 'set' | 'update' = 'set') => { (kind === 'set' ? setDoc : updateDoc).mockImplementationOnce(async () => { throw new Error('저장 실패'); }); };
+/** 다음 트랜잭션 하나는 끊겨서 끝나지 않는다. 돌려받은 함수를 부르면 SDK 가 스스로 다시 해 보는 것처럼 처음부터 한 번 더 한다. */
+export function retryLater(): () => Promise<void> {
+  const real = runTransaction.getMockImplementation();
+  let again = async () => {};
+  runTransaction.mockImplementationOnce((...args: unknown[]) => new Promise((resolve, reject) => { again = () => real(...args).then(resolve, reject); }));
+  return () => act(() => again());
+}
 /** 나눠 읽기를 실패시킨다. 돌려받은 함수로 되돌린다. */
 export function failPages(): () => void {
   getDocsFromServer.mockImplementation(async () => { throw new Error('읽기 실패'); });

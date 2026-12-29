@@ -2,11 +2,13 @@ import {
   collection,
   deleteField,
   doc,
+  DocumentSnapshot,
   getDocsFromServer,
   limit,
   orderBy,
   query,
   Timestamp,
+  Transaction,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -61,17 +63,26 @@ export const newEventId = (): string => doc(collection(db, 'calendarEvents')).id
 export async function createEvent(input: CalendarEventInput, id: string = newEventId()): Promise<string> {
   const ref = doc(db, 'calendarEvents', id);
   const now = Timestamp.now();
-  const made = await transact(async tx => {
-    if ((await tx.get(ref)).exists()) return true;
-    await tx.set(ref, { ...toFirestore(input), createdAt: now, updatedAt: now });
-    return false;
+  await transact(async tx => {
+    const event = await tx.get(ref);
+    // 이미 있으면 저장됐는데 답을 받지 못해 다시 누른 것이다. 그사이 상대가 붙인 사진은 두고 적은 것만 고친다.
+    if (event.exists()) await change(tx, event, input);
+    else await tx.set(ref, { ...toFirestore(input), createdAt: now, updatedAt: now });
   });
-  // 저장됐는데 답을 받지 못해 다시 누른 것이다. 그사이 상대가 붙인 사진은 두고 적은 것만 고친다.
-  if (made) await updateEvent(id, input);
   return id;
 }
 
+/** 제목만 고칠 때도 트랜잭션이다. 그냥 쓰기는 끊기면 남아 있다가 저절로 닿아, 그 뒤에 날짜와 함께 새로 고친 것을 덮는다. */
 export async function updateEvent(id: string, patch: Partial<CalendarEventInput>): Promise<void> {
+  await transact(async tx => {
+    const event = await tx.get(doc(db, 'calendarEvents', id));
+    if (!event.exists()) throw new Error('일정이 삭제되었습니다');
+    await change(tx, event, patch);
+  });
+}
+
+/** 준 칸만 고친다. 날짜를 옮기면 사진 묶음의 날짜도 따라간다. */
+async function change(tx: Transaction, event: DocumentSnapshot, patch: Partial<CalendarEventInput>): Promise<void> {
   const data: Record<string, unknown> = { updatedAt: Timestamp.now() };
   if (patch.type      !== undefined) data.type      = patch.type;
   if (patch.title     !== undefined) data.title     = patch.title;
@@ -82,18 +93,12 @@ export async function updateEvent(id: string, patch: Partial<CalendarEventInput>
   // 'key' in patch 로 의도적 undefined(필드 삭제) 감지
   if ('placeName' in patch) data.placeName = patch.placeName ?? deleteField();
   if ('memo'      in patch) data.memo      = patch.memo      ?? deleteField();
-  const ref = doc(db, 'calendarEvents', id);
-  if (patch.date === undefined) { await updateDoc(ref, data); return; }
-  const day = toKSTYMD(patch.date);
-  await transact(async tx => {
-    const event = await tx.get(ref);
-    if (!event.exists()) throw new Error('일정이 삭제되었습니다');
-    const { coupleId, photoIds = [] } = event.data() as { coupleId: string; photoIds?: string[] };
-    // 사진 묶음의 날짜도 일정을 따라간다.
-    const entries = toKSTYMD(tsToDate(event.data()!.date)) === day ? [] : await Promise.all(photoIds.map(p => tx.get(albumRef(coupleId, p))));
-    await tx.update(ref, data);
-    for (const entry of entries) if (entry.exists()) await tx.update(entry.ref, { date: day });
-  });
+  const { coupleId, date, photoIds = [] } = event.data() as { coupleId: string; date: Timestamp; photoIds?: string[] };
+  const day = patch.date && toKSTYMD(patch.date);
+  const moved = day !== undefined && day !== toKSTYMD(tsToDate(date));
+  const entries = moved ? await Promise.all(photoIds.map(p => tx.get(albumRef(coupleId, p)))) : [];
+  await tx.update(event.ref, data);
+  for (const entry of entries) if (entry.exists()) await tx.update(entry.ref, { date: day });
 }
 
 /** 대표 사진을 바꾼다. 달력 칸과 상세가 함께 쓴다. */

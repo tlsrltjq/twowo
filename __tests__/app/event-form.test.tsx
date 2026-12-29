@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import EditEventScreen from '../../app/event/edit/[id]';
 import NewEventScreen from '../../app/event/new';
 import { eventDateFromYMD } from '../../core/utils/date';
-import { answerAlert, answerWrites, cover, erase, failNextWrite, holdWrites, left, pickOn, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
+import { answerAlert, answerWrites, cover, erase, failNextWrite, holdWrites, left, pickOn, refocus, renderApp, resetApp, restoreApp, retryLater, router, seed, setClock, setOnline, setParams, stored, storedUnder, tap, tryToLeave } from '../../test-utils/app';
 
 let alert: jest.SpyInstance;
 beforeEach(() => { resetApp(); setClock('2026-12-28 14:00'); alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}); });
@@ -74,6 +74,20 @@ describe('새 일정', () => {
     await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
     expect(events()).toEqual([expect.objectContaining({ title: '저녁', photoIds: ['p1'], coverPhotoId: 'p1', createdBy: 'u1' })]);
     expect(stored(path)!.memo).not.toBe('예약 확인');
+  });
+
+  it('[BR-12][regression] 못 했다고 한 저장을 SDK 가 뒤늦게 다시 해도, 그사이 고쳐 새로 저장한 것을 옛 글로 덮지 않는다', async () => {
+    await renderApp(<NewEventScreen />);
+    await type('input-event-title', '저녁');
+    const again = retryLater();
+    await tap('btn-event-save');
+    await setOnline(false);
+    expect(screen.getByTestId('save-failed')).toBeTruthy();
+    await setOnline(true);
+    await type('input-event-title', '늦은 저녁');
+    await tap('btn-event-save');
+    await again();
+    expect(events()).toEqual([expect.objectContaining({ title: '늦은 저녁' })]);
   });
 
   it('[regression] 인터넷이 끊겨 있으면 저장이 멈춰 있지 않고 바로 알린다', async () => {
