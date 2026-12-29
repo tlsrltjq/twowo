@@ -4,8 +4,9 @@
 //   npm run demo -- --on "iPhone Air" 다른 시뮬레이터
 // Ctrl+C 로 서버를 모두 끈다. 다시 켜면 기록을 비우고 새로 채운다. 운영 Firebase 에는 붙지 않는다.
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
+import { join } from 'node:path';
 
 const APP = 'com.shingiseop.twowo';
 const args = process.argv.slice(2);
@@ -53,12 +54,22 @@ function showWindow(udid) {
   console.log('시뮬레이터 창을 띄우지 못했습니다. Xcode 의 Device Hub(예전 Xcode 는 Simulator)를 직접 열어 주세요.');
 }
 
+/** 꺼진 시뮬레이터에 앱이 있는지는 simctl 이 알려 주지 않아 파일로 본다. */
+function hasApp({ dataPath }) {
+  const apps = join(dataPath, 'Containers/Bundle/Application');
+  try { return readdirSync(apps).some(id => readFileSync(join(apps, id, '.com.apple.mobile_container_manager.metadata.plist'), 'latin1').includes(APP)); }
+  catch { return false; }
+}
+
 function findDevices() {
   const all = Object.values(JSON.parse(simctl('list', 'devices', 'available', '-j')).devices).flat();
   return names.map(name => {
     const same = all.filter(d => d.name === name);
     if (!same.length) throw new Error(`"${name}" 시뮬레이터가 없습니다. --on 으로 다른 이름을 주세요.`);
-    return same.find(d => d.state === 'Booted') ?? same[0];
+    // iOS 판마다 같은 이름이 하나씩 있을 수 있다. 앱이 깔린 것을, 그중에서도 켜져 있는 것을 고른다.
+    const ready = same.filter(hasApp);
+    const pool = ready.length > 0 ? ready : same;
+    return pool.find(d => d.state === 'Booted') ?? pool[0];
   });
 }
 
@@ -85,7 +96,7 @@ try {
   for (const d of devices) {
     showWindow(d.udid);
     try { simctl('terminate', d.udid, APP); } catch { /* 떠 있지 않았다 */ }
-    simctl('launch', d.udid, APP);
+    simctl('launch', d.udid, APP, '-quietLogs', 'yes'); // 개발 빌드의 경고 띠가 첫 화면의 버튼을 덮지 않게 한다(app/_layout.tsx)
   }
   console.log(`\n앱을 켰습니다. 처음 켤 때는 화면이 나올 때까지 1분쯤 걸립니다.\n${seeded}
 끝낼 때는 여기서 Ctrl+C 를 누릅니다.\n`);
