@@ -189,6 +189,14 @@
 
 **스토어에 올려 봐야 아는 것**: 개인정보 파일이 따로 있어야 하는 [Apple의 목록](https://developer.apple.com/support/third-party-SDK-requirements/)에 `SDWebImage`와 `hermes`가 있는데, Expo와 React Native가 미리 만들어 둔 꾸러미에는 그 파일이 없다. App Store Connect가 `SDWebImage`를 짚어 돌려보내면 [미리 만든 꾸러미를 끄고](https://docs.expo.dev/guides/prebuilt-expo-modules/) `pod install`부터 다시 해 본다. 해 보지는 않았다. 앱이 모으는 데이터의 종류도 이 파일에 비워 두었다. 공개 출시를 할 때 스토어의 개인정보 표시와 함께 채운다.
 
+## iPhone에서 다시 볼 것
+
+2026-12-30에 PC에서 한 번 받은 사진을 휴대폰에 남기게 했다(ADR-049). iPhone에도 똑같이 적용되는데 화면으로는 아직 보지 못했다.
+
+| 볼 곳 | 볼 것 | 고친 곳 |
+| --- | --- | --- |
+| 한 번 본 사진 | 앱을 껐다 켜도 바로 나오는지. 로그아웃, 연결 끊기, 계정 삭제, 다른 커플이 된 뒤에는 파일이 남지 않는지. 지운 사진의 파일도 없어지는지. 보는 법은 [아이폰 문서](../docs/ios.md#사진-보관) | `core/photos/files.ts` |
+
 ## 안드로이드에서 다시 본 것
 
 2026-12-30 새벽에 Windows PC의 가상 휴대폰(Android 16)에서 봤다. 위에서 iPhone 때문에 고친 것도 두 휴대폰이 함께 쓰는 코드라, 출시용과 똑같이 만들어 가짜 서버에 붙인 시험용 앱으로 하나씩 눌러 봤다.

@@ -39,6 +39,9 @@ firebase deploy --only storage                 # CLI 가 Firestore 접근 권한
 - 규칙 1회 평가당 Firestore 문서 읽기 1건이 추가되고 Firestore 사용량에 포함된다.
 
 ### 1-3. 앱 빌드 (EAS)
+
+`.env`는 git에 없어 Expo 서버로 가지 않는다. **처음 빌드하기 전에 운영 값을 등록하고 `eas.json`에 `environment`를 적는다**([아이폰 문서의 "다. Expo 서버에서"](ios.md#다-expo-서버에서)). 하지 않으면 로그인이 안 되는 앱이 만들어진다. 이 Mac에서 만들 때는 [아이폰 문서](ios.md#출시용-앱-만들기)의 가와 나를 본다.
+
 ```bash
 # TestFlight 내부 검증
 eas build --platform ios --profile preview
@@ -136,25 +139,19 @@ gcloud firestore export gs://your-bucket/backup-name \
 > `app.json`에 `@sentry/react-native/expo` 플러그인 등록 완료.
 > EAS Build 시 자동 업로드되려면 아래 설정 필요.
 
-**1단계: Sentry 프로젝트 정보 확인**
-- Sentry Dashboard → Settings → Projects → 프로젝트 선택
-- "Organization Slug"와 "Project Slug" 복사
+**1단계: Sentry 프로젝트 정보** — 끝났다. `app.json`의 플러그인에 `organization`과 `project`가 들어 있다. 프로젝트를 바꾸면 여기도 고친다.
 
-**2단계: `app.json` 플러그인 업데이트** (`사람 확인` 항목 — 슬러그 직접 입력):
-```json
-["@sentry/react-native/expo", {
-  "organization": "your-org-slug",
-  "project": "your-project-slug"
-}]
-```
-
-**3단계: SENTRY_AUTH_TOKEN EAS Secret 설정**:
+**2단계: `SENTRY_AUTH_TOKEN`을 Expo에 등록** (사용자가 직접):
 ```bash
 # Sentry → Settings → Auth Tokens → Create New Token (project:releases, org:read 권한)
-eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
+eas env:set production --name SENTRY_AUTH_TOKEN --value "your-token" --visibility secret --scope project
+eas env:set preview    --name SENTRY_AUTH_TOKEN --value "your-token" --visibility secret --scope project
 ```
+- 예전에 여기 적혀 있던 `eas secret:create`는 [2024년 11월에 숨겨진 옛 명령](https://github.com/expo/eas-cli)이다. 지금은 [`eas env:set`](https://docs.expo.dev/eas/environment-variables/manage/)을 쓴다. 2026-12-29에 공식 문서에서 확인했고, 실행해 보지는 않았다.
+- 값이 빌드에 들어가려면 `eas.json`의 프로필에 `environment`가 있어야 한다([아이폰 문서](ios.md#다-expo-서버에서)).
+- 이 컴퓨터에서 만들 때는 토큰 없이도 된다. `SENTRY_DISABLE_AUTO_UPLOAD=true`를 주면 올리지 않고 넘어간다.
 
-**4단계: 소스맵 동작 확인**:
+**3단계: 소스맵 동작 확인**:
 - EAS 빌드 후 앱에서 강제 에러 발생 → Sentry Issues에서 소스 파일명·라인 표시되면 성공
 
 ---
@@ -171,7 +168,7 @@ eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
 
 ## 8. 무료 Apple ID로 실기기 설치 (Apple Developer 가입 전)
 
-> 안드로이드폰에 까는 법과 Play 스토어에 올리는 법은 [안드로이드 문서](android.md)에 있다.
+> 출시용 앱을 만들고 확인하고 재는 전체 순서는 [아이폰 문서](ios.md), 안드로이드폰은 [안드로이드 문서](android.md)에 있다. 여기에는 무료 계정으로 처음 까는 법만 둔다.
 >
 > 2026-11-04 iPhone 17e에 Release 빌드 설치·로그인 화면을 확인했다. 2026-11-06에는 연결된 기기에 무선 재설치했다. 7일 경과 후 재설치는 아직 미검증이다.
 
@@ -193,7 +190,7 @@ xcrun devicectl list devices
 npx expo run:ios --device --configuration Release
 ```
 - `app.json`을 고쳤으면 먼저 `npx expo prebuild -p ios --no-install`로 `ios/`에 옮긴다. `ios/`는 git에 없어서 옮기지 않으면 예전 설정으로 빌드된다. 2026-12-28~30에 바뀐 것: 화면 밝기(기기 설정 따라가기), 카메라·사진 권한 문구, 앱의 언어(한국어. 공유 창과 복사·붙여넣기 같은 시스템 메뉴가 한국어로 나온다), 새 패키지 두 개, 앱의 개인정보 파일에 적는 까닭.
-- 서명 오류가 푸시 권한 때문이면 무료 설치용으로만 `ios/app/app.entitlements` 의 `aps-environment` 를 빼고 빌드한다(`ios/` 는 git 무시 대상, prebuild 시 다시 생성됨).
+- 서명 오류가 푸시 권한 때문이면 무료 설치용으로만 `ios/app/app.entitlements` 의 `aps-environment` 를 빼고 빌드한다(`ios/` 는 git 무시 대상, prebuild 시 다시 생성됨). 명령은 [아이폰 문서](ios.md#가-무료-계정으로-내-아이폰에)에 있다.
 - Sentry 소스맵 업로드 단계가 실패하면 `SENTRY_DISABLE_AUTO_UPLOAD=true` 로 빌드한다.
 - `pod install`이 `Unicode Normalization not appropriate`로 멈추면 명령 앞에 `LANG=en_US.UTF-8`을 붙인다. 터미널의 글자 설정이 비어 있을 때 난다.
 - 7일마다: 기기를 연결하고 위 설치 명령을 다시 실행한다.
