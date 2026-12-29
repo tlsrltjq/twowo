@@ -8,6 +8,7 @@ import { Alert, Dimensions, FlatList } from 'react-native';
 
 import { PhotoViewer, ViewerPhoto } from '../../components/PhotoViewer';
 import { clearPhotoCache } from '../../core/photos';
+import { closePhotoFiles, settlePhotoFiles } from '../../core/photos/files';
 import { askToOpenSettings } from '../../core/photos/pick';
 import { saveToDevice } from '../../core/photos/save';
 import { answerAlert, renderApp, resetApp, restoreApp, seed, setClock, setOnline, settle, tap } from '../../test-utils/app';
@@ -209,6 +210,26 @@ it('[regression] [BR-PV4] "다시 시도"로 읽은 사진도 저장할 수 있�
   await settle();
   expect(saveToDevice).toHaveBeenCalledWith(DATA);
   expect(screen.getByText('사진 보관함에 저장했어요')).toBeTruthy();
+});
+
+it('[BR-PV6] 전에 본 사진은 앱을 다시 켠 뒤 인터넷이 없어도 첫 그림부터 또렷하고, 저장할 수 있다', async () => {
+  const photos = [{ id: 'x', source: 'fsphoto:c1/x', thumb: DATA, by: 'u1', at }];
+  /** 앱을 켠다: 메모리는 비고 휴대폰의 파일만 남아 있다 */
+  const launch = () => { clearPhotoCache(); closePhotoFiles(); settlePhotoFiles({ uid: 'u1', coupleId: 'c1' }); };
+  seed('couples/c1/photoData/x', { data: 'QUJD' });
+  launch();
+  try {
+    await show({ photos, startId: 'x' });
+    await waitFor(() => expect(screen.getByTestId('viewer-large')).toBeTruthy());
+    await screen.rerender(<></>);
+    launch();
+    await setOnline(false); cutPhotos();
+    await show({ photos, startId: 'x' });
+    expect(screen.getByTestId('viewer-large')).toBeTruthy();
+    await tap('btn-viewer-save');
+    await settle();
+    expect(saveToDevice).toHaveBeenCalledWith(DATA);
+  } finally { settlePhotoFiles(null); closePhotoFiles(); }
 });
 
 it('[regression] [BR-PV2] 확대한 사진을 지운 뒤에도 옆으로 넘길 수 있다', async () => {

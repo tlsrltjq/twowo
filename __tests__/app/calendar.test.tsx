@@ -6,6 +6,7 @@ import { StyleSheet } from 'react-native';
 
 import CalendarScreen from '../../app/(tabs)/calendar';
 import { clearPhotoCache } from '../../core/photos';
+import { closePhotoFiles, settlePhotoFiles } from '../../core/photos/files';
 import { pickPhotos } from '../../core/photos/pick';
 import { eventDateFromYMD } from '../../core/utils/date';
 import { comeBack, failReads, refocus, renderApp, resetApp, restoreApp, router, seed, setClock, tap } from '../../test-utils/app';
@@ -92,6 +93,27 @@ describe('[BR-16] 달력 칸', () => {
     expect(screen.queryByTestId('day-2026-12-26-photo')).toBeNull();
     expect(screen.getByTestId('day-2026-12-24').props.accessibilityLabel).toBe('12월 24일 목요일, 일정 1개, 사진 있음');
     expect(screen.queryByTestId('day-2026-12-25-dot')).toBeNull();
+  });
+
+  it('한 번 본 칸의 사진은 앱을 다시 켜도 서버에서 다시 읽지 않는다', async () => {
+    const { getDoc } = require('../../__mocks__/firebase') as { getDoc: jest.Mock };
+    const asked = () => getDoc.mock.calls.filter(([ref]) => (ref as { path: string }).path === 'photos/p1').length;
+    /** 앱을 켠다: 메모리는 비고 휴대폰의 파일만 남아 있다 */
+    const launch = () => { clearPhotoCache(); closePhotoFiles(); settlePhotoFiles({ uid: 'u1', coupleId: 'c1' }); };
+    const shown = () => waitFor(() => expect(screen.getByTestId('day-2026-12-24-photo').props.source).toEqual({ uri: THUMB }));
+    seed('photos/p1', { coupleId: 'c1', thumbUrl: THUMB });
+    event('2026-12-24', '데이트', { photoIds: ['p1'] });
+    launch();
+    try {
+      await renderApp(<CalendarScreen />);
+      await shown();
+      expect(asked()).toBe(1);
+      await screen.rerender(<></>);
+      launch();
+      await renderApp(<CalendarScreen />);
+      await shown();
+      expect(asked()).toBe(1);
+    } finally { settlePhotoFiles(null); closePhotoFiles(); }
   });
 
   it('[regression] 고른 날의 테두리가 사라질 때 두께를 0 으로 적는다. 빼기만 하면 Android 에서 그 칸이 사진과 숫자까지 비어 버린다', async () => {

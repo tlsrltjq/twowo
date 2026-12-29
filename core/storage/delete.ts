@@ -3,7 +3,7 @@ import { deleteObject, ref } from 'firebase/storage';
 
 import { albumRef } from '../album';
 import { db, storage } from '../config/firebase';
-import { forgetPhoto, photoDataRefForCouple } from '../photos';
+import { forgetPhoto, forgetThumb, photoDataRefForCouple } from '../photos';
 import { transact } from '../utils/transact';
 
 export async function deletePhoto(photoId: string): Promise<void> {
@@ -25,6 +25,7 @@ export async function deletePhoto(photoId: string): Promise<void> {
     });
     return data;
   });
+  forgetThumb(photoId);
   if (!removed) return;
   forgetPhoto(removed.originalUrl);
   await Promise.allSettled([removed.storagePath, removed.thumbnailPath]
