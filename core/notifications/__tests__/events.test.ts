@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import type { CalendarEvent } from '../../calendar';
 import { eventDateFromYMD } from '../../utils/date';
@@ -66,6 +67,46 @@ describe('[BR-14] 휴대폰의 예약을 계획에 맞춘다', () => {
     expect(await scheduled()).toEqual(['event:e1:dayBefore', 'todo:2026-12-29']);
     await syncReminders(EVENT_PREFIX, []);
     expect(await scheduled()).toEqual(['todo:2026-12-29']);
+  });
+
+  describe('때가 지났는데 아직 울리지 않은 알림 (Android 는 한 시간까지 늦게 울린다)', () => {
+    const EVENT = event('e1', '2026-12-30', '19:00', ['hourBefore']);
+    const planAt = (clock: string, events = [EVENT]) => planEventReminders(events, new Date(`2026-12-30T${clock}:00+09:00`), AT);
+    let os: jest.ReplaceProperty<typeof Platform.OS>;
+    beforeEach(async () => {
+      os = jest.replaceProperty(Platform, 'OS', 'android');
+      await syncReminders(EVENT_PREFIX, planAt('12:00')); // 18:00 에 울릴 것
+      schedule.mockClear();
+    });
+    afterEach(() => os.restore());
+
+    it('그사이 앱을 열어도 지우지 않고, 두 번 울리게 하지도 않는다', async () => {
+      await syncReminders(EVENT_PREFIX, planAt('18:05'));
+      expect(await scheduled()).toEqual(['event:e1:hourBefore']);
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it('이미 울렸으면 다시 걸지 않는다', async () => {
+      await Notifications.cancelScheduledNotificationAsync('event:e1:hourBefore'); // 울리면 예약에서 빠진다
+      await syncReminders(EVENT_PREFIX, planAt('18:05'));
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it('그사이 일정이 바뀌거나 지워지거나, 한 시간이 다 지났으면 지운다', async () => {
+      await syncReminders(EVENT_PREFIX, planAt('17:45', [{ ...EVENT, time: '18:30' }])); // 앞당겨 이미 때가 지났다
+      expect(await scheduled()).toEqual([]);
+      await syncReminders(EVENT_PREFIX, planAt('12:00'));
+      await syncReminders(EVENT_PREFIX, planAt('18:05', []));
+      expect(await scheduled()).toEqual([]);
+      await syncReminders(EVENT_PREFIX, planAt('12:00'));
+      await syncReminders(EVENT_PREFIX, planAt('19:00'));
+      expect(await scheduled()).toEqual([]);
+    });
+
+    it('iPhone 은 제때 울리므로 지난 것을 남기지 않는다', () => {
+      os.replaceValue('ios');
+      expect(planAt('18:05')).toEqual([]);
+    });
   });
 
   it('알림 권한이 없으면 예약하지 않는다', async () => {

@@ -12,7 +12,11 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export interface PlannedReminder { id: string; at: Date; title: string; body: string; url: string }
+export interface PlannedReminder {
+  id: string; at: Date; title: string; body: string; url: string;
+  /** 때가 지났다. 아직 울리지 않고 남아 있으면 그대로 두고, 새로 걸지는 않는다. */
+  due?: boolean;
+}
 
 const signOf = (plan: PlannedReminder) => [plan.at.toISOString(), plan.title, plan.body].join('|');
 
@@ -32,13 +36,14 @@ async function match(prefix: string, plans: PlannedReminder[]): Promise<void> {
   for (const { identifier, content } of await Notifications.getAllScheduledNotificationsAsync()) {
     if (!identifier.startsWith(prefix)) continue;
     const plan = wanted.get(identifier);
-    if (!plan) await Notifications.cancelScheduledNotificationAsync(identifier);
-    else if (content.data?.sign === signOf(plan)) wanted.delete(identifier);
+    if (plan && content.data?.sign === signOf(plan)) wanted.delete(identifier);
+    else if (!plan || plan.due) await Notifications.cancelScheduledNotificationAsync(identifier);
   }
-  if (wanted.size === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
+  const fresh = [...wanted.values()].filter(plan => !plan.due);
+  if (fresh.length === 0 || !(await Notifications.getPermissionsAsync()).granted) return;
   const channel = await channelOf(prefix);
   // 같은 ID 로 예약하면 앞의 예약을 대신한다.
-  for (const plan of wanted.values()) {
+  for (const plan of fresh) {
     await Notifications.scheduleNotificationAsync({
       identifier: plan.id,
       content: { title: plan.title, body: plan.body, data: { url: plan.url, sign: signOf(plan) } },
