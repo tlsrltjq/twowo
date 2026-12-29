@@ -166,7 +166,8 @@ const describe = (mood: MoodCheck) => mood.memo ?? `기분 ${moodLabel(mood.mood
 /** 상대의 한 줄. 누르면 채팅으로 간다. */
 function PartnerLine({ person, mood, loading, styles }: { person: ReturnType<typeof useMembers>['partner']; mood: MoodCheck | null | undefined; loading: boolean; styles: Styles }) {
   if (mood === undefined && loading) {
-    return <View style={styles.partner}><Avatar person={person} /><View style={styles.fill}><SkeletonBlock lines={2} /></View></View>;
+    const face = person.uid ? <Avatar person={person} /> : <Skeleton width={size.avatar.md} height={size.avatar.md} style={styles.round} />;
+    return <View style={styles.partner}>{face}<View style={styles.fill}><SkeletonBlock lines={2} /></View></View>;
   }
   const meet = mood?.canMeet ? '오늘 만날 수 있음' : null;
   // 한 줄 없이 기분만 남겼으면 기분과 만날 수 있는지를 한 줄 자리에 올린다.
@@ -204,6 +205,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   body:      { paddingBottom: space[10] },
   section:   { paddingHorizontal: space[5], paddingTop: space[5] },
   partner:   { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: size.touch },
+  round:     { borderRadius: radius.pill },
   pressed:   { opacity: 0.6 },
   main:      { ...typography.body, color: colors.text.primary },
   quiet:     { ...typography.body, color: colors.text.muted },

@@ -29,6 +29,18 @@ describe('커버와 상대의 한 줄', () => {
     expect(screen.getByTestId('cover-days')).toHaveTextContent('348일째');
   });
 
+  it('[regression] [BR-CV3] 켜자마자 두 사람을 아직 모르면 자리만 두고, "상"과 "나"를 스쳐 보이지 않는다', async () => {
+    await AsyncStorage.clear(); // 앞 테스트가 남긴 두 사람
+    const answer = holdReads('couples/c1');
+    await renderApp(<TodayScreen />);
+    expect(screen.getByTestId('cover-waiting')).toBeTruthy();
+    expect(screen.queryByText('상')).toBeNull();
+    expect(screen.queryByText('나')).toBeNull();
+    await answer();
+    expect(screen.getByTestId('cover')).toBeTruthy();
+    expect(screen.queryByTestId('cover-waiting')).toBeNull();
+  });
+
   it('커버가 없으면 두 프로필과 일수를 두고, 할 것에 "커버 사진 걸기"가 들어간다', async () => {
     resetApp({ coverPhoto: null });
     for (const uid of ['u1', 'u2']) mood(uid, '2026-12-28');

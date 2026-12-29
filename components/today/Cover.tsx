@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMembers } from '../../core/members';
 import { daysBetween, formatDayLong } from '../../core/utils/date';
 import { Avatar, AvatarPair } from '../../design-system/Avatar';
+import { Skeleton } from '../../design-system/Skeleton';
 import { Text } from '../../design-system/Text';
 import { useColors } from '../../design-system/ThemeContext';
 import { Colors } from '../../design-system/themes';
@@ -16,9 +17,11 @@ export function Cover({ today }: { today: string }) {
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const { me, partner, couple, since } = useMembers();
+  const { me, partner, couple, since, loading } = useMembers();
   const photo = couple?.coverPhoto ?? null;
   const days = since === null ? null : daysBetween(since, today) + 1;
+  // 켜고 나서 기기에 남은 값을 읽기까지의 한순간. 모르는 채로 그리면 "상"과 "나"가 스쳐 가고, 커버가 나오면서 아래가 밀린다.
+  if (loading) return <View testID="cover-waiting"><Skeleton height={size.cover + insets.top} style={styles.waiting} /></View>;
   const texts = (
     <View>
       <Text style={[styles.date, photo && styles.onPhoto]}>{formatDayLong(today, today)}</Text>
@@ -50,6 +53,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   date:    { ...typography.label, color: colors.text.secondary },
   days:    { ...typography.display, color: colors.text.primary },
   onPhoto: { color: white },
+  waiting: { borderRadius: 0 },
   plain:   { paddingHorizontal: space[5], paddingBottom: space[2], gap: space[4] }, // 끊김 띠가 바로 아래에 붙는다
   pair:    { flexDirection: 'row', gap: space[3] },
   // 위쪽은 상태 막대의 시계가, 아래쪽은 날짜와 일수가 읽히게 어둡게 한다.
