@@ -16,6 +16,8 @@ export const mockPickers = new Map<string, { value: Date; pick: (date: Date) => 
 export const mockFocus = new Set<() => void>();
 /** 이 화면 위에 다른 화면이 떠 있는지. 가려진 동안에는 useFocusEffect 가 부르지 않는다. */
 export const mockCover = { on: false };
+/** 탭들과 그 위에 차례로 쌓인 화면의 이름. 테스트에서는 setPath() 가 정한다. */
+export const mockStack = { names: ['(tabs)'] };
 /** 탭 막대가 탭 단추에 넘기는 것 */
 export const mockTab = { onPress: jest.fn(), onLongPress: jest.fn() };
 
@@ -47,13 +49,13 @@ jest.mock('expo-router', () => {
   return {
     Tabs, Stack,
     router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn(), replace: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(() => true) },
-    useNavigation: () => ({ dispatch: mockLeave.dispatch }),
+    useNavigation: () => ({ dispatch: mockLeave.dispatch, getParent: () => ({ getState: () => ({ routes: mockStack.names.map(name => ({ name })) }) }) }),
     useNavigationContainerRef: () => null,
     useFocusEffect: (effect: () => void) => {
       useEffect(() => (mockCover.on ? undefined : effect()), [effect]);
       useEffect(() => { mockFocus.add(effect); return () => { mockFocus.delete(effect); }; }, [effect]);
     },
-    useIsFocused: () => true,
+    useIsFocused: () => !mockCover.on,
     useLocalSearchParams: jest.fn(() => ({})),
     usePathname: jest.fn(() => '/'),
     useSegments: jest.fn(() => ['(tabs)']),

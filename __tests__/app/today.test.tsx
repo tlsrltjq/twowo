@@ -4,13 +4,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { onSnapshot } from 'firebase/firestore';
+import { Platform, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import TodayScreen from '../../app/(tabs)/index';
 import { useDeviceStore } from '../../core/stores/device.store';
-import { comeBack, failReads, holdReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, settle, stored, tap } from '../../test-utils/app';
+import { comeBack, cover, failReads, holdReads, renderApp, resetApp, restoreApp, router, seed, setClock, setOnline, setPath, settle, stored, tap } from '../../test-utils/app';
 
 const mockOpen = jest.fn();
 jest.mock('../../components/camera/useCamera', () => ({ useCamera: () => ({ open: mockOpen, element: null }) }));
+jest.mock('expo-status-bar', () => {
+  const [{ createElement }, { View }] = [require('react'), require('react-native')];
+  return { StatusBar: ({ style }: { style: string }) => createElement(View, { testID: `clock-${style}` }) };
+});
 
 const mood = (uid: string, date: string, more: object = {}) => seed(`moodChecks/c1_${uid}_${date}`, { coupleId: 'c1', userId: uid, date, mood: 'okay', canMeet: true, memo: null, updatedAt: new Date(), ...more });
 const event = (id: string, title: string, date: string, more: object = {}) => seed(`calendarEvents/${id}`, {
@@ -97,6 +103,56 @@ describe('커버와 상대의 한 줄', () => {
     await renderApp(<TodayScreen />);
     expect(screen.queryByTestId('partner-line')).toBeNull();
     expect(screen.queryByTestId('btn-my-mood')).toBeNull();
+  });
+});
+
+describe('[BR-TD9] 시계 자리', () => {
+  const CLOCK = 47;
+  const phone = <SafeAreaInsetsContext.Provider value={{ top: CLOCK, right: 0, bottom: 34, left: 0 }}><TodayScreen /></SafeAreaInsetsContext.Provider>;
+  const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('today-list'), { nativeEvent: { contentOffset: { x: 0, y } } });
+  const textsAt = (y: number) => fireEvent(screen.getByTestId('cover-texts'), 'layout', { nativeEvent: { layout: { x: 20, y, width: 335, height: 61 } } });
+  const covered = () => screen.queryByTestId('under-clock');
+
+  it('[regression] 커버의 글이 시계에 닿으면 그 자리를 바탕색으로 덮고, 흰 시계를 되돌린다', async () => {
+    await renderApp(phone);
+    await textsAt(186);
+    await scrollTo(100); // 아직 사진만 시계 밑에 있다
+    expect(screen.getByTestId('clock-light')).toBeTruthy();
+    expect(covered()).toBeNull();
+    await scrollTo(186 - CLOCK);
+    expect(StyleSheet.flatten(covered()!.props.style)).toMatchObject({ height: CLOCK });
+    expect(screen.queryByTestId('clock-light')).toBeNull();
+    await scrollTo(0);
+    expect(screen.getByTestId('clock-light')).toBeTruthy();
+    expect(covered()).toBeNull();
+  });
+
+  it('[regression] 새 일정 카드 뒤로 커버가 비칠 때만 흰 시계를 둔다. 어디 갈까의 결과에서 열면 비치는 것은 흰 화면이다', async () => {
+    cover();
+    setPath('/event/new', ['event/new']);
+    const { unmount } = await renderApp(phone);
+    expect(screen.getByTestId('clock-light')).toBeTruthy();
+    await unmount();
+    setPath('/event/new', ['(features)', 'event/new']);
+    await renderApp(phone);
+    expect(screen.queryByTestId('clock-light')).toBeNull();
+  });
+
+  it('[regression] Android 에서는 새 일정이 화면을 다 덮으므로 시계를 희게 두지 않는다', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    cover();
+    setPath('/event/new', ['event/new']);
+    await renderApp(phone);
+    expect(screen.queryByTestId('clock-light')).toBeNull();
+  });
+
+  it('[regression] 커버 사진이 없어도 두 프로필이 시계에 닿으면 덮는다', async () => {
+    resetApp({ coverPhoto: null });
+    await renderApp(phone);
+    await textsAt(CLOCK + 20);
+    expect(covered()).toBeNull();
+    await scrollTo(20);
+    expect(covered()).toBeTruthy();
   });
 });
 

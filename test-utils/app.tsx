@@ -7,7 +7,7 @@ import { MembersProvider } from '../core/members';
 import { useAuthStore } from '../core/stores/auth.store';
 import { useDeviceStore } from '../core/stores/device.store';
 import { MealUploadsProvider } from '../features/daily-food/useMealUploads';
-import { mockCover, mockFocus, mockLeave, mockNet, mockPickers, mockTab } from './mocks';
+import { mockCover, mockFocus, mockLeave, mockNet, mockPickers, mockStack, mockTab } from './mocks';
 
 const fake = require('../__mocks__/firebase');
 export const seed: (path: string, data: Record<string, unknown>) => void = fake.seedMockDb;
@@ -17,7 +17,8 @@ export const storedUnder = (prefix: string): [string, Record<string, unknown>][]
 export const erase = (path: string) => act(async () => { await fake.deleteDoc(fake.doc({}, path)); });
 export const router: Record<'push' | 'back' | 'navigate' | 'replace' | 'dismiss' | 'canGoBack', jest.Mock> = require('expo-router').router;
 export const setParams = (params: Record<string, string>) => { require('expo-router').useLocalSearchParams.mockReturnValue(params); };
-export const setPath = (path: string) => { require('expo-router').usePathname.mockReturnValue(path); };
+/** above 는 탭들 위에 차례로 쌓인 화면의 이름 */
+export const setPath = (path: string, above: string[] = []) => { require('expo-router').usePathname.mockReturnValue(path); mockStack.names = ['(tabs)', ...above]; };
 /** 지금 있는 경로 조각. 앱을 막 열어 어디로 갈지 정하는 중이면 빈 배열이다. */
 export const setSegments = (segments: string[]) => { require('expo-router').useSegments.mockReturnValue(segments); };
 

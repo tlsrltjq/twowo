@@ -1,8 +1,10 @@
-import { router, useIsFocused, usePathname } from 'expo-router';
+import { router, useIsFocused, useNavigation, usePathname } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCamera } from '../../components/camera/useCamera';
 import { PhotoViewer } from '../../components/PhotoViewer';
@@ -41,9 +43,10 @@ export default function TodayScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const coupleId = useAuthStore(s => s.coupleId);
   const focused = useIsFocused();
-  // 새 일정은 카드로 덮여서 위쪽에 커버 사진이 그대로 비친다. 그동안에도 상태 표시줄 글자를 밝게 둔다.
+  // iOS 에서 새 일정은 카드로 덮여서 위쪽에 커버 사진이 그대로 비친다. 그동안에도 상태 표시줄 글자를 밝게 둔다. 어디 갈까의 결과에서 열었으면 비치는 것은 그 화면이다.
   const selected = useNavigationState(tabs => tabs.routes[tabs.index]?.name === 'index');
-  const behindCard = usePathname() === '/event/new' && selected;
+  const stack = useNavigation().getParent()?.getState().routes ?? [];
+  const behindCard = usePathname() === '/event/new' && Platform.OS === 'ios' && selected && stack.at(-2)?.name === '(tabs)';
   const offline = useOffline();
   const today = useTodayKST();
   const hour = useHourKST();
@@ -56,6 +59,10 @@ export default function TodayScreen() {
   const { uploads, upload, retry } = useMealUploads(today);
   const [moodOpen, setMoodOpen] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
+  // 커버의 글이 시계에 닿을 만큼 올렸으면 시계 자리를 바탕색으로 덮는다. 덮지 않으면 글이 시계와 겹치고, 흰 시계가 흰 바탕에 묻힌다.
+  const { top } = useSafeAreaInsets();
+  const texts = useRef(Infinity);
+  const [covered, setCovered] = useState(false);
 
   useTodoReminder(todos.leftAt);
 
@@ -85,9 +92,12 @@ export default function TodayScreen() {
   const nextSub = next && [next.time && formatClock(next.time), next.placeName].filter(Boolean).join(' · ');
   return (
     <View testID="screen-today" style={styles.screen}>
-      {(focused || behindCard) && couple?.coverPhoto && <StatusBar style="light" />}
-      <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="never">
-        <Cover today={today} />
+      {(focused || behindCard) && couple?.coverPhoto && !covered && <StatusBar style="light" />}
+      <ScrollView
+        testID="today-list" contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="never"
+        onScroll={e => setCovered(e.nativeEvent.contentOffset.y >= texts.current - top)} scrollEventThrottle={16}
+      >
+        <Cover today={today} onTexts={y => { texts.current = y; }} />
         <OfflineStrip />
 
         {isOn('mood-share') && <View style={styles.section}>
@@ -150,6 +160,7 @@ export default function TodayScreen() {
           </View>
         )}
       </ScrollView>
+      {covered && <Animated.View testID="under-clock" entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={[styles.clock, { height: top }]} />}
 
       <MoodSheet visible={moodOpen} onClose={() => setMoodOpen(false)} today={today} current={myMood ?? null} />
       <PhotoViewer
@@ -202,6 +213,7 @@ type Styles = ReturnType<typeof makeStyles>;
 const makeStyles = (colors: Colors) => StyleSheet.create({
   screen:    { flex: 1, backgroundColor: colors.bg.base },
   fill:      { flex: 1 },
+  clock:     { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg.base },
   body:      { paddingBottom: space[10] },
   section:   { paddingHorizontal: space[5], paddingTop: space[5] },
   partner:   { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: size.touch },
