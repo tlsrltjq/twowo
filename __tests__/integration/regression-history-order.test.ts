@@ -46,8 +46,9 @@ beforeAll(async () => {
       await batch.commit();
     }
   });
-  currentDb = env.authenticatedContext('alice').firestore() as unknown as Firestore;
 });
+// 읽는 연결은 테스트마다 새로 연다. 하나를 이어 쓰면 다시 돌린 시도도 쉬고 있는 연결을 기다리다 실패한다(fixtures/retry.ts).
+beforeEach(() => { currentDb = env.authenticatedContext('alice').firestore() as unknown as Firestore; });
 afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
 
 it('[regression] [BR-NM6] 지난 한 마디는 어제부터 첫날까지 하루도 빠지지 않고 이어진다', async () => {

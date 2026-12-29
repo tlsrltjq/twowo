@@ -53,8 +53,8 @@ const BOTH = ['ok', 'ok'];
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-coupleapp', firestore: { host, port: Number(port), rules: readFileSync(join(__dirname, '../../firestore.rules'), 'utf8') } });
-  mine = phoneOf('a'); theirs = phoneOf('b');
 });
+// 두 휴대폰은 테스트마다 새로 켠다. 하나를 이어 쓰면 다시 돌린 시도도 쉬고 있는 연결을 기다리다 실패한다(fixtures/retry.ts).
 beforeEach(async () => {
   await clearAll(env);
   await env.withSecurityRulesDisabled(async ctx => {
@@ -62,6 +62,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'couples/pair'), { memberIds: ['a', 'b'], status: 'active', createdAt: new Date() });
     for (const uid of ['a', 'b']) await setDoc(doc(db, `users/${uid}`), { id: uid, coupleId: 'pair' });
   });
+  mine = phoneOf('a'); theirs = phoneOf('b');
 });
 afterAll(() => env.cleanup());
 
