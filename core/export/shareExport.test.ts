@@ -1,11 +1,12 @@
-import { deleteAsync, writeAsStringAsync } from 'expo-file-system/legacy';
-import { Share } from 'react-native';
+import { deleteAsync, StorageAccessFramework as folders, writeAsStringAsync } from 'expo-file-system/legacy';
+import { Platform, Share } from 'react-native';
 
 import type { CoupleExport } from './coupleExport';
 import { shareCoupleExport } from './shareExport';
 
 jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/', writeAsStringAsync: jest.fn(), deleteAsync: jest.fn(),
+  StorageAccessFramework: { getUriForDirectoryInRoot: (name: string) => `content://${name}`, requestDirectoryPermissionsAsync: jest.fn(), createFileAsync: jest.fn() },
 }));
 const backup: CoupleExport = {
   format: 'twowo-couple-export', version: 1, exportedAt: '2026-11-07', coupleId: 'c',
@@ -38,5 +39,36 @@ describe('shareCoupleExport', () => {
     await expect(shareCoupleExport(backup)).rejects.toThrow();
     expect(deleteAsync).toHaveBeenCalledTimes(1);
     if (stage === 'write') expect(share).not.toHaveBeenCalled();
+  });
+});
+
+describe('shareCoupleExport (Android)', () => {
+  const pick = folders.requestDirectoryPermissionsAsync as jest.Mock;
+  const create = folders.createFileAsync as jest.Mock;
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    pick.mockReset().mockResolvedValue({ granted: true, directoryUri: 'content://Documents' });
+    create.mockReset().mockResolvedValue('content://Documents/records.json');
+  });
+
+  it('[BR-4] 고른 폴더에 JSON 파일을 남긴다', async () => {
+    const share = jest.spyOn(Share, 'share');
+    expect(await shareCoupleExport(backup)).toBe(true);
+    expect(create).toHaveBeenCalledWith('content://Documents', expect.stringMatching(/^twowo-records-\d+\.json$/), 'application/json');
+    const [uri, json] = (writeAsStringAsync as jest.Mock).mock.calls[0];
+    expect(uri).toBe('content://Documents/records.json');
+    expect(JSON.parse(json)).toEqual(backup);
+    expect(deleteAsync).not.toHaveBeenCalled();
+    expect(share).not.toHaveBeenCalled();
+  });
+  it('[BR-4] 폴더를 고르지 않고 나오면 아무것도 만들지 않는다', async () => {
+    pick.mockResolvedValue({ granted: false });
+    expect(await shareCoupleExport(backup)).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+  it('[BR-4] 다 적지 못하면 오류를 전파하고 남은 조각을 지운다', async () => {
+    (writeAsStringAsync as jest.Mock).mockRejectedValue(new Error('disk full'));
+    await expect(shareCoupleExport(backup)).rejects.toThrow('disk full');
+    expect(deleteAsync).toHaveBeenCalledWith('content://Documents/records.json', { idempotent: true });
   });
 });
