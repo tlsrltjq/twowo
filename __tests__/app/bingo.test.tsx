@@ -133,6 +133,14 @@ describe('칸', () => {
     expect(screen.getByTestId('btn-undo')).toBeTruthy();
   });
 
+  it('[regression] 자판이 떠 있어도 항목 저장을 한 번에 누를 수 있다', async () => {
+    await open();
+    await tap('cell-3'); await tap('btn-rename');
+    await fireEvent.changeText(screen.getByTestId('input-item'), '별 보기');
+    await tap('btn-save-item');
+    await waitFor(() => expect(saved().items[3]).toBe('별 보기'));
+  });
+
   it('[BR-6] 다 채워도 판은 남고, 새 판 만들기가 나온다', async () => {
     const all = [...Array(25).keys()];
     await open({ checkedItems: cells(...all), checkedBy: by('u2', ...all) });

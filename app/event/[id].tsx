@@ -82,7 +82,8 @@ export default function EventDetailScreen() {
   return (
     <SafeArea testID="screen-event-detail" style={styles.screen} edges={['top']}>
       <ScreenHeader onBack={() => router.back()} right={<IconButton icon={Pencil} label="고치기" onPress={() => router.push(`/event/edit/${id}`)} testID="btn-event-edit" />} />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      {/* handled: "처음으로 남기기" 시트에 자판이 떠 있을 때 첫 누름을 이 스크롤이 가져가지 않게 한다 */}
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {photos.length > 0 ? <EventCover photos={photos} onOpen={setViewing} />
           : hasPhotos && !loaded.failed ? <Skeleton height={Math.round(width * 0.75)} style={styles.coverWait} />
           : past && !any ? (

@@ -37,7 +37,8 @@ export default function BingoScreen() {
   return (
     <SafeArea testID="screen-bingo" style={styles.screen} edges={['top']}>
       <ScreenHeader title="데이트 빙고" onBack={() => router.back()} right={<IconButton icon={History} label="지난 판" onPress={() => router.push('/(features)/bingo-history')} testID="btn-history" />} />
-      <ScrollView contentContainerStyle={styles.body}>
+      {/* handled: 칸 시트에 자판이 떠 있을 때 첫 누름을 이 스크롤이 가져가지 않게 한다 */}
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {boards.failed ? <LoadFailed onRetry={boards.retry} />
           : current === undefined ? <><Skeleton width={width / 2} height={typography.title1.lineHeight} /><Skeleton width={width} height={width} /></>
           : current === null ? <NoBoard width={width} styles={styles} />

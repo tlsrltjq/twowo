@@ -119,12 +119,26 @@ export const answerAlert = (alert: jest.SpyInstance, label: string) => act(async
 });
 
 const TOUCH = { stopPropagation: () => {}, preventDefault: () => {}, nativeEvent: {} };
+type Element = ReturnType<typeof screen.getByTestId>;
+/**
+ * 바깥 스크롤이 첫 누름을 가져가 자판만 내리는지. ScrollView 는 keyboardShouldPersistTaps 를 정하지 않으면 자판이 떠 있는 동안 그렇게 한다.
+ * 시트는 따로 뜬 창이어도 React 에서는 스크롤 안에 있어 함께 가로채인다. 글 칸이 있으면 자판이 떠 있는 것으로 본다.
+ */
+function takenByScroll(target: Element): boolean {
+  if (screen.container.queryAll(e => e.type === 'TextInput').length === 0) return false;
+  for (let at = target.parent; at; at = at.parent) {
+    if (at.type === 'RCTScrollView' && !['handled', 'always'].includes(at.props.keyboardShouldPersistTaps)) return true;
+  }
+  return false;
+}
 /**
  * 손가락처럼 누른다. times 가 2면 화면이 다시 그려지기 전에 두 번 누른다.
  * fireEvent.press 는 막아 둔 줄이어도 위쪽 컴포넌트의 onPress 를 찾아 부르므로, 막힘을 볼 때는 이것을 쓴다.
  */
 const press = (testID: string, times: number, includeHiddenElements: boolean) => act(async () => {
-  const { onClick } = screen.getByTestId(testID, { includeHiddenElements }).props as { onClick?: (e: unknown) => void };
+  const target = screen.getByTestId(testID, { includeHiddenElements });
+  if (takenByScroll(target)) return;
+  const { onClick } = target.props as { onClick?: (e: unknown) => void };
   for (let i = 0; i < times; i++) onClick?.(TOUCH);
 });
 export const tap = (testID: string, times = 1) => press(testID, times, false);

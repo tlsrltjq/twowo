@@ -45,7 +45,7 @@
 
 ## 모킹 / 에뮬레이터 (요약)
 - 단위 = `__mocks__/firebase.ts` in-memory mock (자동 로딩). 실제 SDK처럼 끊긴 동안의 쓰기는 이어질 때까지 끝나지 않고, 트랜잭션은 끊기면 실패하며, 오류에는 `code`가 붙는다. 두 사람이 함께 쓸 때의 격리는 없으므로 통합으로 본다.
-- 화면 = `test-utils/`. 첫 줄에 `import '../../test-utils/mocks';`를 두고 `test-utils/app.tsx`의 `seed`·`renderApp`·`setClock`·`failReads`·`setOnline` 등으로 두 사람의 앱을 꾸민다. 테스트 파일은 `app/` 안에 두지 않는다(Expo Router가 화면으로 올린다).
+- 화면 = `test-utils/`. 첫 줄에 `import '../../test-utils/mocks';`를 두고 `test-utils/app.tsx`의 `seed`·`renderApp`·`setClock`·`failReads`·`setOnline` 등으로 두 사람의 앱을 꾸민다. 누를 때는 `tap`을 쓴다. 막아 둔 단추와, 자판이 떠 있을 때 바깥 스크롤이 가로채는 누름을 실제 휴대폰처럼 무시한다. 테스트 파일은 `app/` 안에 두지 않는다(Expo Router가 화면으로 올린다).
 - 통합 = Firebase Local Emulator (`FIRESTORE_EMULATOR_HOST=localhost:8080`, `FIREBASE_STORAGE_EMULATOR_HOST=localhost:9199`). 각 테스트 후 컬렉션 비움. Security Rules 자동 적용. Firestore 에뮬레이터가 가끔 어긋난 바이트를 보내므로 실패하면 두 번까지 다시 돌리고 앞선 실패를 기록에 남긴다(`fixtures/retry.ts`). 조회 여러 개를 한꺼번에 보내는 테스트는 하나씩 묻게 한다(`erase-mine.test.ts`).
   → 시드/연결 코드·명령어: **`testing.md` Firebase 모킹/에뮬레이터**
 

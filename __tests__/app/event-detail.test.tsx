@@ -231,6 +231,14 @@ describe('처음으로 남기기 [BR-FM9]', () => {
     expect(router.push).toHaveBeenCalledWith('/(features)/first-moments');
   });
 
+  it('[regression] 자판이 떠 있어도 저장을 한 번에 누를 수 있다', async () => {
+    await withCover();
+    await tap('btn-first-moment');
+    await fireEvent.changeText(screen.getByTestId('input-title'), '첫 성수');
+    await tap('btn-save');
+    await waitFor(() => expect(storedUnder('firstMoments/')).toHaveLength(1));
+  });
+
   it('[regression] 사진이 아직 오지 않았으면 기다렸다가 나온다. 사진 없이 열리지 않는다', async () => {
     const { onSnapshot } = require('../../__mocks__/firebase') as { onSnapshot: jest.Mock };
     const real = onSnapshot.getMockImplementation()!;

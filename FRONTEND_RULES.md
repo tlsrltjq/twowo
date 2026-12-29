@@ -55,6 +55,7 @@
 - 자판이 떠 있을 때 시스템 창(메뉴·사진 고르기)을 열려면 자판이 다 내려간 뒤에 연다. 함께 열면 돌아올 때 자판이 다시 올라온다. 사진은 `core/photos/pick.ts`가 이미 그렇게 한다.
 - 큰 사진은 `components/LargePhoto`나 `PhotoViewer`로 그린다. 흐린 썸네일과 큰 사진을 한 `Image`에서 바꿔 끼우지 않고 겹쳐 그린다(흐리게 만드는 일이 늦게 끝나 또렷한 사진을 덮는다).
 - 애니메이션: 마이크로(≤200ms) = Reanimated. 입력 막는 애니메이션 금지. 자리를 옮기는 것에 React Native의 `Animated`(네이티브 드라이버)를 쓰지 않는다. 움직이는 사이에 다시 그리면 화면 밖에 남는 일이 있었다(`design-system/Sheet.tsx`).
+- 글 칸이 있는 `Sheet`를 스크롤이나 목록 안에 두면 그 스크롤에 `keyboardShouldPersistTaps="handled"`를 준다. 시트는 따로 뜬 창이어도 React에서는 그 안에 있어서, 자판이 떠 있는 동안의 첫 누름을 바깥 스크롤이 가져가 자판만 내린다. 저장을 두 번 눌러야 하고 끌어내려도 닫히지 않는다. 화면 테스트의 `tap`이 이것을 잡는다.
 - `Modal` 안에서 끌기를 받는 것은 누르는 순간 나선다(`onStartShouldSetPanResponder`). `Modal`이 누름을 먼저 차지하므로 움직인 뒤에 나서면 차례가 오지 않는다.
   → 낙관적/햅틱/애니메이션 상세 표: **`docs/_archive/frontend.md` · `docs/_archive/design-system.md`**
 
