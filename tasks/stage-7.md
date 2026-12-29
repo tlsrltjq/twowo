@@ -76,7 +76,7 @@ Expo Go 없이 독립 앱으로 설치. 무료 Apple ID로 가능하지만 **7�
 - [x] 출시용 AAB와 APK를 서명해 만들고, 가상 휴대폰에 깔아 첫 화면까지 켬. 시험용 키와 시험용 값으로 함
 - [x] 속도를 재고 느린 곳을 고침 — [잰 값](../docs/android.md#속도)
 - [x] iPhone에서 다시 보고 고침 — [본 것](screens-checked.md#iphone에서-다시-본-것)
-- [ ] iPhone에서 고친 것을 안드로이드에서 다시 보기 — [볼 것](screens-checked.md#안드로이드에서-다시-볼-것)
+- [x] iPhone에서 고친 것을 안드로이드에서 다시 봄 — [본 것](screens-checked.md#안드로이드에서-다시-본-것)
 - [ ] 나눠 쓸 길 정하기, 업로드 키, `.env` — [사용자가 할 일](../docs/android.md#사용자가-할-일)
 - [ ] 실제 안드로이드폰에서 확인 — [볼 것](../docs/android.md#실제-휴대폰에서만-알-수-있는-것)
 
