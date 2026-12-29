@@ -171,6 +171,8 @@ eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
 
 ## 8. 무료 Apple ID로 실기기 설치 (Apple Developer 가입 전)
 
+> 안드로이드폰에 까는 법과 Play 스토어에 올리는 법은 [안드로이드 문서](android.md)에 있다.
+>
 > 2026-11-04 iPhone 17e에 Release 빌드 설치·로그인 화면을 확인했다. 2026-11-06에는 연결된 기기에 무선 재설치했다. 7일 경과 후 재설치는 아직 미검증이다.
 
 **제약**: 설치 후 7일이 지나면 앱이 열리지 않아 다시 설치해야 한다(데이터는 Firebase 에 남음). 무료 팀은 푸시 권한(aps-environment)을 쓸 수 없다. 기기마다 Mac 에 직접 연결해야 한다.
@@ -183,7 +185,7 @@ eas secret:create --scope project --name SENTRY_AUTH_TOKEN --value "your-token"
 
 **빌드·설치 (Mac 없이 동작하도록 Release 구성)**
 ```bash
-# 패키지를 올린 뒤라면 먼저: 배포용 빌드에서만 생기는 문제가 있는지 (ADR-045)
+# 패키지를 올린 뒤라면 먼저: 배포용 빌드에서만 생기는 문제가 있는지 (ADR-045). iPhone과 안드로이드를 모두 본다
 npm run check:release
 # 연결된 기기 확인
 xcrun devicectl list devices
@@ -227,6 +229,8 @@ npx expo run:ios --device --configuration Release
 ## 11. 로컬 에뮬레이터로 앱 화면 보기
 
 로그인 뒤 화면은 운영 계정 대신 이 Mac의 에뮬레이터와 가짜 계정 두 개로 본다. 운영 Firebase에 테스트 계정이나 데이터를 만들지 않는다.
+
+Windows PC나 안드로이드 가상 휴대폰에서 볼 때는 [안드로이드 문서의 순서](android.md#가짜-서버로-화면-보기)를 따른다. 아래 명령은 Mac 기준이다.
 
 한 번에 켜고 눌러 보기만 할 때는 `npm run demo`를 쓴다. 화면마다 볼 것과 아이폰에서 보는 순서는 [앱 직접 보기](../tasks/look-around.md)에 있다. 개발하면서 하나씩 켤 때는 아래 순서다.
 

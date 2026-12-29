@@ -61,6 +61,7 @@
 ## Android (ADR-048)
 두 휴대폰이 같은 코드를 쓴다. 다르게 해야 하면 `Platform.OS`로 가르고 iOS 쪽 값은 그대로 둔다. 테스트는 `jest.replaceProperty(Platform, 'OS', 'android')`로 한다.
 - 화면의 맨 바깥은 `design-system/SafeArea`로 감싼다(린트가 `SafeAreaView`를 막는다). 라이브러리의 것은 Android에서 한 번 그린 뒤에 자리를 비워 머리말이 튄다.
+- 사진은 `design-system/Picture`로 그린다(린트가 `Image`를 막는다). 그대로 쓰면 Android가 한 장마다 0.3초에 걸쳐 천천히 나타내 목록이 느려 보인다.
 - 알림창은 `core/utils/alert.ts`의 `showAlert`로 띄운다(린트가 `Alert`를 막는다). 단추는 셋까지만 나온다. 셋이 넘으면 `Sheet`를 쓴다.
 - 앞 단계로 돌아가는 머리말의 뒤로는 휴대폰의 뒤로 가기로도 되어야 한다. 가입 흐름은 `StepFrame`이, 시트와 사진 보기는 `Modal`의 `onRequestClose`가 한다.
 - 날짜와 시각은 줄을 눌러 연다. Android의 고르기는 화면 위에 뜨는 창이라, 펼쳐 둔 채 그리면 들어가자마자 열린다.
@@ -68,6 +69,7 @@
 - 테두리가 생겼다 없어지는 칸은 처음 모양에 `borderWidth: 0`을 적는다. 적지 않으면 Android에서 테두리가 없어질 때 `overflow: 'hidden'` 안의 그림이 함께 사라진다.
 - 테두리 있는 칸에 사진을 꽉 채울 때는 오른쪽과 아래로 1씩 넘겨 자르게 한다. 딱 맞추면 Android에서 흰 실선이 보인다.
 - 글자색을 `transparent`로 두어 숨기지 않는다. Android는 검게 그린다.
+- 글자 사이를 띄우는 `letterSpacing`은 폭이 글에 맞춰지는 자리에 쓰지 않는다. Android가 폭을 모자라게 재서, 자리가 있어도 마지막 낱말이 다음 줄로 떨어진다(화면 밀도 3배에서 여덟 문구 가운데 하나).
 - `accessibilityLabel`을 주었다가 빼지 않는다. Android는 앞의 말을 계속 읽는다.
 - 영문만 받는 칸의 `keyboardType`은 iOS에서 `ascii-capable`, Android에서 `visible-password`다. Android에서 `secureTextEntry`와 같은 순간에 바꾸면 둘 다 풀린다(`components/form/PasswordInput.tsx`).
 - 옆으로 한 장씩 넘기는 목록에는 `components/useStayOnPage.ts`를 함께 쓴다. Android의 가로 목록은 끝 장이 없어져도 빈 자리에 머문다.
