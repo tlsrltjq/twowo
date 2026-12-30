@@ -60,7 +60,7 @@ export default function DisconnectScreen() {
         </FormScroll>
         <View style={styles.footer}>
           {failed && <SaveFailed message="끊지 못했어요. 다시 눌러 주세요" />}
-          <Button testID="btn-confirm-disconnect" label="연결 끊기" size="lg" variant="danger" onPress={leave} loading={busy} disabled={offline || !same(typed, partner.name)} />
+          <Button testID="btn-confirm-disconnect" label="연결 끊기" size="lg" variant="danger" onPress={leave} loading={busy} disabled={offline || exporting || !same(typed, partner.name)} />
         </View>
       </AboveKeyboard>
     </SafeArea>

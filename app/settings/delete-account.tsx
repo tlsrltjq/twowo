@@ -76,7 +76,7 @@ export default function DeleteAccountScreen() {
         </FormScroll>
         <View style={styles.footer}>
           {why !== null && <SaveFailed message={messageOf(why)} />}
-          <Button testID="btn-confirm-delete" label={pending ? '마저 지우기' : '계정 삭제'} size="lg" variant="danger" onPress={remove} loading={busy} disabled={offline || password === ''} />
+          <Button testID="btn-confirm-delete" label={pending ? '마저 지우기' : '계정 삭제'} size="lg" variant="danger" onPress={remove} loading={busy} disabled={offline || exporting || password === ''} />
           {pending && <Button testID="btn-signout" label="로그아웃하고 나중에 하기" variant="ghost" onPress={signOut} disabled={busy} />}
         </View>
       </AboveKeyboard>

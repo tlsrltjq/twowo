@@ -15,6 +15,7 @@ import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { Reminders } from '../components/Reminders';
 import { useOpening, usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
+import { deleteUnfinishedExport } from '../core/export/exportFile';
 import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useDeviceStore, useIsDark } from '../core/stores/device.store';
@@ -64,6 +65,7 @@ function RootLayout() {
 
   useEffect(watchPhotoCacheSession, []);
   useEffect(() => watchAuthSession(), []);
+  useEffect(deleteUnfinishedExport, []);
 
   useEffect(() => {
     if (ref) routingInstrumentation.registerNavigationContainer(ref);
