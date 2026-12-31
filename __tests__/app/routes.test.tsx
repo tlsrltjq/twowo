@@ -8,6 +8,7 @@ import { join } from 'path';
 import RootLayout from '../../app/_layout';
 import AuthLayout from '../../app/(auth)/_layout';
 import NotFoundScreen from '../../app/+not-found';
+import { screenTouched } from '../../core/export/exportFile';
 import { useAuthStore } from '../../core/stores/auth.store';
 import { useDeviceStore } from '../../core/stores/device.store';
 import { resetApp, restoreApp, router } from '../../test-utils/app';
@@ -16,6 +17,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('../../components/Reminders', () => ({ Reminders: () => null }));
 jest.mock('../../core/auth/session', () => ({ watchAuthSession: () => () => {} }));
+jest.mock('../../core/export/exportFile', () => ({ deleteUnfinishedExport: jest.fn(), screenTouched: jest.fn() }));
 
 const APP = join(__dirname, '../../app');
 /** app 폴더의 화면 이름. 묶음(괄호 폴더)은 자기 _layout 이 맡으므로 이름 하나로 친다. */
@@ -67,6 +69,12 @@ it('[BR-TB3] 앱에 없는 주소로 열리면 우리말로 알리고, 돌아갈
   router.canGoBack.mockReturnValueOnce(true);
   await fireEvent.press(screen.getByRole('button', { name: '돌아가기' }));
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+it('[record-export BR-5] 어느 화면이든 눌리면 알린다. 공유 창이 답 없이 닫힌 것을 그것으로 안다', async () => {
+  await render(<RootLayout />);
+  await fireEvent(screen.getByText('화면 (tabs)'), 'touchStart');
+  expect(screenTouched).toHaveBeenCalledTimes(1);
 });
 
 it('저장해 둔 설정을 읽기 전에는 그리지 않는다', async () => {

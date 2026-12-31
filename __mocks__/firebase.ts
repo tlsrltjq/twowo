@@ -301,7 +301,11 @@ export const setMockOffline = (offline: boolean) => {
   mockOffline = offline;
   if (!offline && !mockHolding) answerMockWrites(true);
 };
-const fromServer = <T>(read: () => T): T => { if (mockOffline) throw failure('unavailable'); return read(); };
+/** 앱이 스스로 끊어 둔 동안에도 서버에 확인하는 읽기는 실패한다. */
+let mockDisabled = false;
+export const disableNetwork = jest.fn(async () => { mockDisabled = true; });
+export const enableNetwork = jest.fn(async () => { mockDisabled = false; });
+const fromServer = <T>(read: () => T): T => { if (mockOffline || mockDisabled) throw failure('unavailable'); return read(); };
 export const getDocs = jest.fn(async (q: QueryRef) => runQuery(mockOffline ? { ...q, __collection: '__offline' } : q));
 export const getDocsFromServer = jest.fn(async (q: QueryRef) => fromServer(() => runQuery(q)));
 export const getCountFromServer = jest.fn(async (q: QueryRef) => fromServer(() => ({ data: () => ({ count: runQuery(q).size }) })));

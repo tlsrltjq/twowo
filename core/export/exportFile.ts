@@ -10,7 +10,12 @@ const AT_ONCE = 1_000_000;
 const folder = () => new Directory(Platform.OS === 'ios' ? Paths.cache : Paths.document, 'Export');
 /** Android 에 비워 둘 자리. 고른 폴더에 적다가 자리가 모자라면 오류 없이 뒷부분만 사라진다. 휴대폰이 알려 주는 남은 자리에는 앱이 쓸 수 없는 몫도 들어 있어(가상 휴대폰에서 139MB) 넉넉히 잡는다. */
 const SPARE = 500_000_000;
-let making = false;
+/** iPhone 의 공유 창을 그만두면 이보다 빨리 알려 온다(ms) */
+const SHEET_ANSWERS_IN = 1000;
+/** 만들고 있는 파일 */
+let making: File | undefined;
+/** 공유 창을 띄운 뒤 앱 화면이 처음 눌릴 때 부를 것 */
+let onTouch: (() => void) | undefined;
 
 export interface ExportFile {
   /** 끝에 이어 적는다 */
@@ -49,25 +54,42 @@ export function openExportFile(): ExportFile {
   const file = new File(folder(), `twowo-records-${Date.now()}.json`);
   file.create();
   const handle = file.open(FileMode.WriteOnly);
-  making = true;
+  making = file;
   const encoder = new TextEncoder();
   let waiting = '';
   const flush = () => { handle.writeBytes(encoder.encode(waiting)); waiting = ''; };
+  let sheet: Promise<boolean> | undefined; // 아직 답하지 않은 공유 창
+  const erase = () => {
+    try { handle.close(); } catch { /* 이미 닫았다 */ }
+    if (making !== file) return; // 그사이 새로 만들기 시작했다. 그것이 끝날 때 폴더째 지운다
+    making = undefined;
+    deleteUnfinishedExport();
+  };
   return {
     write: text => { waiting += text; if (waiting.length >= AT_ONCE) flush(); },
     save: async () => {
       flush();
       handle.close();
       checkRoom(file.size);
-      return (Platform.OS === 'ios' ? share : copyToFolder)(file);
+      if (Platform.OS !== 'ios') return copyToFolder(file);
+      sheet = share(file).finally(() => { sheet = undefined; });
+      return Promise.race([sheet, closedInSilence()]);
     },
-    discard: () => {
-      try { handle.close(); } catch { /* 이미 닫았다 */ }
-      making = false;
-      deleteUnfinishedExport();
-    },
+    // 답이 없으면 창이 아직 떠 있을 수도 있다. 저장하려던 파일이 없어지지 않게 답이 온 뒤에 지운다. 끝내 오지 않으면 다음에 내보내거나 앱을 켤 때 지운다.
+    discard: () => { if (sheet) sheet.then(erase, erase); else erase(); },
   };
 }
+
+/** 앱 화면이 눌릴 때마다 부른다(app/_layout.tsx). */
+export const screenTouched = (): void => onTouch?.();
+
+/**
+ * iPhone 은 "파일에 저장"을 누르고 창이 바뀌는 순간에 바깥을 누르면, 공유 창만 닫고 끝났다고 알리지 않는다. 그대로 기다리면 앱을 다시 켤 때까지
+ * "기록을 모으고 있어요"에 멈추고 연결 끊기와 계정 삭제도 누를 수 없다. 창이 떠 있으면 앱 화면은 눌리지 않으므로, 눌렸는데도 답이 없으면 닫힌 것으로 본다.
+ */
+const closedInSilence = () => new Promise<boolean>(resolve => {
+  onTouch = () => { onTouch = undefined; setTimeout(() => resolve(false), SHEET_ANSWERS_IN); };
+});
 
 /** iPhone 은 공유 시트에서 저장할 곳을 고른다. */
 async function share(file: File): Promise<boolean> {

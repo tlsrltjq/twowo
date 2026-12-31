@@ -1,5 +1,7 @@
 import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, Firestore, getDoc, setDoc, writeBatch } from 'firebase/firestore';
+import {
+  collection, disableNetwork, doc, enableNetwork, Firestore, getDoc, getDocFromServer, onSnapshot, query, setDoc, where, writeBatch,
+} from 'firebase/firestore';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -9,6 +11,7 @@ jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' } }));
 import { deleteEvent } from '../../core/calendar/deleteEvent';
 import { writeCoupleExport } from '../../core/export/coupleExport';
 import { deletePhoto } from '../../core/storage/delete';
+import { steadily } from '../../core/utils/firestore';
 
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
@@ -127,6 +130,30 @@ describe('writeCoupleExport', () => {
     expect(Object.keys(file.photoData)).toHaveLength(26);
     for (let i = 0; i < 25; i++) expect(file.photoData[`fsphoto:pair/large-${i}`].data === String.fromCharCode(65 + i).repeat(400_000)).toBe(true);
     expect(leftOut).toEqual({ missingPhotos: [], externalPhotos: [] });
+  });
+
+  it('[BR-2] 연결을 새로 맺으면 답을 기다리던 읽기가 unavailable 로 끝나고, 다시 읽으면 답이 온다', async () => {
+    const failed: string[] = [];
+    const reading = steadily(() => getDocFromServer(doc(currentDb, 'calendarEvents/e')).catch(error => { failed.push(error.code); throw error; }));
+    await disableNetwork(currentDb);
+    await enableNetwork(currentDb);
+    expect((await reading).data()?.title).toBe('shared event');
+    expect(failed).toEqual(['unavailable']);
+  });
+
+  it('[BR-3] 내보내며 연결을 새로 맺어도, 다른 화면이 보고 있던 기록은 이어서 바뀐다', async () => {
+    const seen: string[] = [];
+    let changed = () => {};
+    const until = async (title: string) => { while (seen.at(-1) !== title) await new Promise<void>(resolve => { changed = resolve; }); };
+    const stop = onSnapshot(query(collection(currentDb, 'calendarEvents'), where('coupleId', '==', 'pair')), snap => { seen.push(snap.docs[0]?.data().title); changed(); });
+    const rename = (title: string) => env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'calendarEvents/e'), { title }, { merge: true }));
+    try {
+      await until('shared event');
+      await exported();
+      await rename('after export');
+      await until('after export');
+      expect(new Set(seen)).toEqual(new Set(['shared event', 'after export']));
+    } finally { stop(); }
   });
 
   it('[BR-3] 기록과 사진을 합쳐 상한을 넘으면 잘린 파일 대신 오류를 반환한다', async () => {

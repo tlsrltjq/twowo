@@ -15,7 +15,7 @@ import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { Reminders } from '../components/Reminders';
 import { useOpening, usePlace } from '../core/auth/place';
 import { watchAuthSession } from '../core/auth/session';
-import { deleteUnfinishedExport } from '../core/export/exportFile';
+import { deleteUnfinishedExport, screenTouched } from '../core/export/exportFile';
 import { MembersProvider } from '../core/members';
 import { watchPhotoCacheSession } from '../core/photos/sessionCache';
 import { useDeviceStore, useIsDark } from '../core/stores/device.store';
@@ -79,7 +79,7 @@ function RootLayout() {
 
   return (
     <ThemeProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={screenTouched}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <MembersProvider>
         <MealUploadsProvider>

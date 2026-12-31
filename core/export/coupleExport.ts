@@ -1,6 +1,6 @@
 import {
-  collection, doc, DocumentData, documentId, getDocFromServer, getDocsFromServer, limit, orderBy,
-  query, QueryConstraint, QueryDocumentSnapshot, startAfter, where,
+  collection, disableNetwork, doc, DocumentData, documentId, enableNetwork, getDocFromServer, getDocsFromServer, limit,
+  orderBy, query, QueryConstraint, QueryDocumentSnapshot, startAfter, where,
 } from 'firebase/firestore';
 
 import { db } from '../config/firebase';
@@ -17,6 +17,10 @@ type Name = typeof NAMES[number];
 const PAGE_SIZE = 200;
 /** 한꺼번에 읽는 사진 수. 한 장씩 차례로 읽으면 사진이 많을수록 오래 기다린다. */
 const PHOTOS_AT_ONCE = 20;
+/** 연결 하나로 받을 글자 수. 찍은 사진 백 장쯤이다. */
+const PER_CONNECTION = 30_000_000;
+/** 한 묶음의 답을 이만큼(ms) 기다린다. 찍은 사진 스무 장을 느린 인터넷(1Mbps)으로 받으면 1분쯤 걸린다. */
+const ANSWER_WITHIN = 120_000;
 /** 기록과 사진을 합쳐 이만큼까지 읽는다. 하루에 무료로 읽을 수 있는 5만 번의 절반이다. 다 쓰면 그날은 앱이 멈춘다(ADR-032). */
 const MAX_READS = 25_000;
 
@@ -24,6 +28,25 @@ const MAX_READS = 25_000;
 export interface LeftOut { missingPhotos: string[]; externalPhotos: string[] }
 
 const one = (path: string, id: string) => steadily(() => getDocFromServer(doc(db, path, id)));
+
+/**
+ * 서버와의 연결을 새로 맺는다. Firestore 는 연결 하나로 받은 글자를 그 연결이 끝날 때까지 모두 들고 있다. 이어서 받기만 하면
+ * 메모리가 계속 늘고, 2억 6,800만 자를 넘는 순간 앱이 꺼진다. 다른 화면이 보고 있던 것은 Firestore 가 알아서 잇는다.
+ */
+async function renewConnection(): Promise<void> {
+  await disableNetwork(db);
+  await enableNetwork(db);
+}
+
+/**
+ * 묶음 하나를 읽는다. 새로 맺은 연결에서 첫 답이 늦으면 Firestore 는 그 요청을 끊고 다시 묻는데, 가짜 서버는 끊긴 요청에 실어 보낸 답을
+ * 다시 보내지 않는다. 그러면 이어져 있는데도 답이 오지 않아 끝없이 기다린다. 오래 답이 없으면 연결을 새로 맺는다. 기다리던 읽기가 unavailable 로
+ * 끝나 steadily 가 다시 읽는다. 이미 답을 받은 것은 다시 읽지 않는다.
+ */
+async function answered<T>(reading: Promise<T>): Promise<T> {
+  const watch = setInterval(() => { void renewConnection(); }, ANSWER_WITHIN);
+  try { return await reading; } finally { clearInterval(watch); }
+}
 
 async function checkMembership(coupleId: string, uid: string): Promise<DocumentData> {
   const user = await one('users', uid);
@@ -56,26 +79,38 @@ export async function writeCoupleExport(coupleId: string, uid: string, write: (j
     reads += more;
     if (reads > maxReads) throw new ExportError('기록이 많아 한 번에 내보내지 못해요');
   }
-  const pair = await checkMembership(coupleId, uid);
+  let received = PER_CONNECTION; // 화면을 보며 받아 둔 것부터 놓고 시작한다
+  function put(json: string) {
+    received += json.length;
+    write(json);
+  }
+  /** 다음 것을 읽기 전에 부른다. 많이 받았으면 연결을 새로 맺는다. */
+  async function lighten() {
+    if (received < PER_CONNECTION) return;
+    received = 0;
+    await renewConnection();
+  }
+  const pair = await answered(checkMembership(coupleId, uid));
   const head = {
     format: 'twowo-couple-export', version: 1, exportedAt: new Date().toISOString(), coupleId,
     couple: { memberIds: pair.memberIds, createdAt: pair.createdAt ?? null, anniversaryDate: pair.anniversaryDate ?? null, coverPhoto: pair.coverPhoto ?? null },
   };
-  write(`${JSON.stringify(head).slice(0, -1)},"records":{`);
+  put(`${JSON.stringify(head).slice(0, -1)},"records":{`);
 
   const photoRefs = new Set<string>();
   const external = new Set<string>();
   if (typeof pair.coverPhoto?.ref === 'string') photoRefs.add(pair.coverPhoto.ref);
+  await lighten();
   // 종류마다 첫 쪽은 함께 읽는다. 다음 쪽은 앞의 것을 적은 뒤에 읽는다.
-  const first = await Promise.all(NAMES.map(name => readPage(coupleId, name)));
+  const first = await answered(Promise.all(NAMES.map(name => readPage(coupleId, name))));
   for (const [i, name] of NAMES.entries()) {
-    write(`${i > 0 ? ',' : ''}"${name}":[`);
+    put(`${i > 0 ? ',' : ''}"${name}":[`);
     let comma = '';
-    for (let page = first[i]!; ; page = await readPage(coupleId, name, page.docs.at(-1))) {
+    for (let page = first[i]!; ; page = await answered(readPage(coupleId, name, page.docs.at(-1)))) {
       count(page.size);
       for (const record of page.docs) {
         const data = record.data();
-        write(comma + JSON.stringify({ ...data, id: record.id }));
+        put(comma + JSON.stringify({ ...data, id: record.id }));
         comma = ',';
         for (const photo of photosOf(data)) {
           if (typeof photo !== 'string') continue;
@@ -84,11 +119,12 @@ export async function writeCoupleExport(coupleId: string, uid: string, write: (j
         }
       }
       if (page.size < PAGE_SIZE) break;
+      await lighten();
     }
-    write(']');
+    put(']');
   }
 
-  write('},"photoData":{');
+  put('},"photoData":{');
   const readPhoto = async (reference: string) => {
     const [owner, id, ...rest] = reference.slice('fsphoto:'.length).split('/');
     if (owner !== coupleId || !id || rest.length > 0) return null;
@@ -99,17 +135,18 @@ export async function writeCoupleExport(coupleId: string, uid: string, write: (j
   count(references.length);
   let comma = '';
   for (let i = 0; i < references.length; i += PHOTOS_AT_ONCE) {
+    await lighten();
     const some = references.slice(i, i + PHOTOS_AT_ONCE);
-    const photos = await Promise.all(some.map(readPhoto));
+    const photos = await answered(Promise.all(some.map(readPhoto)));
     some.forEach((reference, k) => {
       const photo = photos[k];
       if (typeof photo?.data !== 'string') { missingPhotos.push(reference); return; }
-      write(`${comma}${JSON.stringify(reference)}:${JSON.stringify(photo)}`);
+      put(`${comma}${JSON.stringify(reference)}:${JSON.stringify(photo)}`);
       comma = ',';
     });
   }
   const leftOut: LeftOut = { missingPhotos, externalPhotos: [...external] };
-  write(`},${JSON.stringify(leftOut).slice(1)}`);
-  await checkMembership(coupleId, uid); // 내보내는 중 해제/탈퇴된 연결의 파일 생성을 중단한다.
+  put(`},${JSON.stringify(leftOut).slice(1)}`);
+  await answered(checkMembership(coupleId, uid)); // 내보내는 중 해제/탈퇴된 연결의 파일 생성을 중단한다.
   return leftOut;
 }

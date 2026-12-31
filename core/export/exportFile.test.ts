@@ -10,7 +10,7 @@ import { StorageAccessFramework as folders } from 'expo-file-system/legacy';
 import { Platform, Share } from 'react-native';
 
 import { ExportError } from './error';
-import { deleteUnfinishedExport, openExportFile } from './exportFile';
+import { deleteUnfinishedExport, openExportFile, screenTouched } from './exportFile';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'twowo-export-'));
 const mockCache = path.join(home, 'cache');
@@ -157,6 +157,63 @@ describe('저장할 곳 (iPhone)', () => {
     const second = made();
     await expect(second.save()).rejects.toThrow('share unavailable');
     second.discard();
+    expect(inside(making())).toEqual([]);
+  });
+});
+
+// "파일에 저장"을 누르고 창이 바뀌는 순간에 바깥을 누르면 iPhone 은 공유 창만 닫고 끝났다고 알리지 않는다. 앱을 다시 켤 때까지 "기록을 모으고 있어요"에 멈췄다.
+describe('답 없이 닫힌 공유 창 (iPhone)', () => {
+  let answer: (result: { action: 'sharedAction' | 'dismissedAction' }) => void;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Share, 'share').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  });
+  afterEach(() => { jest.useRealTimers(); });
+  const saving = () => { const file = made(); const done = jest.fn(); void file.save().then(done); return { file, done }; };
+
+  it('[BR-5][regression] 앱 화면이 눌렸는데도 1초 동안 답이 없으면 닫힌 것으로 보고 끝낸다', async () => {
+    screenTouched(); // 공유 창을 띄우기 전에 눌린 것은 세지 않는다
+    const { file, done } = saving();
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(done).not.toHaveBeenCalled(); // 저장할 곳을 고르는 동안은 얼마든지 기다린다
+    screenTouched();
+    await jest.advanceTimersByTimeAsync(999);
+    expect(done).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(false);
+    answer({ action: Share.dismissedAction });
+    file.discard();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(inside(making())).toEqual([]);
+  });
+
+  it('[BR-4] 닫힌 것으로 잘못 보았어도 저장하려던 파일은 답이 올 때까지 남긴다', async () => {
+    const { file, done } = saving();
+    screenTouched();
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(done).toHaveBeenCalledWith(false);
+    file.discard();
+    expect(inside(making())).toHaveLength(1);
+    answer({ action: Share.sharedAction });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(inside(making())).toEqual([]);
+  });
+
+  it('[BR-4] 끝내 답이 없던 파일은 다음에 내보낸 뒤 함께 지운다. 뒤늦게 답이 와도 새로 만드는 것은 건드리지 않는다', async () => {
+    const first = saving();
+    screenTouched();
+    await jest.advanceTimersByTimeAsync(1000);
+    first.file.discard();
+    const late = answer;
+    const second = saving();
+    expect(inside(making())).toHaveLength(2);
+    late({ action: Share.dismissedAction });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(inside(making())).toHaveLength(2);
+    answer({ action: Share.sharedAction });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(second.done).toHaveBeenCalledWith(true);
+    second.file.discard();
     expect(inside(making())).toEqual([]);
   });
 });
