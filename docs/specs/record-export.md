@@ -86,7 +86,7 @@ Android 가상 휴대폰에서는 저장한 파일을 꺼내 기록과 사진을
 ## BR ↔ 테스트 매핑
 | BR | 종류 | 위치 | 테스트 이름 |
 | --- | --- | --- | --- |
-| BR-1 | 단위·통합 | core/export/coupleExport.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 다 적는 사이 연결이 끊김 / 페이지를 넘는 공유 기록·사진, outsider·disabled·disconnected 거부 |
+| BR-1 | 단위·통합 | core/export/coupleExport.test.ts / __tests__/integration/export-and-photo-delete.test.ts | 다 적는 사이 연결이 끊김 / 페이지를 넘는 공유 기록·사진, outsider·disabled·disconnected 거부, 라이트 판으로도 다른 커플과 로그인하지 않은 사람은 하나도 읽지 못함 |
 | BR-2 | 단위·통합·화면 | core/export/coupleExport.test.ts, core/config/__tests__/liteFetch.test.ts / __tests__/integration/export-and-photo-delete.test.ts / __tests__/app/settings-export.test.tsx | 10초 끊겼다 이어지면 이어서 모음, 끊긴 채로 있거나 거절되면 실패, 받는 도중에 끊기거나 2분 동안 답이 없으면 끊긴 것으로 침 / 누락·잘못된 참조·외부 사진, 라이트 판의 읽기는 모두 정한 길로 가고 끊기면 unavailable / 사진 원본 누락 취소 |
 | BR-3 | 단위·통합·화면 | core/export/coupleExport.test.ts, core/export/exportFile.test.ts / __tests__/integration/export-and-photo-delete.test.ts / __tests__/app/settings-export.test.tsx | 사진은 스무 장씩만 들고 있음, 1백만 자쯤마다 적음, 자리가 모자라면 얼마나 비울지 알림 / 1,000개와 8백만 자를 넘어도 빠짐없이, 읽은 사진을 화면이 쓰는 Firestore의 메모리에 남기지 않음, 상한을 넘으면 오류 / 실패 후 재시도 |
 | BR-4 | 단위·화면 | core/export/exportFile.test.ts / __tests__/app/settings-export.test.tsx | 공유·취소·쓰기와 공유 오류·만들던 파일 정리, 앱이 꺼져 남은 파일, 답 없이 닫힌 공유 창의 파일(답이 올 때까지 남기고, 다음에 내보낸 뒤 지움), Android의 폴더 저장·취소·조각 지우기 / 저장 알림, 어떻게 끝나도 정리 |

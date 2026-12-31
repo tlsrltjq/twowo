@@ -3,6 +3,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { doc, Firestore, getDoc, getDocFromCache, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
 import {
   collection as liteCollection, connectFirestoreEmulator, doc as liteDoc, Firestore as LiteFirestore, getDoc as askOne, getDocs as askSome, getFirestore,
+  query as liteQuery, where as liteWhere,
 } from 'firebase/firestore/lite';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -18,13 +19,14 @@ import { deletePhoto } from '../../core/storage/delete';
 
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
-const apps = ['a', 'outsider'].map(uid => initializeApp({ projectId: 'demo-coupleapp' }, `lite-${uid}`));
-/** 같은 사람으로 로그인한 라이트 판. 내보내기는 이것으로 읽는다. */
-const [liteA, liteOutsider] = apps.map(app => {
+const apps = ['a', 'outsider', 'nobody'].map(uid => initializeApp({ projectId: 'demo-coupleapp' }, `lite-${uid}`));
+/** 같은 사람으로 로그인한 라이트 판. 내보내기는 이것으로 읽는다. nobody 는 로그인하지 않았다. */
+const [liteA, liteOutsider, liteNobody] = apps.map(app => {
   const lite = getFirestore(app);
-  connectFirestoreEmulator(lite, host!, Number(port), { mockUserToken: { sub: app.name.slice('lite-'.length) } });
+  const sub = app.name.slice('lite-'.length);
+  connectFirestoreEmulator(lite, host!, Number(port), sub === 'nobody' ? {} : { mockUserToken: { sub } });
   return lite;
-}) as [LiteFirestore, LiteFirestore];
+}) as [LiteFirestore, LiteFirestore, LiteFirestore];
 beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-coupleapp', firestore: {
     host, port: Number(port), rules: readFileSync(join(__dirname, '../../firestore.rules'), 'utf8'),
@@ -120,6 +122,16 @@ describe('writeCoupleExport', () => {
       state === 'disabled' ? { accessDisabled: true } : { status: 'disconnected' }, { merge: true },
     ));
     await expect(exported(state === 'outsider' ? 'outsider' : 'a')).rejects.toThrow();
+  });
+
+  // 라이트 판은 화면이 쓰는 Firestore 와 다른 길로 묻는다. 그 길에서도 보안 규칙이 하나하나 막아야 한다.
+  it.each([['다른 커플의 사람', liteOutsider], ['로그인하지 않은 사람', liteNobody]])('[BR-1] 라이트 판으로도 %s은 두 사람의 것을 하나도 읽지 못한다', async (_, lite) => {
+    const denied = { code: 'permission-denied' };
+    for (const path of ['couples/pair', 'users/a', 'calendarEvents/e', 'photos/p', 'couples/pair/photoData/d', 'couples/pair/messages/m']) {
+      await expect(askOne(liteDoc(lite, path))).rejects.toMatchObject(denied);
+    }
+    await expect(askSome(liteQuery(liteCollection(lite, 'calendarEvents'), liteWhere('coupleId', '==', 'pair')))).rejects.toMatchObject(denied);
+    await expect(askSome(liteCollection(lite, 'couples/pair/messages'))).rejects.toMatchObject(denied);
   });
 
   it('[BR-3][regression] 한 종류가 1,000개를 넘고 사진이 8백만 자를 넘어도 빠짐없이 담는다', async () => {
