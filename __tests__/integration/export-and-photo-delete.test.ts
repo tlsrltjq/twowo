@@ -1,26 +1,36 @@
 import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { doc, Firestore, getDoc, getDocFromCache, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
 import {
-  collection, disableNetwork, doc, enableNetwork, Firestore, getDoc, getDocFromServer, onSnapshot, query, setDoc, where, writeBatch,
-} from 'firebase/firestore';
+  collection as liteCollection, connectFirestoreEmulator, doc as liteDoc, Firestore as LiteFirestore, getDoc as askOne, getDocs as askSome, getFirestore,
+} from 'firebase/firestore/lite';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
 let currentDb: Firestore;
-jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; }, storage: {} }));
+let currentLite: LiteFirestore;
+jest.mock('../../core/config/firebase', () => ({ get db() { return currentDb; }, get liteDb() { return currentLite; }, storage: {} }));
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: { JPEG: 'jpeg' } }));
 import { deleteEvent } from '../../core/calendar/deleteEvent';
+import { sendLiteOverXhr } from '../../core/config/liteFetch';
 import { writeCoupleExport } from '../../core/export/coupleExport';
 import { deletePhoto } from '../../core/storage/delete';
-import { steadily } from '../../core/utils/firestore';
 
 let env: RulesTestEnvironment;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? 'localhost:8080').split(':');
+const apps = ['a', 'outsider'].map(uid => initializeApp({ projectId: 'demo-coupleapp' }, `lite-${uid}`));
+/** 같은 사람으로 로그인한 라이트 판. 내보내기는 이것으로 읽는다. */
+const [liteA, liteOutsider] = apps.map(app => {
+  const lite = getFirestore(app);
+  connectFirestoreEmulator(lite, host!, Number(port), { mockUserToken: { sub: app.name.slice('lite-'.length) } });
+  return lite;
+}) as [LiteFirestore, LiteFirestore];
 beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-coupleapp', firestore: {
     host, port: Number(port), rules: readFileSync(join(__dirname, '../../firestore.rules'), 'utf8'),
   } });
 });
-afterAll(async () => { await env.clearFirestore(); await env.cleanup(); });
+afterAll(async () => { await env.clearFirestore(); await env.cleanup(); await Promise.all(apps.map(deleteApp)); });
 beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async ctx => {
@@ -38,6 +48,7 @@ beforeEach(async () => {
     ]);
   });
   currentDb = env.authenticatedContext('a').firestore() as unknown as Firestore;
+  currentLite = liteA;
 });
 
 /** 넘겨받은 조각을 차례로 이은 파일과 그것을 다시 연 것 */
@@ -53,14 +64,16 @@ describe('writeCoupleExport', () => {
       const db = ctx.firestore(); const batch = writeBatch(db);
       for (let i = 0; i < 205; i++) batch.set(doc(db, `calendarEvents/item-${i}`), { coupleId: 'pair', title: `event ${i}` });
       batch.set(doc(db, 'calendarEvents/foreign'), { coupleId: 'other', title: 'PRIVATE_EVENT' });
-      batch.set(doc(db, 'couples/pair/messages/m'), { text: 'hello', imageUrl: 'fsphoto:pair/d' });
+      batch.set(doc(db, 'couples/pair/messages/m'), { text: 'hello', imageUrl: 'fsphoto:pair/d', createdAt: new Timestamp(1_800_000_000, 5_000_000) });
       await batch.commit();
     });
     const { file, json } = await exported();
     expect(Object.keys(file)).toEqual(['format', 'version', 'exportedAt', 'coupleId', 'couple', 'records', 'photoData', 'missingPhotos', 'externalPhotos']);
     expect(file).toMatchObject({ format: 'twowo-couple-export', version: 1, coupleId: 'pair', couple: { memberIds: ['a', 'b'], anniversaryDate: null } });
     expect(file.records.calendarEvents).toHaveLength(206);
-    expect(file.records.messages).toEqual([{ id: 'm', text: 'hello', imageUrl: 'fsphoto:pair/d' }]);
+    expect(file.records.messages).toEqual([{
+      id: 'm', text: 'hello', imageUrl: 'fsphoto:pair/d', createdAt: { type: 'firestore/timestamp/1.0', seconds: 1_800_000_000, nanoseconds: 5_000_000 },
+    }]);
     expect(file.records.moodChecks).toEqual([]);
     expect(file.photoData).toEqual({ 'fsphoto:pair/d': { data: 'QUJD', width: 1, height: 1 } });
     expect(json).not.toContain('PRIVATE');
@@ -101,7 +114,7 @@ describe('writeCoupleExport', () => {
   });
 
   it.each(['outsider', 'disabled', 'disconnected'])('[BR-1] %s 상태는 내보내기를 거부한다', async state => {
-    if (state === 'outsider') currentDb = env.authenticatedContext('outsider').firestore() as unknown as Firestore;
+    if (state === 'outsider') currentLite = liteOutsider;
     else await env.withSecurityRulesDisabled(ctx => setDoc(
       doc(ctx.firestore(), state === 'disabled' ? 'users/a' : 'couples/pair'),
       state === 'disabled' ? { accessDisabled: true } : { status: 'disconnected' }, { merge: true },
@@ -132,28 +145,28 @@ describe('writeCoupleExport', () => {
     expect(leftOut).toEqual({ missingPhotos: [], externalPhotos: [] });
   });
 
-  it('[BR-2] 연결을 새로 맺으면 답을 기다리던 읽기가 unavailable 로 끝나고, 다시 읽으면 답이 온다', async () => {
-    const failed: string[] = [];
-    const reading = steadily(() => getDocFromServer(doc(currentDb, 'calendarEvents/e')).catch(error => { failed.push(error.code); throw error; }));
-    await disableNetwork(currentDb);
-    await enableNetwork(currentDb);
-    expect((await reading).data()?.title).toBe('shared event');
-    expect(failed).toEqual(['unavailable']);
+  // 화면이 쓰는 Firestore 는 읽은 것을 메모리에 남겨 둔다. iPhone 시뮬레이터에서 사진 1,013장을 그렇게 읽으니 메모리가 1.5GB까지 올랐다.
+  it('[BR-3][regression] 읽은 사진을 화면이 쓰는 Firestore 의 메모리에 남기지 않는다', async () => {
+    expect(Object.keys((await exported()).file.photoData)).toHaveLength(1);
+    await expect(getDocFromCache(doc(currentDb, 'couples/pair/photoData/d'))).rejects.toMatchObject({ code: 'unavailable' });
   });
 
-  it('[BR-3] 내보내며 연결을 새로 맺어도, 다른 화면이 보고 있던 기록은 이어서 바뀐다', async () => {
-    const seen: string[] = [];
-    let changed = () => {};
-    const until = async (title: string) => { while (seen.at(-1) !== title) await new Promise<void>(resolve => { changed = resolve; }); };
-    const stop = onSnapshot(query(collection(currentDb, 'calendarEvents'), where('coupleId', '==', 'pair')), snap => { seen.push(snap.docs[0]?.data().title); changed(); });
-    const rename = (title: string) => env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'calendarEvents/e'), { title }, { merge: true }));
+  it('[BR-2] 라이트 판의 읽기는 모두 sendLiteOverXhr 의 길로 가고, 끊기면 unavailable 로 끝난다', async () => {
+    const before = { fetch: globalThis.fetch, XMLHttpRequest: globalThis.XMLHttpRequest };
+    const asked: (string | undefined)[] = [];
+    class CutXhr {
+      onerror = () => {};
+      open(_: string, url: string) { asked.push(url.split(':').at(-1)); }
+      setRequestHeader() {}
+      send() { setImmediate(() => this.onerror()); }
+    }
+    Object.assign(globalThis, { XMLHttpRequest: CutXhr });
+    sendLiteOverXhr();
     try {
-      await until('shared event');
-      await exported();
-      await rename('after export');
-      await until('after export');
-      expect(new Set(seen)).toEqual(new Set(['shared event', 'after export']));
-    } finally { stop(); }
+      await expect(askOne(liteDoc(currentLite, 'users/a'))).rejects.toMatchObject({ code: 'unavailable' });
+      await expect(askSome(liteCollection(currentLite, 'couples/pair/messages'))).rejects.toMatchObject({ code: 'unavailable' });
+      expect(asked).toEqual(['batchGet', 'runQuery']);
+    } finally { Object.assign(globalThis, before); }
   });
 
   it('[BR-3] 기록과 사진을 합쳐 상한을 넘으면 잘린 파일 대신 오류를 반환한다', async () => {

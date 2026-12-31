@@ -22,6 +22,7 @@ export const mockStack = { names: ['(tabs)'] };
 export const mockTab = { onPress: jest.fn(), onLongPress: jest.fn() };
 
 jest.mock('firebase/firestore', () => require('../__mocks__/firebase'));
+jest.mock('firebase/firestore/lite', () => require('../__mocks__/firebaseLite'));
 jest.mock('firebase/storage', () => ({ deleteObject: jest.fn(), ref: jest.fn(), getDownloadURL: jest.fn(), uploadBytes: jest.fn() }));
 jest.mock('../core/config/firebase', () => ({ db: {}, auth: {}, storage: {} }));
 jest.mock('react-native/Libraries/Settings/Settings', () => ({ __esModule: true, default: { get: () => undefined } }));

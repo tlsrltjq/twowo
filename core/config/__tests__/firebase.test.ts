@@ -1,8 +1,10 @@
 const mockInitializeApp = jest.fn((config: object) => ({ options: config }));
 const mockConnectAuth = jest.fn();
 const mockConnectFirestore = jest.fn();
+const mockConnectLite = jest.fn();
 const mockConnectStorage = jest.fn();
 const mockSetupAppCheck = jest.fn();
+const mockSendLite = jest.fn();
 
 jest.mock('firebase/app', () => ({
   getApp: jest.fn(), getApps: () => [], initializeApp: (config: object) => mockInitializeApp(config),
@@ -13,9 +15,13 @@ jest.mock('firebase/auth', () => ({
 jest.mock('firebase/firestore', () => ({
   getFirestore: () => ({}), connectFirestoreEmulator: (...args: unknown[]) => mockConnectFirestore(...args),
 }));
+jest.mock('firebase/firestore/lite', () => ({
+  getFirestore: () => ({}), connectFirestoreEmulator: (...args: unknown[]) => mockConnectLite(...args),
+}));
 jest.mock('firebase/storage', () => ({
   getStorage: () => ({}), connectStorageEmulator: (...args: unknown[]) => mockConnectStorage(...args),
 }));
+jest.mock('../liteFetch', () => ({ sendLiteOverXhr: () => mockSendLite() }));
 jest.mock('../app-check', () => ({ setupAppCheck: (app: unknown) => mockSetupAppCheck(app) }));
 
 const env = process.env;
@@ -42,6 +48,7 @@ describe('로컬 에뮬레이터 연결', () => {
     expect(JSON.stringify(mockInitializeApp.mock.calls)).not.toContain('real-');
     expect(mockConnectAuth).toHaveBeenCalledWith(expect.anything(), 'http://127.0.0.1:9098', { disableWarnings: true });
     expect(mockConnectFirestore).toHaveBeenCalledWith(expect.anything(), '127.0.0.1', 8085);
+    expect(mockConnectLite).toHaveBeenCalledWith(expect.anything(), '127.0.0.1', 8085);
     expect(mockConnectStorage).toHaveBeenCalledWith(expect.anything(), '127.0.0.1', 9198);
     expect(mockSetupAppCheck).not.toHaveBeenCalled();
   });
@@ -50,6 +57,7 @@ describe('로컬 에뮬레이터 연결', () => {
     load();
     expect(mockInitializeApp).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'real-project' }));
     expect(mockConnectFirestore).not.toHaveBeenCalled();
+    expect(mockConnectLite).not.toHaveBeenCalled();
     expect(mockSetupAppCheck).toHaveBeenCalled();
   });
 
@@ -58,8 +66,10 @@ describe('로컬 에뮬레이터 연결', () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
     load();
     expect(mockInitializeApp).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'real-project' }));
+    expect(mockSendLite).toHaveBeenCalledTimes(1);
     expect(mockConnectAuth).not.toHaveBeenCalled();
     expect(mockConnectFirestore).not.toHaveBeenCalled();
+    expect(mockConnectLite).not.toHaveBeenCalled();
     expect(mockConnectStorage).not.toHaveBeenCalled();
   });
 });

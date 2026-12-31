@@ -2,7 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator as connectLiteEmulator, getFirestore as getLiteFirestore } from 'firebase/firestore/lite';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
+
+import { sendLiteOverXhr } from './liteFetch';
 
 /**
  * 개발 빌드에서만 로컬 에뮬레이터에 붙는다(docs/runbook.md 11절). 배포 빌드에서는 값이 있어도 무시한다.
@@ -58,11 +61,15 @@ function buildAuth() {
 
 export const auth    = buildAuth();
 export const db      = getFirestore(app);
+/** 읽은 것을 메모리에 남기지 않는 Firestore. 많이 읽고 바로 버리는 기록 내보내기만 쓴다(ADR-050). */
+export const liteDb  = getLiteFirestore(app);
 export const storage = getStorage(app);
 
+sendLiteOverXhr();
 if (isFirst && emulatorHost) {
   connectAuthEmulator(auth, `http://${emulatorHost}:${EMULATOR_PORT.auth}`, { disableWarnings: true });
   connectFirestoreEmulator(db, emulatorHost, EMULATOR_PORT.firestore);
+  connectLiteEmulator(liteDb, emulatorHost, EMULATOR_PORT.firestore);
   connectStorageEmulator(storage, emulatorHost, EMULATOR_PORT.storage);
 } else if (isFirst) {
   // App Check: DEV는 debug token 자동 생성, PROD는 App Attest 준비 전까지 생략 (ADR-025)

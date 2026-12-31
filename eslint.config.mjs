@@ -21,7 +21,7 @@ const NO_HEX = {
   message: '직접 HEX 색상 금지. design-system/tokens.ts 토큰을 사용하세요.',
 };
 const NO_GET_DOCS = {
-  selector: "ImportSpecifier[imported.name='getDocs']",
+  selector: "ImportDeclaration[source.value='firebase/firestore'] > ImportSpecifier[imported.name='getDocs']",
   message: 'getDocs 는 인터넷이 없으면 실패하지 않고 빈 결과를 돌려줘요. getDocsFromServer 를 쓰세요.',
 };
 
