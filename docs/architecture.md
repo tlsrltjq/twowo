@@ -48,7 +48,7 @@ id: string                // = 6자리 inviteCode (문서 ID 자체가 코드)
 coupleId: string          // 어떤 커플의 초대인지
 createdBy: string         // 발급한 userId
 createdAt: Timestamp
-expiresAt: Timestamp      // TTL (권장 24시간)
+expiresAt: Timestamp      // TTL (권장 24시간). 지나면 Firestore 가 지운다(`firestore.indexes.json` 의 `fieldOverrides`)
 ```
 > join 흐름: 상대방이 코드 입력 → `invitations/{code}` get 으로 coupleId 획득 →
 > 트랜잭션으로 멤버 추가 + 가입자 coupleId 설정 + 초대 usedBy 표시. 서버가 발급자의 현재 유효한 초대를 검증하고, 사용된 초대 삭제는 커밋 후 수행한다.
@@ -306,7 +306,7 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 ## Firestore 복합 인덱스 (`firestore.indexes.json`)
 > 단일 필드(예: `invitations.createdBy`, `photos.eventId`)는 자동 인덱싱 → 복합 인덱스 불필요.
 > 아래는 **복합 인덱스만** 정의. 빈 컬렉션에는 즉시 빌드되므로 1차에 2차 인덱스를 함께 배포해도 무해.
-> 배포: `firebase deploy --only firestore:indexes` (rules 배포와 함께, stage-1/2).
+> 배포: `firebase deploy --only firestore:indexes` (rules 배포와 함께, stage-1/2). 2026-12-31에 아래의 것을 모두 운영에 올렸다([배포 기록](../tasks/deploy-check.md)).
 
 | 인덱스 (필드 순서) | 쓰는 쿼리 | 범위 |
 |--------------------|-----------|:----:|
@@ -316,11 +316,11 @@ chatReadAt: Timestamp     // 마지막으로 읽은 상대 메시지의 createdA
 | `calendarEvents` (coupleId ASC, type ASC, date DESC) | 유형별 연속 기록(`subscribeEventsByType`, calendar BR-17) | 2차 |
 | `voteSessions` (coupleId ASC, status ASC, startedAt DESC) | 고르는 중인 라운드, 가장 최근 결과, 지난 결과(`status` 별 최신순) | 2차 |
 | `bingoBoards` (coupleId ASC, status ASC) · (coupleId ASC, status ASC, completedAt DESC) | 지금 판 · 지난 판(나중에 끝낸 것부터) | 2차 |
-| `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `nightMessages` (coupleId ASC, date DESC) | 지난 한 마디(`date < 오늘`, 최신순) — 2026-12-28 추가 | 2차 |
 | `foodLogs` (coupleId ASC, date ASC, loggedAt ASC) | 하루치 밥 기록(`subscribeFoodDay`) | 2차 |
-| `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) · `compliments` (coupleId ASC, fromUid ASC, createdAt DESC) | 네 목록과 우리 탭의 최근 한 줄 — 2026-12-28 추가, 운영 미배포 | 2차 |
+| `firstMoments` (coupleId ASC, date DESC) · `wishlistItems` (coupleId ASC, createdAt DESC) · `compliments` (coupleId ASC, toUid ASC, createdAt DESC) · `compliments` (coupleId ASC, fromUid ASC, createdAt DESC) | 네 목록과 우리 탭의 최근 한 줄 — 2026-12-28 추가 | 2차 |
 | `playlistSongs` (coupleId ASC, createdAt DESC) | 노래 목록과 우리 탭의 최근 한 줄 | 2차 |
-| `album` (date DESC, createdAt DESC) | 우리 탭의 이번 주와 사진 묶음(`subscribeAlbum`, `getAlbumPage`). 같은 날은 나중에 올린 것부터 — 2026-12-29 추가, 운영 미배포 | 2차 |
+| `album` (date DESC, createdAt DESC) | 우리 탭의 이번 주와 사진 묶음(`subscribeAlbum`, `getAlbumPage`). 같은 날은 나중에 올린 것부터 — 2026-12-29 추가 | 2차 |
 | `dateCandidates` (coupleId ASC, createdAt ASC) | 후보 목록(coupleId + 생성순) | 2차 |
 
 > 컨디션 "오늘/상대" 조회는 docId(`{coupleId}_{userId}_{YYYY-MM-DD}`) 직접 get → 인덱스 불필요(ADR-009).
